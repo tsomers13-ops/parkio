@@ -30,7 +30,7 @@ struct HolidayFestivalEntryRow: View {
                         Text("Festival of the Holidays")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(AppColor.textPrimary)
-                        Text("Food & drink at \(EpcotHolidayFestival.booths.count) booths · through Dec 30")
+                        Text("Shows, plus food & drink at \(EpcotHolidayFestival.booths.count) booths · through Dec 30")
                             .font(.caption)
                             .foregroundStyle(AppColor.textSecondary)
                     }
@@ -58,10 +58,37 @@ struct HolidayFestivalEntryRow: View {
 
 struct HolidayFestivalView: View {
     let park: Park
+    /// Pins "today" for previews and tests; nil uses the live date.
+    var now: Date? = nil
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: AppSpacing.lg, pinnedViews: []) {
+                VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                    Text("Entertainment")
+                        .font(.headline)
+                        .foregroundStyle(AppColor.textPrimary)
+                        .padding(.horizontal, AppSpacing.screenEdge)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("parkio.festival.holidays.entertainment")
+
+                    ForEach(EpcotHolidayFestival.entertainment) { section in
+                        // Re-evaluated every minute so a show flips to "ended"
+                        // (and tonight's narrator changes) at Orlando midnight.
+                        TimelineView(.everyMinute) { context in
+                            HolidayShowCard(section: section, now: now ?? context.date, accent: park.accentColor)
+                        }
+                        .padding(.horizontal, AppSpacing.screenEdge)
+                    }
+                }
+
+                Text("Food & drink")
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(AppColor.textPrimary)
+                    .padding(.horizontal, AppSpacing.screenEdge)
+                    .padding(.top, AppSpacing.sm)
+                    .accessibilityAddTraits(.isHeader)
+
                 Text("Menus and prices are from WDW News Today's guide to all food and beverages at the 2026 EPCOT Festival of the Holidays, and can change. Where an item has two prices, they are small/large for beer and cider; otherwise non-alcoholic/spirited.")
                     .font(.caption)
                     .foregroundStyle(AppColor.textSecondary)
@@ -89,6 +116,122 @@ struct HolidayFestivalView: View {
         .navigationTitle("Festival of the Holidays")
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("parkio.festival.holidays.screen")
+    }
+}
+
+// MARK: - Show card
+
+private struct HolidayShowCard: View {
+    let section: HolidayShowSection
+    let now: Date
+    let accent: Color
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            Text(section.title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(AppColor.textPrimary)
+
+            if section.title == EpcotHolidayFestival.candlelightTitle,
+               let narrator = EpcotHolidayFestival.tonightsNarrator(on: now) {
+                HStack(spacing: AppSpacing.sm) {
+                    Image(systemName: "moon.stars.fill")
+                        .foregroundStyle(accent)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Tonight's narrator")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(AppColor.textSecondary)
+                        Text(narrator.text)
+                            .font(.headline)
+                            .foregroundStyle(AppColor.textPrimary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(AppSpacing.sm)
+                .background(accent.opacity(0.14), in: RoundedRectangle(cornerRadius: AppRadius.md))
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("parkio.festival.holidays.tonights-narrator")
+            }
+
+            if let intro = section.intro {
+                Text(intro)
+                    .font(.subheadline)
+                    .foregroundStyle(AppColor.textSecondary)
+            }
+
+            if let heading = section.rowsHeading {
+                Text(heading)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(AppColor.textSecondary)
+            }
+
+            ForEach(section.rows) { row in
+                Divider()
+                let status = EpcotHolidayFestival.status(of: row, on: now)
+                let isNarrator = EpcotHolidayFestival.isNarratorRow(row)
+                HStack(alignment: .top, spacing: AppSpacing.sm) {
+                    if isNarrator && status == .ended {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(AppColor.textTertiary)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(row.label)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(status == .ended ? AppColor.textTertiary : AppColor.textPrimary)
+                        Text(row.text)
+                            .font(.subheadline)
+                            .foregroundStyle(status == .ended ? AppColor.textTertiary : AppColor.textSecondary)
+                    }
+                    Spacer(minLength: 0)
+                    if status == .today {
+                        statusTag("Tonight", color: accent)
+                    } else if status == .ended && !isNarrator {
+                        statusTag("Ended", color: AppColor.textTertiary)
+                    }
+                }
+                .padding(.vertical, status == .today ? 4 : 0)
+                .padding(.horizontal, status == .today ? AppSpacing.sm : 0)
+                .background(
+                    status == .today ? accent.opacity(0.14) : Color.clear,
+                    in: RoundedRectangle(cornerRadius: AppRadius.md)
+                )
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(accessibilityText(row: row, status: status))
+            }
+
+            if let note = section.note {
+                Text(note)
+                    .font(.caption)
+                    .foregroundStyle(AppColor.textSecondary)
+                    .padding(AppSpacing.sm)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: AppRadius.md))
+            }
+        }
+        .padding(AppSpacing.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AppColor.card, in: RoundedRectangle(cornerRadius: AppRadius.lg))
+        .shadow(color: .black.opacity(0.05), radius: 6, x: 0, y: 2)
+        .accessibilityElement(children: .contain)
+    }
+
+    private func accessibilityText(row: HolidayShowRow, status: HolidayShowStatus) -> String {
+        let base = "\(row.label), \(row.text)"
+        switch status {
+        case .today:    return base + ", tonight"
+        case .ended:    return base + ", ended"
+        case .upcoming: return base
+        }
+    }
+
+    private func statusTag(_ text: String, color: Color) -> some View {
+        Text(text)
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(color)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 1)
+            .background(color.opacity(0.14), in: Capsule())
     }
 }
 
@@ -193,4 +336,34 @@ private struct HolidayItemRow: View {
             .padding(.vertical, 1)
             .background(color.opacity(0.12), in: Capsule())
     }
+}
+
+// MARK: - Previews (pinned dates)
+
+#Preview("Dec 26 — Santa and Lion Dancer ended") {
+    NavigationStack {
+        HolidayFestivalView(
+            park: .epcot,
+            now: Calendar(identifier: .gregorian).date(
+                from: DateComponents(timeZone: TimeZone(identifier: "America/New_York"),
+                                     year: 2026, month: 12, day: 26, hour: 12)
+            )
+        )
+    }
+}
+
+#Preview("Dec 26 — Meet Santa") {
+    let dec26 = Calendar(identifier: .gregorian).date(
+        from: DateComponents(timeZone: TimeZone(identifier: "America/New_York"),
+                             year: 2026, month: 12, day: 26, hour: 12)
+    )!
+    ScrollView {
+        VStack(spacing: 12) {
+            ForEach(EpcotHolidayFestival.entertainment.suffix(1)) { section in
+                HolidayShowCard(section: section, now: dec26, accent: Park.epcot.accentColor)
+            }
+        }
+        .padding()
+    }
+    .background(AppColor.background)
 }

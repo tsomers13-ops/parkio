@@ -56,7 +56,7 @@ enum EpcotHolidayFestival {
     /// Last day of the festival: December 30, 2026 (Orlando time).
     static let lastDay = DateComponents(year: 2026, month: 12, day: 30)
 
-    private static var orlando: Calendar {
+    static var orlando: Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "America/New_York") ?? .current
         return calendar
