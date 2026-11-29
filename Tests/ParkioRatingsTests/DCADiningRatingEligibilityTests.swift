@@ -67,7 +67,6 @@ final class DCADiningRatingEligibilityTests: XCTestCase {
         "Disney California Adventure|Paradise Gardens Park|Bayside Brews",
         "Disney California Adventure|Grizzly Peak|Smokejumpers Grill",
         "Disney California Adventure|Buena Vista Street|Carthay Circle Restaurant",
-        "Disney California Adventure|Buena Vista Street|Carthay Circle Lounge",
         "Disney California Adventure|Buena Vista Street|Clarabelle's Hand-Scooped Ice Cream",
         "Disney California Adventure|Hollywood Land|Award Wieners",
         "Disney California Adventure|Hollywood Land|Studio Catering Co.",
@@ -85,8 +84,10 @@ final class DCADiningRatingEligibilityTests: XCTestCase {
         "Disney California Adventure|Performance Corridor|Magic Key Terrace - Magic Key Holder Dining",
     ]
 
-    /// The 10 venues with no verified coordinate — must NOT have a map pin.
+    /// The venues with no map pin (no verified, non-stacked coordinate) — must NOT have a map pin.
     private let noCoordinateStableIDs: [String] = [
+        // Shares its coordinate with Carthay Circle Restaurant (stacked pins are untappable) — map: nil.
+        "Disney California Adventure|Buena Vista Street|Carthay Circle Lounge",
         "Disney California Adventure|Avengers Campus|Shawarma Palace",
         "Disney California Adventure|Avengers Campus|Terran Treats",
         "Disney California Adventure|Cars Land|Fillmore's Taste-In",

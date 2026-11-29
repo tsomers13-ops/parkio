@@ -979,21 +979,6 @@ final class MapViewModel {
         }
     }
 
-    // MARK: - Canvas / composition support
-
-    var currentComposition: ParkComposition {
-        ParkCompositionRegistry.composition(for: parkId)
-    }
-
-    func fitScale(for viewportSize: CGSize) -> CGFloat {
-        let comp = currentComposition
-        let dv   = comp.defaultViewport
-        return min(
-            viewportSize.width  / (comp.contentSize.width  * dv.width),
-            viewportSize.height / (comp.contentSize.height * dv.height)
-        )
-    }
-
     func resetCamera() {
         followMode = .none
         currentlyFollowingHeading = false
@@ -1142,10 +1127,8 @@ final class MapViewModel {
     }
 
     /// Pure MapFilterState predicate — shared by the live-map pipeline
-    /// (runPipeline Stage 4) and ParkMapCanvasView's Explore Map pin list, so
-    /// the two map surfaces always filter identically. Not `private` for that
-    /// reason: ParkMapCanvasView calls this directly rather than duplicating
-    /// the four-dimension check.
+    /// (runPipeline Stage 4). Not `private`: callers outside the pipeline
+    /// reuse it rather than duplicating the four-dimension check.
     func passes(marker: EnrichedMarker) -> Bool {
         if !filters.showRidden  && marker.isRidden { return false }
         if filters.hideClosed,
@@ -1170,6 +1153,10 @@ final class MapViewModel {
 
     static func defaultSpan(for parkId: String) -> CLLocationDegrees {
         parkCenterAndSpan(for: parkId).1
+    }
+
+    static func defaultCenter(for parkId: String) -> CLLocationCoordinate2D {
+        parkCenterAndSpan(for: parkId).0
     }
 
     // MARK: - HUD derived state

@@ -13,8 +13,14 @@ fileprivate struct ParkStat: Identifiable {
 }
 
 struct ProfileView: View {
-    @Query private var allRides: [Ride]
+    @Query private var seededEntities: [Ride]
     @Query private var allLogs: [RideLog]
+
+    /// Rides only. The Ride store also holds dining venues, shows, character
+    /// meets and shops, which must not count toward "rides to go".
+    private var allRides: [Ride] {
+        seededEntities.filter { RideMasterData.typeByStableID[$0.id] == .ride }
+    }
 
     @State private var showResetAlert = false
     @Environment(\.modelContext) private var modelContext
@@ -129,6 +135,14 @@ struct ProfileView: View {
                             value: (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—")
                         )
                         ProfileInfoRow(icon: "mappin.and.ellipse", label: "Parks", value: "6 parks, \(totalRides) rides")
+                        // Data-source attributions required by each source's terms.
+                        AttributionLink(title: "Powered by ThemeParks.wiki", urlString: "https://www.themeparks.wiki")
+                        AttributionLink(title: "Weather data by Open-Meteo.com", urlString: "https://open-meteo.com")
+                        AttributionLink(title: "Some locations © OpenStreetMap contributors", urlString: "https://www.openstreetmap.org/copyright")
+                        AttributionLink(title: "Privacy Policy", urlString: "https://parkio.info/privacy/")
+                        Text("Parkio is an independent app. It is not affiliated with, endorsed by, or sponsored by The Walt Disney Company. Disney park and attraction names are trademarks of their respective owners.")
+                            .font(.footnote)
+                            .foregroundStyle(AppColor.textSecondary)
                     }
                     .listRowBackground(AppColor.card)
 
@@ -290,6 +304,22 @@ private struct ParkProgressRow: View {
 }
 
 // MARK: - Info Row
+
+/// A tappable About row that opens an external page (data-source attribution,
+/// privacy policy). Row is at least 44 pt tall via the List row default.
+private struct AttributionLink: View {
+    let title: String
+    let urlString: String
+
+    var body: some View {
+        if let url = URL(string: urlString) {
+            Link(destination: url) {
+                Label(title, systemImage: "link")
+                    .foregroundStyle(AppColor.textPrimary)
+            }
+        }
+    }
+}
 
 private struct ProfileInfoRow: View {
     let icon: String

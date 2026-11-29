@@ -5,7 +5,12 @@ import SwiftData
 
 struct HistoryView: View {
     @Query(sort: \RideLog.date, order: .reverse) private var allLogs: [RideLog]
-    @Query private var allRides: [Ride]
+    @Query private var seededEntities: [Ride]
+
+    /// Rides only (the store also holds dining venues, shows and shops).
+    private var allRides: [Ride] {
+        seededEntities.filter { RideMasterData.typeByStableID[$0.id] == .ride }
+    }
 
     @State private var filterPark: Park? = nil
     @State private var searchText = ""

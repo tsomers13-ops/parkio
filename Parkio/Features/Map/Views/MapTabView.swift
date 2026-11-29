@@ -6,28 +6,18 @@
 //   at creation time.
 //
 // Map layer:
-//   Two renderers, both sharing the same MapViewModel so ride selection and
-//   the bottom sheet (RideMapBottomSheetView) behave identically either way:
-//     • ParkMapCanvasView — the Explore Map: an original illustrated map as
-//       an interactive pan/zoom canvas. Magic Kingdom and EPCOT use their
-//       production artwork.
-//     • RealMapScreen — the Live Map: the full MapKit tile surface, user
-//       location puck, ride annotations, follow mode, bearing polyline, HUD
-//       (filter bar + glance bar), and the location / compass buttons.
-//   MapModeAvailability.isExploreMapAvailable(forParkId:) decides whether a
-//   park offers the Explore/Live toggle at all (MapContentView.topChrome) —
-//   a park with no calibrated Explore Map yet stays on the Live Map with no
-//   toggle shown. MapContentView.mapMode picks which one renders.
-//   MapRoutingDecision still records each park's default and is still tested;
-//   MapTabView no longer consults it.
+//   RealMapScreen — the park map. It renders the shared ParkMapView (MapKit
+//   Map, annotations, standard/satellite style, user location when permitted)
+//   and layers the HUD (filter bar + glance bar), follow mode, bearing
+//   polyline, and the location / compass buttons over it. Every park uses it.
 //
 // Park switching (single source of truth):
-//   switchPark(to:) updates mapVM.parkId and parkMapVM.parkId. MapViewModel's
-//   didSet handles annotation reload and camera reset; ParkMapViewModel's
-//   didSet reloads its pin set. Called from the single .onChange(of: selectedPark).
+//   switchPark(to:) updates mapVM.parkId. MapViewModel's didSet handles
+//   annotation reload and camera reset. Called from the single
+//   .onChange(of: selectedPark).
 //
 // ZStack layer order in MapContentView:
-//   1. mapSurface   (ParkMapCanvasView or RealMapScreen, per MapRoutingDecision)
+//   1. RealMapScreen
 //   2. Top overlay  (park selector pill strip, wait-time banner)
 //   3. RideMapBottomSheetView (always on top)
 
@@ -43,11 +33,6 @@ struct MapTabView: View {
 
     // Lazily initialized so waitTimeVM is available at creation time.
     @State private var mapVM: MapViewModel?
-    // Backs the Magic Kingdom custom canvas. Created alongside mapVM even
-    // though only Magic Kingdom renders it — cheap, and keeps park-switch
-    // sync in one place instead of lazily standing it up mid-switch.
-    @State private var parkMapVM: ParkMapViewModel?
-    @State private var calibrationVM = CalibrationViewModel()
     @State private var walkingRouteModel = WalkingRouteModel()
 
     // SwiftData source of truth for ridden/logged state.
@@ -55,16 +40,14 @@ struct MapTabView: View {
 
     var body: some View {
         Group {
-            if let mapVM, let parkMapVM {
+            if let mapVM {
                 MapContentView(
                     mapVM:        mapVM,
-                    parkMapVM:    parkMapVM,
                     walkingRouteModel: walkingRouteModel,
                     selectedPark: $selectedPark
                 )
-                .environment(calibrationVM)
                 .onChange(of: selectedPark) { _, newPark in
-                    switchPark(to: newPark, mapVM: mapVM, parkMapVM: parkMapVM)
+                    switchPark(to: newPark, mapVM: mapVM)
                 }
                 .onChange(of: allRides) { _, rides in
                     mapVM.updateRiddenState(rides: rides)
@@ -79,12 +62,10 @@ struct MapTabView: View {
                 return
             }
             let mVM = MapViewModel(parkId: selectedPark.backendId, waitTimeVM: waitTimeVM)
-            let pmVM = ParkMapViewModel(parkId: selectedPark.backendId)
             if UITestConfiguration.showsServicePins {
                 mVM.activeGuestServiceCategories = Set(GuestServiceCategory.allCases)
             }
             mapVM = mVM
-            parkMapVM = pmVM
             mVM.onAppear()
             mVM.updateRiddenState(rides: allRides)
         }
@@ -92,63 +73,35 @@ struct MapTabView: View {
 
     // MARK: - Park switch
 
-    private func switchPark(to park: Park, mapVM: MapViewModel, parkMapVM: ParkMapViewModel) {
+    private func switchPark(to park: Park, mapVM: MapViewModel) {
         // MapViewModel.parkId didSet calls loadAnnotations() + resetCamera() automatically.
         mapVM.parkId = park.backendId
-        // ParkMapViewModel.parkId didSet calls loadPins() automatically.
-        parkMapVM.parkId = park.backendId
     }
 }
 
 // MARK: - MapContentView
 
-/// Full map experience: map surface (routed per park) + park selector + bottom sheet.
+/// Full map experience: park map + park selector + bottom sheet.
 private struct MapContentView: View {
     let mapVM:        MapViewModel
-    let parkMapVM:    ParkMapViewModel
     let walkingRouteModel: WalkingRouteModel
     @Binding var selectedPark: Park
 
-    /// Which surface is on screen for the current park. Seeded to that park's
-    /// default (Explore if available, else Live) at creation, and reset to
-    /// the new park's default by .onChange(of: selectedPark) below — switching
-    /// parks always lands somewhere safe even if the guest had manually
-    /// toggled to Live for a park that does have an Explore Map.
-    @State private var mapMode: MapRenderMode
-    /// Hold for walking-route fixes on both Explore and Live. Released when
-    /// the map tab goes away so a foreground hold elsewhere can keep running.
+    /// Standard (default) or satellite. Lives here, not in the map, so the
+    /// toolbar toggle keeps its choice across park switches.
+    @State private var mapStyle: ParkMapStyle = .standard
+    /// Hold for walking-route fixes. Released when the map tab goes away so a
+    /// foreground hold elsewhere can keep running.
     @State private var mapLocationHold: UUID?
 
     @Environment(WaitTimeViewModel.self) private var waitTimeVM
     @Environment(LocationService.self) private var locationService
 
-    init(
-        mapVM: MapViewModel,
-        parkMapVM: ParkMapViewModel,
-        walkingRouteModel: WalkingRouteModel,
-        selectedPark: Binding<Park>
-    ) {
-        self.mapVM = mapVM
-        self.parkMapVM = parkMapVM
-        self.walkingRouteModel = walkingRouteModel
-        self._selectedPark = selectedPark
-        _mapMode = State(initialValue: Self.defaultMode(forParkId: selectedPark.wrappedValue.backendId))
-    }
-
-    private static func defaultMode(forParkId parkId: String) -> MapRenderMode {
-        MapModeAvailability.isExploreMapAvailable(forParkId: parkId) ? .customCanvas : .liveMap
-    }
-
     var body: some View {
         NavigationStack {
             ZStack {
-                // ── Layer 1: map surface (routed per park) ────────────────────────
+                // ── Layer 1: park map ─────────────────────────────────────────────
                 mapSurface
-
-                // ── Layer 2: top chrome ──────────────────────────────────────────
-                // Park selector strip + transient wait-time banner.
-                // Floats above the map; does not overlap the HUD (which is bottom-anchored).
-                topChrome
 
                 // ── Layer 3: bottom sheet ────────────────────────────────────────
                 RideMapBottomSheetView()
@@ -156,17 +109,19 @@ private struct MapContentView: View {
                     .environment(waitTimeVM)
                     .environment(walkingRouteModel)
             }
-            .ignoresSafeArea(edges: .bottom)
+            // Park selector strip + transient wait-time banner live in a real
+            // top inset (not a ZStack overlay) so the navigation bar's
+            // scroll-edge effect can't hide them and map overlays start below.
+            .safeAreaInset(edge: .top, spacing: 0) { topChrome }
+            // Only the map itself extends under the tab bar (RealMapScreen's
+            // map layer ignores the safe area). The sheet, HUD and controls
+            // stay above it.
             .navigationTitle("Map")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { mapToolbar }
             .refreshable { await waitTimeVM.refresh() }
-            .onChange(of: selectedPark) { _, newPark in
-                mapMode = Self.defaultMode(forParkId: newPark.backendId)
-            }
             .onAppear {
-                // Location and routing belong to the map experience, not to one
-                // renderer. This keeps estimates alive in both Explore and Live.
+                // Location and routing belong to the map experience as a whole.
                 mapVM.locationService = locationService
                 if mapLocationHold == nil {
                     mapLocationHold = locationService.acquireLocationUpdates()
@@ -206,27 +161,15 @@ private struct MapContentView: View {
 
     // MARK: Map surface
 
-    /// Explore Map or Live Map, per the current mapMode. Magic Kingdom and
-    /// EPCOT default to Explore. Both share `mapVM`, so ride selection and the
-    /// bottom sheet behave identically regardless of which surface is on screen.
-    @ViewBuilder
+    /// The park map. RealMapScreen owns the shared ParkMapView (Apple tile
+    /// base, user location when permitted, ride annotations with real
+    /// coordinates, bearing polyline) plus the HUD (filter bar + glance bar)
+    /// and location / compass buttons. LocationService is already in the
+    /// environment from ParkioApp.
     private var mapSurface: some View {
-        switch mapMode {
-        case .customCanvas:
-            ParkMapCanvasView()
-                .environment(mapVM)
-                .environment(parkMapVM)
-                .ignoresSafeArea(edges: .bottom)
-        case .liveMap:
-            // RealMapScreen owns: Apple tile base, UserAnnotation (GPS puck),
-            // ride annotations with real coordinates, bearing polyline,
-            // MapHUDOverlay (filter bar + glance bar), location / compass buttons.
-            // LocationService is already in the environment from ParkioApp.
-            RealMapScreen()
-                .environment(mapVM)
-                .environment(walkingRouteModel)
-                .ignoresSafeArea(edges: .bottom)
-        }
+        RealMapScreen(mapStyle: mapStyle)
+            .environment(mapVM)
+            .environment(walkingRouteModel)
     }
 
     // MARK: Top chrome
@@ -234,16 +177,7 @@ private struct MapContentView: View {
     private var topChrome: some View {
         VStack(spacing: 0) {
             MapParkSelectorStrip(selectedPark: $selectedPark)
-            if MapModeAvailability.isExploreMapAvailable(forParkId: selectedPark.backendId) {
-                HStack {
-                    Spacer()
-                    MapModeToggle(mode: $mapMode)
-                    Spacer()
-                }
-                .padding(.vertical, AppSpacing.xs)
-            }
             MapWaitTimeBanner(waitTimeVM: waitTimeVM, park: selectedPark)
-            Spacer(minLength: 0)
         }
     }
 
@@ -259,6 +193,7 @@ private struct MapContentView: View {
 
         ToolbarItemGroup(placement: .navigationBarTrailing) {
             waitTimeStatusItem
+            ParkMapStyleToggle(style: $mapStyle)
         }
     }
 
@@ -320,45 +255,6 @@ private struct ShowFullParkButton: View {
         .buttonStyle(.plain)
         .accessibilityLabel("Map Reset")
         .accessibilityHint("Resets the map to the full park view")
-    }
-}
-
-// MARK: - Explore / Live mode toggle
-
-/// Two-segment pill, shown only for parks where
-/// MapModeAvailability.isExploreMapAvailable is true. Matches the visual
-/// language of MapParkPill (capsule, filled-when-selected) rather than a
-/// native segmented control, for consistency with the rest of the Maps tab.
-private struct MapModeToggle: View {
-    @Binding var mode: MapRenderMode
-
-    var body: some View {
-        HStack(spacing: 2) {
-            segment(title: "Explore", isSelected: mode == .customCanvas) { mode = .customCanvas }
-            segment(title: "Live",    isSelected: mode == .liveMap)      { mode = .liveMap }
-        }
-        .padding(3)
-        .background(.regularMaterial, in: Capsule())
-        .overlay {
-            Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
-        }
-    }
-
-    private func segment(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
-        Button {
-            withAnimation(AppMotion.quick) { action() }
-            AppHaptic.selection()
-        } label: {
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(isSelected ? .white : AppColor.textSecondary)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 6)
-                .background(isSelected ? AppColor.textPrimary : Color.clear, in: Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(title) Map")
-        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 }
 

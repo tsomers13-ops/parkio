@@ -65,10 +65,10 @@ struct RideMapBottomSheetView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let containerHeight = geo.size.height + geo.safeAreaInsets.bottom
-            sheetStack(containerHeight: containerHeight)
+            // geo is the area above the tab bar. RealMapScreen sizes its
+            // overlays from the same height (see sheetClearance).
+            sheetStack(containerHeight: geo.size.height)
         }
-        .ignoresSafeArea(edges: .bottom)
         .alert("Couldn't Save Ride", isPresented: $showSaveError) {
             Button("OK", role: .cancel) {}
         } message: {

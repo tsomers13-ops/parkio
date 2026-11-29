@@ -397,6 +397,10 @@ final class WaitTimeViewModel {
                 liveRides = states
             }
             return true
+        } catch is CancellationError {
+            // Superseded or torn-down fetch: not an error, so no banner.
+            fetchPhase[parkId] = .idle
+            return false
         } catch let error as WaitTimeError {
             fetchPhase[parkId] = .failure(error)
             // Mark existing cache stale on error so UI shows the banner

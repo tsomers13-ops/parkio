@@ -1,8 +1,6 @@
 // MapOverlayFilterBar.swift — Floating filter chip bar for the park map.
 //
-// Shared by both map surfaces — RealMapScreen (live MapKit) and
-// ParkMapCanvasView (original illustrated Explore Map) — so filtering behaves
-// identically regardless of which mode a guest is looking at.
+// Floats over RealMapScreen's shared MapKit ParkMapView.
 //
 // Four toggle chips in one row, one per MapFilterState dimension:
 //   "Show Ridden"   → mapVM.filters.showRidden   (false = hide ridden rides)

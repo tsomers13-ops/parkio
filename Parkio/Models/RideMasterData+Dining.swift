@@ -44,12 +44,12 @@ private typealias DM = DiningMetadata
 
 extension RideMasterData {
 
-    // 31 venues — reconciled to the full official Magic Kingdom dining directory.
-    // Pre-existing venues keep their editorial DiningMetadata. Newly added venues
-    // are factual-only (dining: nil) — no editorial score/verdict has been
-    // authored for them yet, and none is invented here.
-    // "Columbia Harbour House" (formerly in this list) was removed: it is not
-    // part of the reconciled 31-venue directory this catalog now tracks.
+    // 34 venues — the reconciled 31-venue Magic Kingdom dining directory plus
+    // Columbia Harbour House, Tortuga Tavern and Main Street Confectionery
+    // (re-added/added with ThemeParks.wiki coordinates). Pre-existing venues
+    // keep their editorial DiningMetadata. Newly added venues are factual-only
+    // (dining: nil) — no editorial score/verdict/price has been authored for
+    // them yet, and none is invented here.
     static let mkDining: [MasterAttraction] = [
 
         // ── Main Street, U.S.A. ──────────────────────────────────────────────────
@@ -83,7 +83,17 @@ extension RideMasterData {
            type: .tableService, outdoor: false, map: 3, seed: true,
            dining: DM(price: .upscale)),
 
+        MA("Main Street Confectionery",
+           park: .magicKingdom, land: "Main Street, U.S.A.",
+           type: .snackStand, outdoor: false, map: 3, seed: true),
+
         // ── Adventureland ─────────────────────────────────────────────────────
+        // Tortuga Tavern is a seasonal quick-service location; the catalog has
+        // no seasonal flag for non-festival venues, so that is noted here only.
+        MA("Tortuga Tavern",
+           park: .magicKingdom, land: "Adventureland",
+           type: .quickService, outdoor: true, map: 3, seed: true),
+
         MA("Spring Roll Snack Cart",
            park: .magicKingdom, land: "Adventureland",
            type: .snackStand, outdoor: true, map: 3, seed: true,
@@ -121,7 +131,12 @@ extension RideMasterData {
            dining: DM(price: .budget)),
 
         // ── Liberty Square ────────────────────────────────────────────────────
+        // Service type confirmed as table service (Disney's dining listing).
         MA("The Diamond Horseshoe",
+           park: .magicKingdom, land: "Liberty Square",
+           type: .tableService, outdoor: false, map: 3, seed: true),
+
+        MA("Columbia Harbour House",
            park: .magicKingdom, land: "Liberty Square",
            type: .quickService, outdoor: false, map: 3, seed: true),
 
@@ -1487,9 +1502,13 @@ extension RideMasterData {
            dining: DM(price: .upscale)),
 
         // factual-only — Product decision 2026-10-06
+        // Carthay Circle Lounge shares the exact coordinate of Carthay Circle
+        // Restaurant (same building). Stacked pins leave one untappable, so the
+        // lounge is map-ineligible (map: nil) until it has its own sourced
+        // coordinate — same treatment as Space 220 Lounge above.
         MA("Carthay Circle Lounge",
            park: .californiaAdventure, land: "Buena Vista Street",
-           type: .lounge, outdoor: false, map: 3, seed: true,
+           type: .lounge, outdoor: false, map: nil, seed: true,
            entityId: "1bef32e2-73b4-4de3-bb07-f71c3f301f22",
            dining: DM(price: .upscale)),
 

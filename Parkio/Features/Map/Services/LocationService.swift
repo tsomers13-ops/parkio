@@ -40,8 +40,8 @@ final class LocationService: NSObject {
     }
 
     /// Holds currently asking for a stream. Hardware stays on until the last
-    /// one releases, so a handoff from the EPCOT canvas to a MapKit park
-    /// (or the reverse) does not stop updates.
+    /// one releases, so a handoff between screens that each hold the stream
+    /// (for example the map and a walking-route estimate) does not stop updates.
     private var locationHolds: [UUID: LocationHoldRequest] = [:]
 
     var locationClientCount: Int { locationHolds.count }

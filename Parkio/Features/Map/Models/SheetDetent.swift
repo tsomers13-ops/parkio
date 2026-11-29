@@ -30,7 +30,10 @@ enum SheetDetent: Equatable, CaseIterable {
     func height(for containerHeight: CGFloat) -> CGFloat {
         switch self {
         case .collapsed: return 72              // drag handle + label
-        case .peek:      return max(200, containerHeight * 0.28)
+        // Peek shows title, wait, route state and the Log Ride button; that
+        // content needs about 300 pt, so a purely proportional height clipped
+        // it on smaller phones.
+        case .peek:      return max(300, containerHeight * 0.36)
         case .full:      return containerHeight * 0.72
         }
     }

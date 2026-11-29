@@ -2,13 +2,12 @@ import XCTest
 
 @testable import Parkio
 
-/// Rating eligibility for the 31 Magic Kingdom dining pins added to the custom
-/// map canvas (ParkMapPinData.magicKingdomPins). Each stableID below is the
-/// canonical "Park|Land|Name" identity MapPinIdentityResolver resolves a
-/// dining pin's display name to (see ParkMapPinResolution.swift) — listed
-/// here explicitly, not derived, so a regression in either the map pin data
-/// or the generated venueKey mapping fails this test rather than silently
-/// losing rating eligibility for a venue a guest can actually tap.
+/// Rating eligibility for the 31 Magic Kingdom dining venues. Each stableID
+/// below is the canonical "Park|Land|Name" identity of a dining venue — listed
+/// here explicitly, not derived, so a regression in the generated venueKey
+/// mapping fails this test rather than silently losing rating eligibility for
+/// a venue a guest can tap. (These venues have no map coordinates yet — see
+/// "_todo_magic_kingdom_dining_coordinates" in MapCoordinates.json.)
 final class MagicKingdomMapDiningRatingEligibilityTests: XCTestCase {
 
     private let magicKingdomDiningStableIDs: [String] = [

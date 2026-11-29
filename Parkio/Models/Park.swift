@@ -113,7 +113,9 @@ enum Park: String, CaseIterable, Identifiable {
 
     var systemImageName: String {
         switch self {
-        case .magicKingdom:        return "castle.fill"
+        // "castle.fill" is not an SF Symbol (it logged a missing-symbol fault and
+        // drew no icon); crown.fill is, and is distinct from the other parks.
+        case .magicKingdom:        return "crown.fill"
         case .epcot:               return "globe.americas.fill"
         case .hollywoodStudios:    return "film.fill"
         case .animalKingdom:       return "leaf.fill"

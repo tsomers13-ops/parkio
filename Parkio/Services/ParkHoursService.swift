@@ -22,7 +22,9 @@
 //   DateFormatter with timeZone = parkTimeZone. EPCOT 9 PM always displays as 9 PM.
 //
 // isFallback flag:
-//   ParkHours.isFallback == true  → built from static schedule (DEBUG-only)
+//   ParkHours.isFallback == true  → built from the static typical-hours schedule when
+//                                   the live API is unavailable; the Home header labels
+//                                   these "Typical hours — live schedule unavailable"
 //   ParkHours.isFallback == false → parsed from the live API; confirmed for today
 //
 // Rate-limit safety:
@@ -64,8 +66,8 @@ struct ParkHours: Equatable {
     let openTime:     Date
     let closeTime:    Date
     let parkTimeZone: TimeZone
-    /// True when this value was built from the static fallback schedule.
-    /// For DEBUG logging only — never shown in production UI.
+    /// True when this value was built from the static fallback schedule rather
+    /// than the live API. The Home header shows a "Typical hours" label for it.
     let isFallback:   Bool
 
     /// Designated initialiser. `isFallback` defaults to `false` so all existing
@@ -381,6 +383,10 @@ final class ParkHoursService {
     /// "yyyy-MM-dd" for today in `tz` — used for DEBUG logs and API date matching.
     private static func localDateString(for tz: TimeZone) -> String {
         let fmt = DateFormatter()
+        // Fixed locale + Gregorian calendar: without them a Buddhist/Japanese
+        // device calendar yields a different year and the date never matches.
+        fmt.locale     = Locale(identifier: "en_US_POSIX")
+        fmt.calendar   = Calendar(identifier: .gregorian)
         fmt.dateFormat = "yyyy-MM-dd"
         fmt.timeZone   = tz
         return fmt.string(from: Date())

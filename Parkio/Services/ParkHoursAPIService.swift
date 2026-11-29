@@ -229,6 +229,10 @@ actor ParkHoursAPIService {
     /// "yyyy-MM-dd" for today in `tz` — matches the `date` field in the API response.
     private static func todayDateString(in tz: TimeZone) -> String {
         let fmt = DateFormatter()
+        // Fixed locale + Gregorian calendar: without them a Buddhist/Japanese
+        // device calendar yields a different year and the date never matches.
+        fmt.locale     = Locale(identifier: "en_US_POSIX")
+        fmt.calendar   = Calendar(identifier: .gregorian)
         fmt.dateFormat = "yyyy-MM-dd"
         fmt.timeZone   = tz
         return fmt.string(from: Date())

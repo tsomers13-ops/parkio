@@ -47,8 +47,17 @@ struct RealMapScreen: View {
     @Environment(MyDayStore.self)               private var myDayStore
     @Environment(\.verticalSizeClass)           private var verticalSizeClass
 
+    /// Standard or satellite; owned by MapContentView so its toolbar toggle
+    /// survives park switches.
+    private let mapStyle: ParkMapStyle
+
+    init(mapStyle: ParkMapStyle = .standard) {
+        self.mapStyle = mapStyle
+    }
+
     @Query private var allRides: [Ride]
     @State private var selectedDiningRide: Ride?
+    @State private var selectedShop: MasterShop?
 
     @State private var currentLatDelta:      CLLocationDegrees = 0.015
     @State private var currentViewportWidth: CGFloat           = 390
@@ -137,7 +146,7 @@ struct RealMapScreen: View {
                 topRightMapControlsLayer(geo: geo)
 
                 // ── 6. Corner controls (compass + distance + location) ────────────
-                controlsOverlay
+                controlsOverlay(geo: geo)
             }
             // ── 7. HUD — floats above tab bar via overlay(alignment: .bottom) ────
             //
@@ -250,6 +259,9 @@ struct RealMapScreen: View {
         .sheet(item: $selectedDiningRide) { ride in
             RideDetailView(ride: ride)
         }
+        .sheet(item: $selectedShop) { shop in
+            ShoppingDetailSheet(shop: shop)
+        }
     }
 
     // MARK: - My Day sync
@@ -341,57 +353,40 @@ struct RealMapScreen: View {
     private func mapLayer(vm: MapViewModel, visible: [RideAnnotation], safeIds: Set<String>) -> some View {
         @Bindable var vm = vm
 
+        // Guest Service pins (Priority 6) skip the ride declutter/filter
+        // pipeline entirely (see MapViewModel's "Guest Services" state block).
+        // Empty by default — nothing renders until a guest turns on a category
+        // via the Services filter (see MapOverlayFilterBar.swift).
+        let services = mapVM.visibleGuestServiceAnnotations
+
         MapReader { proxy in
-            Map(position: $vm.cameraPosition) {
-                UserAnnotation()
-
-                if let route = walkingRouteModel.route,
-                   route.coordinates.count > 1 {
-                    let color = RideProximity(distance: route.distance).polylineColor
-                    MapPolyline(coordinates: route.coordinates)
-                        .stroke(color, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
-                }
-
-                ForEach(visible) { annotation in
-                    Annotation(
-                        annotation.name,
-                        coordinate: annotation.coordinate,
-                        anchor: .bottom
+            ParkMapView(
+                center:            MapViewModel.defaultCenter(for: mapVM.parkId),
+                span:              MapViewModel.defaultSpan(for: mapVM.parkId),
+                pointsOfInterest:  pointsOfInterest(visible: visible, services: services),
+                style:             mapStyle,
+                showsUserLocation: locationService.isAuthorized,
+                route:             walkingRoute,
+                // The selected ride stays a plain pin so it never hides in a cluster.
+                unclusteredIDs:    mapVM.selectedRideId.map { [$0] } ?? [],
+                cameraPosition:    $vm.cameraPosition
+            ) { poi in
+                if let annotation = visible.first(where: { $0.id == poi.id }) {
+                    RideAnnotationView(
+                        annotation:   annotation,
+                        enriched:     mapVM.enrichedMarker(for: annotation.id),
+                        isSelected:   mapVM.selectedRideId == annotation.id,
+                        labelOpacity: labelOpacity(for: annotation, safeIds: safeIds)
                     ) {
-                        RideAnnotationView(
-                            annotation:   annotation,
-                            enriched:     mapVM.enrichedMarker(for: annotation.id),
-                            isSelected:   mapVM.selectedRideId == annotation.id,
-                            labelOpacity: labelOpacity(for: annotation, safeIds: safeIds)
-                        ) {
-                            handleAnnotationTap(annotation)
-                        }
+                        handleAnnotationTap(annotation)
                     }
-                    .annotationTitles(.hidden)
-                }
-
-                // Guest Service pins (Priority 6) — a second, independent ForEach
-                // over mapVM.visibleGuestServiceAnnotations, deliberately NOT
-                // merged into `visible` above: Guest Services skip the ride
-                // declutter/filter pipeline entirely (see MapViewModel's
-                // "Guest Services" state block). Empty by default — nothing
-                // renders here until a guest turns on a category via the
-                // Services filter (see MapOverlayFilterBar.swift). Native
-                // MapKit title bubble on tap (`.annotationTitles(.automatic)`)
-                // rather than a custom selection/detail flow — this pilot has
-                // no need for one yet.
-                ForEach(mapVM.visibleGuestServiceAnnotations) { annotation in
-                    Annotation(
-                        annotation.rideName,
-                        coordinate: annotation.coordinate,
-                        anchor: .bottom
-                    ) {
-                        GuestServiceAnnotationView(name: annotation.rideName, category: annotation.category)
-                    }
-                    .annotationTitles(.automatic)
+                } else {
+                    GuestServiceAnnotationView(
+                        name:     poi.name,
+                        category: services.first(where: { $0.id == poi.id })?.category ?? .unknown
+                    )
                 }
             }
-            .mapStyle(.standard(pointsOfInterest: .excludingAll))
             .onTapGesture(coordinateSpace: .local) { point in
                 guard isEmptyMapTap(point, proxy: proxy, visible: visible) else { return }
                 mapVM.dismiss()
@@ -417,6 +412,30 @@ struct RealMapScreen: View {
         }
     }
 
+    /// Ride-pipeline output plus the opt-in guest-service pins, as the shared
+    /// ParkMapView's points of interest. Services keep MapKit's native title
+    /// bubble on tap rather than a custom selection flow.
+    private func pointsOfInterest(visible: [RideAnnotation], services: [MapRideAnnotation]) -> [ParkPOI] {
+        let rides = visible.map {
+            ParkPOI(id: $0.id, name: $0.name, coordinate: $0.coordinate, kind: ParkPOIKind($0.category),
+                    // Priority-1 headliners always keep their own pin.
+                    alwaysShown: $0.priority == 1)
+        }
+        let serviceCategories = services.map {
+            ParkPOI(id: $0.id, name: $0.rideName, coordinate: $0.coordinate,
+                    kind: ParkPOIKind($0.category), titleVisibility: .automatic)
+        }
+        return rides + serviceCategories
+    }
+
+    private var walkingRoute: ParkMapRoute? {
+        guard let route = walkingRouteModel.route else { return nil }
+        return ParkMapRoute(
+            coordinates: route.coordinates,
+            color: RideProximity(distance: route.distance).polylineColor
+        )
+    }
+
     /// Dining annotations use the same canonical detail flow as the Dining
     /// list and illustrated park maps. All other annotations retain the
     /// existing ride bottom-sheet behavior.
@@ -431,6 +450,17 @@ struct RealMapScreen: View {
 
             mapVM.dismiss()
             selectedDiningRide = ride
+            return
+        }
+
+        // Shops have no wait time or ride history, so they open the shop
+        // detail rather than the ride sheet.
+        if annotation.category == .shopping {
+            guard let shop = ShopMasterData.all.first(where: { $0.stableID == annotation.id }) else {
+                return
+            }
+            mapVM.dismiss()
+            selectedShop = shop
             return
         }
 
@@ -475,8 +505,17 @@ struct RealMapScreen: View {
                 WaitTimeLegendView(isVisible: legendVisible)
             }
             .padding(.horizontal, AppSpacing.screenEdge)
-            .padding(.bottom, geo.safeAreaInsets.bottom + 100)
+            .padding(.bottom, sheetClearance(geo: geo) + 4)
         }
+    }
+
+    /// Approximate height of the filter bar + wait legend stack.
+    private static let hudHeight: CGFloat = 96
+
+    /// Space the collapsed/peeked sheet takes at the bottom of the area above
+    /// the tab bar. The sheet sizes itself from the same `geo.size.height`.
+    private func sheetClearance(geo: GeometryProxy) -> CGFloat {
+        mapVM.sheetDetent.height(for: geo.size.height) + 8
     }
 
     // MARK: - Nearby ride tray
@@ -489,9 +528,7 @@ struct RealMapScreen: View {
            !mapVM.sheetDetent.isExpanded,
            !rides.isEmpty {
 
-            let containerH = geo.size.height + geo.safeAreaInsets.bottom
-            let sheetH     = mapVM.sheetDetent.height(for: containerH)
-            let bottomPad  = geo.safeAreaInsets.bottom + 49 + sheetH + 8
+            let bottomPad = sheetClearance(geo: geo)
 
             VStack {
                 Spacer()
@@ -515,9 +552,7 @@ struct RealMapScreen: View {
             if proximity != .far,
                !mapVM.sheetDetent.isExpanded {
 
-                let containerH = geo.size.height + geo.safeAreaInsets.bottom
-                let sheetH     = mapVM.sheetDetent.height(for: containerH)
-                let bottomPad  = geo.safeAreaInsets.bottom + 49 + sheetH + 8
+                let bottomPad = sheetClearance(geo: geo)
 
                 VStack {
                     Spacer()
@@ -616,7 +651,7 @@ struct RealMapScreen: View {
 
     // MARK: - Corner controls
 
-    private var controlsOverlay: some View {
+    private func controlsOverlay(geo: GeometryProxy) -> some View {
         VStack {
             Spacer()
             HStack(alignment: .bottom) {
@@ -642,9 +677,10 @@ struct RealMapScreen: View {
                 }
                 .padding(.trailing, AppSpacing.screenEdge)
             }
-            .padding(.bottom, AppSpacing.md)
+            // Sit above the sheet, and above the filter bar / legend while the
+            // HUD is showing, so the location button is never covered.
+            .padding(.bottom, sheetClearance(geo: geo) + (filterBarVisible ? Self.hudHeight : 0))
         }
-        .ignoresSafeArea(edges: .bottom)
         .animation(AppMotion.spring, value: mapVM.followMode)
     }
 }

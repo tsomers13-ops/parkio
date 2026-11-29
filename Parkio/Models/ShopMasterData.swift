@@ -290,7 +290,7 @@ enum ShopMasterData {
             "Tower Hotel Gifts",
             park: .hollywoodStudios, land: "Sunset Boulevard",
             category: .attractionMerchandise, tier: .standard,
-            map: 3
+            map: nil
         ),
 
         MasterShop(
@@ -354,7 +354,7 @@ enum ShopMasterData {
             "Treasures of Xandar",
             park: .epcot, land: "World Discovery",
             category: .attractionMerchandise, tier: .standard,
-            map: 3
+            map: nil
         ),
         // Test Track Gear Shop is Test Track's official exit shop — same
         // building. Coordinate reused from Test Track's verified attraction
@@ -363,7 +363,7 @@ enum ShopMasterData {
             "Test Track Gear Shop",
             park: .epcot, land: "World Discovery",
             category: .attractionMerchandise, tier: .standard,
-            map: 3
+            map: nil
         ),
 
         // ── EPCOT — World Nature (new land coverage) ────────────────────
@@ -374,7 +374,7 @@ enum ShopMasterData {
             "SeaBase Gift Shop",
             park: .epcot, land: "World Nature",
             category: .attractionMerchandise, tier: .standard,
-            map: 3
+            map: nil
         ),
 
         // ── EPCOT — World Showcase: Mexico ───────────────────────────────
@@ -553,7 +553,7 @@ enum ShopMasterData {
             "Rock Around the Shop",
             park: .hollywoodStudios, land: "Sunset Boulevard",
             category: .attractionMerchandise, tier: .standard,
-            map: 3
+            map: nil
         ),
 
         // ── Hollywood Studios — Echo Lake (new land coverage) ────────────

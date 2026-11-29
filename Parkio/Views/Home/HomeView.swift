@@ -150,6 +150,8 @@ struct HomeView: View {
     /// each milestone can fire once per calendar day, not once ever.
     private var todayDateKey: String {
         let f = DateFormatter()
+        f.locale     = Locale(identifier: "en_US_POSIX")
+        f.calendar   = Calendar(identifier: .gregorian)
         f.dateFormat = "yyyy-MM-dd"
         return f.string(from: Date())
     }
@@ -428,8 +430,10 @@ struct HomeView: View {
     private func weatherPreferred(_ ride: Ride, signal: WeatherSignal) -> Bool {
         switch signal {
         case .none:            return true
-        case .rainSoon, .raining: return RideEnvironmentTable.isOutdoor(ride)
-        case .hotDay:          return !RideEnvironmentTable.isOutdoor(ride)
+        // Rain coming: get the outdoor rides done first.
+        case .rainSoon:        return RideEnvironmentTable.isOutdoor(ride)
+        // Already wet (the hint says "covered attraction") and hot: go indoors.
+        case .raining, .hotDay: return !RideEnvironmentTable.isOutdoor(ride)
         }
     }
 
@@ -745,10 +749,6 @@ struct HomeView: View {
                 }
                 if UITestConfiguration.selectsEpcotOnHome {
                     selectedPark = .epcot
-                }
-                if UITestConfiguration.opensMagicKingdomMap {
-                    selectedPark = .magicKingdom
-                    coordinator.selectedTab = 1
                 }
                 if UITestConfiguration.opensEpcotMap {
                     selectedPark = .epcot

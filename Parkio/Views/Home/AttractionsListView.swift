@@ -1116,8 +1116,12 @@ private struct AttractionRow: View {
         }
     }
 
+    /// Whether the name is drawn in the normal (not dimmed) colour. Dining
+    /// venues never have a live wait/status, so a missing live state must not
+    /// make them look closed; they are dimmed only on an explicit closed status.
     private var isOpen: Bool {
-        liveState?.status.isRideable ?? false
+        if let liveState { return liveState.status.isRideable }
+        return attractionType.isDining
     }
 
     /// Spoken price for a dining row that is showing dollar signs. Nil when

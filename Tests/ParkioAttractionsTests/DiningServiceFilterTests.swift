@@ -113,17 +113,18 @@ final class DiningServiceFilterTests: XCTestCase {
         XCTAssertTrue(sitDown.allSatisfy { $0.type.diningServiceStyle == .sitDown })
     }
 
-    /// Tom has not decided these two. The filter follows the type already
-    /// in the catalog; this test fails if that data is edited.
+    /// The Diamond Horseshoe is table service (Disney's dining listing).
+    /// Plaza Inn is still undecided: the filter follows the type already in
+    /// the catalog, and this test fails if that data is edited.
     func testUndecidedVenuesKeepTheirCatalogServiceType() {
         let diamondHorseshoe = "Magic Kingdom|Liberty Square|The Diamond Horseshoe"
         let plazaInn = "Disneyland|Main Street, U.S.A.|Plaza Inn"
 
-        XCTAssertEqual(RideMasterData.typeByStableID[diamondHorseshoe], .quickService)
+        XCTAssertEqual(RideMasterData.typeByStableID[diamondHorseshoe], .tableService)
         XCTAssertEqual(RideMasterData.typeByStableID[plazaInn], .quickService)
         XCTAssertEqual(
             RideMasterData.typeByStableID[diamondHorseshoe]?.diningServiceStyle,
-            .quickService
+            .sitDown
         )
         XCTAssertEqual(
             RideMasterData.typeByStableID[plazaInn]?.diningServiceStyle,

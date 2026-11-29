@@ -2,14 +2,12 @@ import XCTest
 
 @testable import Parkio
 
-/// Rating eligibility for the 41 EPCOT dining pins added to the Explore Map
-/// canvas (ParkMapPinData.epcotPins). Mirrors
+/// Rating eligibility for the EPCOT dining pins on the park map. Mirrors
 /// MagicKingdomMapDiningRatingEligibilityTests: each stableID below is the
-/// canonical "Park|Land|Name" identity MapPinIdentityResolver resolves a
-/// dining pin's display name to (see ParkMapPinResolution.swift) — listed
-/// explicitly, not derived, so a regression in either the map pin data or the
-/// generated venueKey mapping fails this test rather than silently losing
-/// rating eligibility for a venue a guest can actually tap.
+/// canonical "Park|Land|Name" identity of a dining venue — listed explicitly,
+/// not derived, so a regression in the generated venueKey mapping fails this
+/// test rather than silently losing rating eligibility for a venue a guest
+/// can actually tap.
 ///
 /// "Space 220 Lounge" is deliberately excluded — it has no map pin (map: nil
 /// in RideMasterData+Dining.swift, identical coordinate to Space 220
@@ -88,9 +86,9 @@ final class EpcotMapDiningRatingEligibilityTests: XCTestCase {
     /// The one dining venue in this land that is deliberately map-ineligible —
     /// guarding against someone "fixing" the gap by inventing a fake pin.
     func testSpace220LoungeHasNoMapPinDespiteHavingAVenueKey() {
-        let pins = ParkMapPinData.embeddedPins["epcot"] ?? []
+        let pins = MapCoordinateService().annotations(for: "epcot")
         XCTAssertFalse(
-            pins.contains { $0.displayName == "Space 220 Lounge" },
+            pins.contains { $0.rideName == "Space 220 Lounge" },
             "Space 220 Lounge shares its coordinate with Space 220 Restaurant and must not get its own pin"
         )
         XCTAssertNotNil(DiningVenueKeys.venueKey(forStableID: "EPCOT|World Discovery|Space 220 Lounge"))

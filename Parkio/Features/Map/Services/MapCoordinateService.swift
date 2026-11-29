@@ -126,8 +126,40 @@ struct MapCoordinateService {
 #if DEBUG
 private extension MapCoordinateService {
 
-    /// The single Swift copy of these windows lives on MapSchematicProjection.
-    static let roughParkBounds: [String: GeoBounds] = MapSchematicProjection.parkBounds
+    struct GeoBounds {
+        let latitudeMin: Double
+        let latitudeMax: Double
+        let longitudeMin: Double
+        let longitudeMax: Double
+
+        func contains(latitude: Double, longitude: Double) -> Bool {
+            latitude >= latitudeMin && latitude <= latitudeMax
+                && longitude >= longitudeMin && longitude <= longitudeMax
+        }
+    }
+
+    /// Validation windows. Hollywood Studios maxLat is 28.3615 so the verified
+    /// Fantasmic! amphitheater coordinate (28.3612252) stays inside the window.
+    static let roughParkBounds: [String: GeoBounds] = [
+        "magic-kingdom": GeoBounds(
+            latitudeMin: 28.4160, latitudeMax: 28.4230,
+            longitudeMin: -81.5865, longitudeMax: -81.5750),
+        "epcot": GeoBounds(
+            latitudeMin: 28.3670, latitudeMax: 28.3765,
+            longitudeMin: -81.5545, longitudeMax: -81.5450),
+        "hollywood-studios": GeoBounds(
+            latitudeMin: 28.3525, latitudeMax: 28.3615,
+            longitudeMin: -81.5650, longitudeMax: -81.5560),
+        "animal-kingdom": GeoBounds(
+            latitudeMin: 28.3530, latitudeMax: 28.3630,
+            longitudeMin: -81.5945, longitudeMax: -81.5860),
+        "disneyland": GeoBounds(
+            latitudeMin: 33.8090, latitudeMax: 33.8165,
+            longitudeMin: -117.9240, longitudeMax: -117.9160),
+        "california-adventure": GeoBounds(
+            latitudeMin: 33.8040, latitudeMax: 33.8095,
+            longitudeMin: -117.9240, longitudeMax: -117.9160),
+    ]
 
     static func validate(annotationsByPark: [String: [MapRideAnnotation]], source: String) {
         var ids: [String: [String]] = [:]

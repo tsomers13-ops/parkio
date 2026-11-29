@@ -1,5 +1,5 @@
-// LocationServiceBalanceTests.swift — A handoff between the EPCOT canvas
-// and a MapKit park must not drop the location stream while either still
+// LocationServiceBalanceTests.swift — A handoff between two screens that
+// both hold the location stream must not drop the location stream while either still
 // holds it.
 
 import CoreLocation

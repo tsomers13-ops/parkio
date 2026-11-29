@@ -237,6 +237,9 @@ actor WaitTimeService {
         do {
             (data, response) = try await session.data(for: request)
         } catch let urlError as URLError {
+            // A cancelled request (park switch, view teardown) is not a failure
+            // to show the user.
+            if urlError.code == .cancelled { throw CancellationError() }
             throw classify(urlError: urlError)
         }
 
@@ -389,6 +392,9 @@ actor WaitTimeService {
         do {
             (data, response) = try await session.data(for: URLRequest(url: url))
         } catch let urlError as URLError {
+            // A cancelled request (park switch, view teardown) is not a failure
+            // to show the user.
+            if urlError.code == .cancelled { throw CancellationError() }
             throw classify(urlError: urlError)
         }
 

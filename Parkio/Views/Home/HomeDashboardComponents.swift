@@ -167,16 +167,31 @@ private struct ParkHoursLine: View {
                 .fill(dotColor)
                 .frame(width: 7, height: 7)
 
-            Text(hours.statusText)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(textColor)
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(hours.statusText)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(textColor)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+
+                // The live schedule was unavailable, so these are typical
+                // hours rather than today's confirmed ones.
+                if hours.isFallback {
+                    Text("Typical hours — live schedule unavailable")
+                        .font(.caption2)
+                        .foregroundStyle(AppColor.textTertiary)
+                }
+            }
 
             Spacer(minLength: 0)
         }
         .animation(AppMotion.standard, value: hours.isClosingSoon)
-        .accessibilityLabel("Park hours: \(hours.statusText)")
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(
+            hours.isFallback
+                ? "Park hours: \(hours.statusText). Typical hours, live schedule unavailable"
+                : "Park hours: \(hours.statusText)"
+        )
     }
 }
 
@@ -1422,6 +1437,9 @@ struct HomeBestFoodNearbyCard: View {
                     }
                     .foregroundStyle(AppColor.brandPrimary)
                     .padding(AppSpacing.cardPadding)
+                    // Plain style makes the Spacer untappable; without a shape
+                    // only the text and chevron respond.
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }

@@ -153,7 +153,7 @@ private struct ShoppingRow: View {
 
 // MARK: - Detail sheet
 
-private struct ShoppingDetailSheet: View {
+struct ShoppingDetailSheet: View {
     let shop: MasterShop
     @Environment(\.dismiss) private var dismiss
 
