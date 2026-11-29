@@ -13,8 +13,13 @@
 //     camera (follow mode, "Map Reset", centre-on-ride) pass a binding; without
 //     one the map manages its own camera.
 //   • Pins are `ParkPOIPin` unless the caller supplies its own pin view.
-//   • Pins closer together than a tap target merge into a cluster (see
-//     ParkPOIClustering); tapping a cluster zooms in until its pins separate.
+//   • Pins that overlap or touch merge into a cluster (see ParkPOIClustering);
+//     tapping a cluster zooms in until its pins separate.
+//   • Pin names: priority-1/2 rides at the default zoom, every pin once zoomed
+//     in (ParkPOILabeling). Names are drawn in one layer above the map, so a
+//     priority-1 name is never hidden under another pin or a cluster.
+//   • An optional park outline and an area label ("Fantasyland") that hides
+//     itself instead of covering a pin.
 
 import SwiftUI
 import MapKit
@@ -93,6 +98,14 @@ struct ParkPOI: Identifiable {
     var titleVisibility: Visibility = .hidden
     /// Never merged into a cluster (e.g. priority-1 headliner rides).
     var alwaysShown: Bool = false
+    /// 1 = headliner … 3 = background; decides whose name is shown first.
+    var priority: Int = 2
+}
+
+/// Subtle line around the park's boundary.
+struct ParkOutline {
+    let rings: [[CLLocationCoordinate2D]]
+    let color: Color
 }
 
 /// Polyline drawn on top of the map, e.g. the walking route to a ride.
@@ -113,6 +126,11 @@ struct ParkMapView<Pin: View>: View {
     var route: ParkMapRoute? = nil
     /// Ids that are never merged into a cluster (e.g. the selected ride).
     var unclusteredIDs: Set<String> = []
+    var outline: ParkOutline? = nil
+    /// Area name drawn at the top ("Fantasyland"); hidden where it would cover a pin.
+    var areaLabel: String? = nil
+    /// Distance from the map's top edge to the area the top bars leave clear.
+    var coveredTop: CGFloat = 0
     var externalCameraPosition: Binding<MapCameraPosition>? = nil
     @ViewBuilder let pin: (ParkPOI) -> Pin
 
@@ -131,6 +149,9 @@ struct ParkMapView<Pin: View>: View {
         showsUserLocation: Bool = false,
         route: ParkMapRoute? = nil,
         unclusteredIDs: Set<String> = [],
+        outline: ParkOutline? = nil,
+        areaLabel: String? = nil,
+        coveredTop: CGFloat = 0,
         cameraPosition: Binding<MapCameraPosition>? = nil,
         @ViewBuilder pin: @escaping (ParkPOI) -> Pin
     ) {
@@ -141,6 +162,9 @@ struct ParkMapView<Pin: View>: View {
         self.showsUserLocation = showsUserLocation
         self.route = route
         self.unclusteredIDs = unclusteredIDs
+        self.outline = outline
+        self.areaLabel = areaLabel
+        self.coveredTop = coveredTop
         self.externalCameraPosition = cameraPosition
         self.pin = pin
         _ownCameraPosition = State(initialValue: Self.cameraPosition(center: center, span: span))
@@ -162,7 +186,7 @@ struct ParkMapView<Pin: View>: View {
         externalCameraPosition ?? $ownCameraPosition
     }
 
-    private var items: [ParkMapItem] {
+    private var clusteredItems: [ParkMapItem] {
         ParkPOIClustering.cluster(
             pointsOfInterest,
             region: visibleRegion,
@@ -171,16 +195,70 @@ struct ParkMapView<Pin: View>: View {
         )
     }
 
+    private var space: ParkScreenSpace {
+        ParkScreenSpace(region: visibleRegion, viewport: viewportSize)
+    }
+
     var body: some View {
+        let items = clusteredItems
+        let labelled = ParkPOILabeling.labelledIDs(items: items, space: space, selected: unclusteredIDs)
         GeometryReader { proxy in
-            map
+            map(items: items)
+                .overlay { nameLayer(items: items, labelled: labelled) }
+                .overlay(alignment: .top) { areaLabelView(items: items, width: proxy.size.width) }
                 .onAppear { viewportSize = proxy.size }
                 .onChange(of: proxy.size) { _, size in viewportSize = size }
         }
     }
 
-    private var map: some View {
+    @ViewBuilder
+    private func areaLabelView(items: [ParkMapItem], width: CGFloat) -> some View {
+        if let areaLabel {
+            let rect = ParkAreaLabelPlacement.rect(text: areaLabel, viewportWidth: width, coveredTop: coveredTop)
+            let hidden = ParkAreaLabelPlacement.collides(rect, items: items, space: space)
+            Text(areaLabel)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(AppColor.textPrimary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(.regularMaterial, in: Capsule())
+                .overlay { Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5) }
+                .shadow(color: .black.opacity(0.10), radius: 6, x: 0, y: 2)
+                .padding(.top, coveredTop + 6)
+                .opacity(hidden ? 0 : 1)
+                .allowsHitTesting(false)
+                .animation(.easeInOut(duration: 0.2), value: hidden)
+                .accessibilityHidden(hidden)
+        }
+    }
+
+    /// Pin names, drawn above the map and every pin so none is covered.
+    private func nameLayer(items: [ParkMapItem], labelled: Set<String>) -> some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(items.compactMap { item -> ParkPOI? in
+                if case .poi(let poi) = item, labelled.contains(poi.id) { return poi }
+                return nil
+            }) { poi in
+                let point = space.point(poi.coordinate)
+                ParkPinNameLabel(name: poi.name)
+                    .position(x: point.x, y: point.y + 9)   // under the pin's anchor
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func map(items: [ParkMapItem]) -> some View {
         Map(position: cameraBinding) {
+            if let outline {
+                // Drawn first so every pin sits above it.
+                ForEach(Array(outline.rings.enumerated()), id: \.offset) { _, ring in
+                    MapPolygon(coordinates: ring)
+                        .foregroundStyle(.clear)
+                        .stroke(outline.color.opacity(0.55), lineWidth: 1.5)
+                }
+            }
+
             if showsUserLocation {
                 UserAnnotation()
             }
@@ -207,7 +285,8 @@ struct ParkMapView<Pin: View>: View {
             }
         }
         .mapStyle(style.mapStyle)
-        .onMapCameraChange(frequency: .onEnd) { context in
+        // Continuous, so clusters and pin names follow the map while it moves.
+        .onMapCameraChange(frequency: .continuous) { context in
             visibleRegion = context.region
         }
         // A new park re-frames the camera when the map owns it. Bound cameras
@@ -238,6 +317,9 @@ extension ParkMapView where Pin == ParkPOIPin {
         showsUserLocation: Bool = false,
         route: ParkMapRoute? = nil,
         unclusteredIDs: Set<String> = [],
+        outline: ParkOutline? = nil,
+        areaLabel: String? = nil,
+        coveredTop: CGFloat = 0,
         cameraPosition: Binding<MapCameraPosition>? = nil
     ) {
         self.init(
@@ -248,6 +330,9 @@ extension ParkMapView where Pin == ParkPOIPin {
             showsUserLocation: showsUserLocation,
             route: route,
             unclusteredIDs: unclusteredIDs,
+            outline: outline,
+            areaLabel: areaLabel,
+            coveredTop: coveredTop,
             cameraPosition: cameraPosition
         ) { ParkPOIPin(poi: $0) }
     }
@@ -268,7 +353,29 @@ struct ParkPOIPin: View {
     }
 }
 
-/// Count badge for a cluster. At least 44 pt so it is a real tap target.
+/// One-line pin name: truncated with an ellipsis, with a light halo so it
+/// stays readable over map labels and imagery.
+struct ParkPinNameLabel: View {
+    let name: String
+
+    var body: some View {
+        Text(name)
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(AppColor.textPrimary)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            // An explicit width: inside a pin overlay the label would otherwise
+            // be offered only the dot's width and truncate to "S…". The same
+            // width feeds the collision check in ParkPOILabeling.
+            .frame(width: ParkPOILabeling.labelWidth(for: name))
+            .shadow(color: .white.opacity(0.95), radius: 1.5)
+            .shadow(color: .white.opacity(0.95), radius: 1.5)
+            .allowsHitTesting(false)
+    }
+}
+
+/// Count badge for a cluster, sized to match the 28 pt merge distance so it
+/// doesn't swallow the pins next to it.
 struct ParkPOIClusterPin: View {
     let count: Int
     let action: () -> Void
@@ -276,9 +383,9 @@ struct ParkPOIClusterPin: View {
     var body: some View {
         Button(action: action) {
             Text("\(count)")
-                .font(.subheadline.weight(.bold).monospacedDigit())
+                .font(.footnote.weight(.bold).monospacedDigit())
                 .foregroundStyle(.white)
-                .frame(minWidth: 44, minHeight: 44)
+                .frame(width: ParkPOICluster.badgeSize, height: ParkPOICluster.badgeSize)
                 .background(Color.indigo, in: Circle())
                 .overlay { Circle().strokeBorder(.white, lineWidth: 2) }
                 .shadow(color: .black.opacity(0.25), radius: 3, y: 1)

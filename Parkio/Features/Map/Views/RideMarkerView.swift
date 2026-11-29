@@ -206,12 +206,7 @@ struct RideMarkerView: View {
     }
 
     private var nameLabel: some View {
-        Text(marker.annotation.rideName)
-            .font(.system(size: 9, weight: .medium))
-            .foregroundStyle(AppColor.textPrimary)
-            .lineLimit(1)
-            .truncationMode(.tail)
-            .frame(maxWidth: 64)
+        ParkPinNameLabel(name: marker.annotation.rideName)
     }
 
     // ── Layout helpers ────────────────────────────────────────────────────────

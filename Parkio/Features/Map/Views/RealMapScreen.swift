@@ -96,41 +96,21 @@ struct RealMapScreen: View {
         )
     }
 
-    /// Resolved label opacity for a given annotation.
-    ///
-    /// Priority order:
-    ///   1. Selected ride → always 1.0 (user explicitly tapped it; label must show)
-    ///   2. P1 + in collision-safe set → 1.0
-    ///   3. Everything else → 0.0
-    ///
-    /// `safeIds` must be the pre-computed set from `body` — do not call
-    /// `mapVM.p1LabelSafeIds(...)` here to avoid re-running the pipeline.
-    private func labelOpacity(for annotation: RideAnnotation, safeIds: Set<String>) -> CGFloat {
-        if mapVM.selectedRideId == annotation.id { return 1 }
-        return annotation.priority == 1 && safeIds.contains(annotation.id) ? 1 : 0
-    }
-
     // MARK: - Body
 
     var body: some View {
         @Bindable var vm = mapVM
 
         // Compute the annotation pipeline exactly once per render pass.
-        // Both visibleRideAnnotations (which mutates stableOutputCache) and
-        // p1LabelSafeIds (pure, but reads visible) must not be called more than
-        // once per frame — calling them N times in a ForEach or multiple @ViewBuilders
-        // would re-run the full 5-stage declutter pipeline on every annotation.
+        // visibleRideAnnotations mutates stableOutputCache, so it must not be
+        // called more than once per frame — calling it N times in a ForEach or
+        // multiple @ViewBuilders would re-run the full 5-stage declutter pipeline.
         let visible = visibleRideAnnotations
-        let safeIds = mapVM.p1LabelSafeIds(
-            among:         visible,
-            latDelta:      currentLatDelta,
-            viewportWidth: currentViewportWidth
-        )
 
         GeometryReader { geo in
             ZStack {
                 // ── 1. MapKit base ───────────────────────────────────────────────
-                mapLayer(vm: vm, visible: visible, safeIds: safeIds)
+                mapLayer(vm: vm, visible: visible, geo: geo)
                     .ignoresSafeArea(edges: .all)
 
                 // ── 2. Nearby ride tray (when no ride selected) ─────────────────
@@ -138,9 +118,6 @@ struct RealMapScreen: View {
 
                 // ── 3. Walk guidance card (when ride selected + within 400 m) ────
                 walkGuidanceLayer(geo: geo)
-
-                // ── 4. Land label (top-center, when zoomed) ──────────────────────
-                landLabelLayer(geo: geo, visible: visible)
 
                 // ── 5. Top-right map controls (best-next ride + location) ─────────
                 topRightMapControlsLayer(geo: geo)
@@ -164,6 +141,7 @@ struct RealMapScreen: View {
             }
             .onAppear {
                 currentViewportWidth = geo.size.width
+                mapVM.updateCoverage(coverage(geo: geo))
                 // Seed latDelta from the park default so the first pipeline run uses
                 // the correct zoom level. Without this, currentLatDelta stays at 0.015
                 // until .onMapCameraChange fires — which may not happen on first render.
@@ -176,6 +154,7 @@ struct RealMapScreen: View {
                 isMapReady = true
             }
             .onChange(of: geo.size.width) { _, w in currentViewportWidth = w }
+            .onChange(of: geo.size) { _, _ in mapVM.updateCoverage(coverage(geo: geo)) }
             .onChange(of: showLegend) { _, newValue in
                 withAnimation(
                     newValue
@@ -350,7 +329,7 @@ struct RealMapScreen: View {
     // MARK: - Map layer
 
     @ViewBuilder
-    private func mapLayer(vm: MapViewModel, visible: [RideAnnotation], safeIds: Set<String>) -> some View {
+    private func mapLayer(vm: MapViewModel, visible: [RideAnnotation], geo: GeometryProxy) -> some View {
         @Bindable var vm = vm
 
         // Guest Service pins (Priority 6) skip the ride declutter/filter
@@ -369,14 +348,17 @@ struct RealMapScreen: View {
                 route:             walkingRoute,
                 // The selected ride stays a plain pin so it never hides in a cluster.
                 unclusteredIDs:    mapVM.selectedRideId.map { [$0] } ?? [],
+                outline:           parkOutline,
+                // The area name ("Fantasyland") hides itself rather than cover a pin.
+                areaLabel:         mapVM.isZoomed ? mapVM.dominantLand(among: visible) : nil,
+                coveredTop:        geo.safeAreaInsets.top,
                 cameraPosition:    $vm.cameraPosition
             ) { poi in
                 if let annotation = visible.first(where: { $0.id == poi.id }) {
                     RideAnnotationView(
                         annotation:   annotation,
                         enriched:     mapVM.enrichedMarker(for: annotation.id),
-                        isSelected:   mapVM.selectedRideId == annotation.id,
-                        labelOpacity: labelOpacity(for: annotation, safeIds: safeIds)
+                        isSelected:   mapVM.selectedRideId == annotation.id
                     ) {
                         handleAnnotationTap(annotation)
                     }
@@ -419,7 +401,7 @@ struct RealMapScreen: View {
         let rides = visible.map {
             ParkPOI(id: $0.id, name: $0.name, coordinate: $0.coordinate, kind: ParkPOIKind($0.category),
                     // Priority-1 headliners always keep their own pin.
-                    alwaysShown: $0.priority == 1)
+                    alwaysShown: $0.priority == 1, priority: $0.priority)
         }
         let serviceCategories = services.map {
             ParkPOI(id: $0.id, name: $0.rideName, coordinate: $0.coordinate,
@@ -512,6 +494,29 @@ struct RealMapScreen: View {
     /// Approximate height of the filter bar + wait legend stack.
     private static let hudHeight: CGFloat = 96
 
+    /// Room kept clear at the top for the area label ("Fantasyland").
+    private static let areaLabelZone: CGFloat = 44
+
+    /// How much of the map the floating controls cover, so the camera can keep
+    /// pins out from under the area label, filter bar, wait legend and sheet.
+    /// Uses the collapsed sheet so it doesn't change as the sheet moves.
+    private func coverage(geo: GeometryProxy) -> ParkMapCoverage {
+        let top = geo.safeAreaInsets.top
+        let bottom = geo.safeAreaInsets.bottom
+        return ParkMapCoverage(
+            width:  geo.size.width,
+            height: geo.size.height + top + bottom,
+            top:    top + Self.areaLabelZone,
+            bottom: bottom + SheetDetent.collapsed.height(for: geo.size.height) + 8 + Self.hudHeight + 12
+        )
+    }
+
+    private var parkOutline: ParkOutline? {
+        let rings = ParkBoundaryService.shared.rings(for: mapVM.parkId)
+        guard !rings.isEmpty, let park = Park.fromBackendId(mapVM.parkId) else { return nil }
+        return ParkOutline(rings: rings, color: park.accentColor)
+    }
+
     /// Space the collapsed/peeked sheet takes at the bottom of the area above
     /// the tab bar. The sheet sizes itself from the same `geo.size.height`.
     private func sheetClearance(geo: GeometryProxy) -> CGFloat {
@@ -569,37 +574,6 @@ struct RealMapScreen: View {
         }
     }
 
-    // MARK: - Land label
-
-    @ViewBuilder
-    private func landLabelLayer(geo: GeometryProxy, visible: [RideAnnotation]) -> some View {
-        if mapVM.isZoomed,
-           let land = mapVM.dominantLand(among: visible) {
-            VStack {
-                HStack {
-                    Spacer()
-                    Text(land)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(AppColor.textPrimary)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(.regularMaterial, in: Capsule())
-                        .overlay {
-                            Capsule()
-                                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
-                        }
-                        .shadow(color: .black.opacity(0.10), radius: 6, x: 0, y: 2)
-                        .contentTransition(.opacity)
-                        .animation(AppMotion.standard, value: land)
-                    Spacer()
-                }
-                .padding(.top, geo.safeAreaInsets.top + 8)
-                Spacer()
-            }
-            .transition(.opacity.combined(with: .scale(scale: 0.92, anchor: .top)))
-        }
-    }
-
     // MARK: - Top-right map controls
 
     @ViewBuilder
@@ -626,9 +600,9 @@ struct RealMapScreen: View {
                     mapControlsColumn
                 }
                 .padding(.trailing, AppSpacing.screenEdge)
-                // geo.safeAreaInsets.top clears the status bar + navigation bar so the
-                // controls land in the first visible row of the map canvas, not behind it.
-                .padding(.top, geo.safeAreaInsets.top + 8)
+                // This layer already starts below the navigation bar and park chips
+                // (they are a top safe-area inset), so only a small gap is needed.
+                .padding(.top, 8)
                 Spacer()
             }
             .transition(.opacity.combined(with: .scale(scale: 0.92, anchor: .topTrailing)))
@@ -1035,11 +1009,6 @@ private struct RideAnnotationView: View {
     let annotation:   RideAnnotation
     let enriched:     EnrichedMarkerWithSelection?
     let isSelected:   Bool
-    /// Label opacity for the ambient marker's name label: 1.0 = visible,
-    /// 0.0 = hidden (no layout space consumed). Resolved by
-    /// RealMapScreen.labelOpacity(for:) — always 1.0 for the selected ride,
-    /// otherwise gated by p1LabelSafeIds collision result.
-    let labelOpacity: CGFloat
     let onTap:        () -> Void
 
     var body: some View {
@@ -1055,7 +1024,7 @@ private struct RideAnnotationView: View {
                     MinimalPinView(color: enriched.base.markerColor, isPlanned: enriched.base.isPlanned)
                         .transition(.scale(scale: 0.60, anchor: .bottom).combined(with: .opacity))
                 } else {
-                    RideMarkerView(marker: enriched.base, labelOpacity: labelOpacity)
+                    RideMarkerView(marker: enriched.base)
                         .transition(.asymmetric(
                             insertion: .scale(scale: 0.60, anchor: .bottom).combined(with: .opacity),
                             removal:   .scale(scale: 0.80, anchor: .bottom).combined(with: .opacity)

@@ -2,8 +2,9 @@
 //
 // SwiftUI's Map has no clustering API (MKClusterAnnotation only exists for the
 // UIKit MKMapView), so ParkMapView clusters itself. Pins closer together on
-// screen than `minSeparation` (a tap target, 44 pt) merge into one cluster so
-// a tap can never land on the wrong venue; tapping a cluster zooms in.
+// screen than `minSeparation` (about 28 pt: pins that actually overlap or
+// touch) merge into one cluster so a tap can never land on the wrong venue;
+// tapping a cluster zooms in.
 //
 // Pure and deterministic: input order decides which pin seeds a cluster, so
 // callers keep the same ordering between renders and clusters stay stable.
@@ -20,6 +21,9 @@ struct ParkPOICluster: Identifiable {
     let coordinate: CLLocationCoordinate2D
 
     var count: Int { members.count }
+
+    /// Diameter of the count badge ParkMapView draws.
+    static let badgeSize: CGFloat = 30
 }
 
 /// What ParkMapView draws: a single pin or a cluster of them.
@@ -37,8 +41,9 @@ enum ParkMapItem: Identifiable {
 
 enum ParkPOIClustering {
 
-    /// Minimum on-screen gap between two pins (a tap target).
-    static let defaultMinSeparation: CGFloat = 44
+    /// Minimum on-screen gap between two pins. Pins are 18–26 pt dots, so 28 pt
+    /// merges pins that overlap or touch and leaves pairs that don't.
+    static let defaultMinSeparation: CGFloat = 28
 
     /// Below this latitude span the map is zoomed in as far as is useful, so
     /// clustering stops. That also keeps genuinely co-located pins reachable.
@@ -62,15 +67,7 @@ enum ParkPOIClustering {
               pois.count > 1
         else { return pois.map { .poi($0) } }
 
-        let pointsPerLat = Double(viewport.height) / region.span.latitudeDelta
-        let pointsPerLon = Double(viewport.width)  / region.span.longitudeDelta
-
-        func screenPoint(_ c: CLLocationCoordinate2D) -> CGPoint {
-            CGPoint(
-                x: (c.longitude - region.center.longitude) * pointsPerLon,
-                y: (region.center.latitude - c.latitude)   * pointsPerLat
-            )
-        }
+        let space = ParkScreenSpace(region: region, viewport: viewport)
 
         struct Bucket {
             let seed: CGPoint
@@ -88,7 +85,7 @@ enum ParkPOIClustering {
                 kept.append(poi)
                 continue
             }
-            let point = screenPoint(poi.coordinate)
+            let point = space.point(poi.coordinate)
             if let index = groups.firstIndex(where: {
                 hypot($0.seed.x - point.x, $0.seed.y - point.y) < Double(minSeparation)
             }) {

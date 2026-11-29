@@ -83,16 +83,20 @@ final class EpcotMapUITests: XCTestCase {
     /// Dining pins must open the canonical dining detail. This is the
     /// regression path that previously showed ride history and Log Ride.
     func testTappingAnEpcotDiningPinOpensDiningDetailNotRideHistory() {
-        // The default park overview intentionally declutters to hero rides.
-        // Zoom to the central EPCOT area so its priority-2 dining pins enter
-        // the accessibility tree before targeting the regression venue.
+        // At the default zoom, nearby pins merge into numbered clusters, so a
+        // dining pin only appears once the map is zoomed in around it.
+        // Connections Eatery is in World Celebration, in the upper middle of
+        // the park: double-tap there (each double-tap zooms 2x) until it shows.
         let map = app.maps.firstMatch
         XCTAssertTrue(map.waitForExistence(timeout: timeout), "MapKit surface never appeared")
-        map.pinch(withScale: 2.5, velocity: 1)
-        map.pinch(withScale: 2.0, velocity: 1)
 
         let pin = buttonNamed(startingWith: "Connections Eatery")
-        XCTAssertTrue(pin.waitForExistence(timeout: timeout), "Connections Eatery never appeared on the map")
+        var zooms = 0
+        while !pin.waitForExistence(timeout: 4) && zooms < 5 {
+            map.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.32)).doubleTap()
+            zooms += 1
+        }
+        XCTAssertTrue(pin.exists, "Connections Eatery never appeared on the map")
         pin.tap()
 
         let detail = element("parkio.dining.detail")

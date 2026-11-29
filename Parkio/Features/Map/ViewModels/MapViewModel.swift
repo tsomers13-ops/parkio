@@ -221,6 +221,13 @@ final class MapViewModel {
     // ── Camera ─────────────────────────────────────────────────────────────────
     var cameraPosition: MapCameraPosition
 
+    /// How much of the map the floating controls cover; reported by
+    /// RealMapScreen. Lets the default camera keep pins clear of them.
+    private(set) var coverage: ParkMapCoverage?
+    /// Park the camera was last framed for, so the first layout frames it once
+    /// without fighting a camera the guest has already moved.
+    private var framedParkId: String?
+
     // ── Follow mode ────────────────────────────────────────────────────────────
     var followMode: FollowMode = .none
     private var currentlyFollowingHeading = false
@@ -985,9 +992,68 @@ final class MapViewModel {
         withAnimation(.easeInOut) {
             selectedRideId = nil
             sheetDetent = .collapsed
-            cameraPosition = MapViewModel.defaultCamera(for: parkId)
+            cameraPosition = .region(framedRegion())
+            framedParkId = parkId
             isZoomed = false
         }
+    }
+
+    /// Stores the controls' coverage and frames the camera around the pins.
+    ///
+    /// The values settle over the first moments after launch (the map starts at
+    /// a placeholder size, then the navigation bar and park chips lay out), so
+    /// the camera is re-framed on each change until the guest moves it.
+    func updateCoverage(_ newCoverage: ParkMapCoverage) {
+        // A placeholder layout pass reports a tiny size; ignore it.
+        guard newCoverage.width >= 200, newCoverage.height >= 400 else { return }
+        let changed = coverage.map { !$0.isClose(to: newCoverage) } ?? true
+        coverage = newCoverage
+        guard changed || framedParkId != parkId else { return }
+        guard framedParkId != parkId || cameraIsAppFramed else { return }
+        framedParkId = parkId
+        cameraPosition = .region(framedRegion())
+    }
+
+    /// The camera the app last set for the park's default view.
+    private var appFramedRegion: MKCoordinateRegion?
+
+    /// True while the camera is still where the app framed it. Before the first
+    /// camera-change report there is nothing to compare, which also counts.
+    private var cameraIsAppFramed: Bool {
+        guard let framed = appFramedRegion, let seen = lastKnownRegion else { return true }
+        let latSlack = framed.span.latitudeDelta * 0.3
+        let lonSlack = framed.span.longitudeDelta * 0.3
+        let ratio = seen.span.latitudeDelta / framed.span.latitudeDelta
+        return abs(seen.center.latitude - framed.center.latitude) < latSlack
+            && abs(seen.center.longitude - framed.center.longitude) < lonSlack
+            && ratio > 0.7 && ratio < 1.4
+    }
+
+    /// The park's default region, padded so pins stay clear of the controls.
+    /// Falls back to the plain default until the coverage is known.
+    private func framedRegion() -> MKCoordinateRegion {
+        let base = MKCoordinateRegion(
+            center: MapViewModel.defaultCenter(for: parkId),
+            span: MKCoordinateSpan(
+                latitudeDelta: MapViewModel.defaultSpan(for: parkId),
+                longitudeDelta: MapViewModel.defaultSpan(for: parkId)
+            )
+        )
+        guard let coverage else {
+            appFramedRegion = base
+            return base
+        }
+        let points = annotations
+            .filter { $0.parkId == parkId && $0.coordinate.isValid }
+            .map(\.coordinate)
+        let region = ParkMapFraming.region(
+            points:     points,
+            baseCenter: base.center,
+            baseSpan:   base.span.latitudeDelta,
+            coverage:   coverage
+        )
+        appFramedRegion = region
+        return region
     }
 
     // MARK: - Private helpers
