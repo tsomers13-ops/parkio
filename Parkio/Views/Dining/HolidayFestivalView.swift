@@ -1,15 +1,93 @@
-// HolidayFestivalView.swift — EPCOT Festival of the Holidays food and drink.
+// HolidayFestivalView.swift — EPCOT Festival of the Holidays shows and food.
 //
-// A separate list of festival booths grouped by area, with every item's price
-// and its plant-based / 21+ tags. It is reached from the EPCOT dining list
-// and is only offered through December 30, 2026 (EpcotHolidayFestival.isActive).
+// The festival screen (entertainment, then booths grouped by area), plus the
+// two ways in: a prominent card on the EPCOT home screen and a smaller link on
+// the EPCOT dining list. Everything is only offered through December 30, 2026
+// (EpcotHolidayFestival.isActive).
 
 import SwiftUI
 
+// MARK: - Home card (EPCOT home screen)
+
+/// The prominent card at the top of the EPCOT home screen. Shows tonight's
+/// Candlelight Processional narrator (Orlando time) and opens the festival
+/// screen. Renders nothing outside EPCOT or after December 30, 2026.
+struct HolidayFestivalHomeCard: View {
+    let park: Park
+    /// Pins "today" for previews and tests; nil uses the live date.
+    var now: Date? = nil
+
+    var body: some View {
+        if park == .epcot {
+            // Re-evaluated every minute so the narrator changes (and the card
+            // goes away after Dec 30) at Orlando midnight.
+            TimelineView(.everyMinute) { context in
+                let date = now ?? context.date
+                if EpcotHolidayFestival.isActive(on: date) {
+                    card(narrator: EpcotHolidayFestival.tonightsNarrator(on: date))
+                }
+            }
+        }
+    }
+
+    private func card(narrator: HolidayShowRow?) -> some View {
+        NavigationLink {
+            HolidayFestivalView(park: park, now: now)
+        } label: {
+            HStack(spacing: AppSpacing.md) {
+                Image(systemName: "snowflake")
+                    .font(.title2.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .background(.white.opacity(0.2), in: Circle())
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Festival of the Holidays")
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                    if let narrator {
+                        Text("Tonight's Candlelight narrator")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.white.opacity(0.85))
+                        Text(narrator.text)
+                            .font(.title3.weight(.bold))
+                            .foregroundStyle(.white)
+                    } else {
+                        Text("Shows, food & drink · through Dec 30")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.white.opacity(0.85))
+                    }
+                }
+
+                Spacer(minLength: 0)
+
+                Image(systemName: "chevron.right")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.85))
+            }
+            .padding(AppSpacing.lg)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                LinearGradient(
+                    colors: [park.accentColor, park.accentColor.opacity(0.72)],
+                    startPoint: .topLeading, endPoint: .bottomTrailing
+                ),
+                in: RoundedRectangle(cornerRadius: AppRadius.xl)
+            )
+            .shadow(color: park.accentColor.opacity(0.25), radius: 8, x: 0, y: 3)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Opens the Festival of the Holidays shows and food")
+        .accessibilityIdentifier("parkio.festival.holidays.homeCard")
+    }
+}
+
 // MARK: - Entry row (EPCOT dining list)
 
-/// The row on the EPCOT dining list that opens the festival menu. Renders
-/// nothing outside EPCOT or after the festival ends.
+/// The smaller link on the EPCOT dining list that opens the festival screen.
+/// Renders nothing outside EPCOT or after the festival ends.
 struct HolidayFestivalEntryRow: View {
     let park: Park
     var now: Date = Date()
@@ -19,33 +97,23 @@ struct HolidayFestivalEntryRow: View {
             NavigationLink {
                 HolidayFestivalView(park: park)
             } label: {
-                HStack(spacing: AppSpacing.md) {
+                HStack(spacing: AppSpacing.sm) {
                     Image(systemName: "snowflake")
-                        .font(.title3.weight(.semibold))
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(park.accentColor)
-                        .frame(width: 36, height: 36)
-                        .background(park.accentColor.opacity(0.12), in: Circle())
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Festival of the Holidays")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(AppColor.textPrimary)
-                        Text("Shows, plus food & drink at \(EpcotHolidayFestival.booths.count) booths · through Dec 30")
-                            .font(.caption)
-                            .foregroundStyle(AppColor.textSecondary)
-                    }
-
+                    Text("Festival of the Holidays food & drink")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(AppColor.textPrimary)
                     Spacer(minLength: 0)
-
                     Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
+                        .font(.caption2.weight(.semibold))
                         .foregroundStyle(AppColor.textTertiary)
                 }
-                .padding(AppSpacing.md)
-                .background(AppColor.card, in: RoundedRectangle(cornerRadius: AppRadius.lg))
-                .shadow(color: .black.opacity(0.05), radius: 6, x: 0, y: 2)
-                .padding(.horizontal, AppSpacing.screenEdge)
+                .padding(.horizontal, AppSpacing.md)
                 .padding(.vertical, AppSpacing.sm)
+                .background(park.accentColor.opacity(0.10), in: Capsule())
+                .padding(.horizontal, AppSpacing.screenEdge)
+                .padding(.vertical, AppSpacing.xs)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

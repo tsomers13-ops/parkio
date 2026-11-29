@@ -525,6 +525,14 @@ struct HomeView: View {
                             .padding(.horizontal, AppSpacing.screenEdge)
                             .padding(.top, -AppSpacing.md)
 
+                        // ── Festival of the Holidays (EPCOT, through Dec 30) ───
+                        // Shows tonight's Candlelight narrator; renders nothing
+                        // for other parks or once the festival is over.
+                        if selectedPark == .epcot, EpcotHolidayFestival.isActive() {
+                            HolidayFestivalHomeCard(park: selectedPark)
+                                .padding(.horizontal, AppSpacing.screenEdge)
+                        }
+
                         // ── Log Park Day button ────────────────────────────────
                         // Prominent labeled action directly below the park selector
                         // so it stays anchored to the active park context.
