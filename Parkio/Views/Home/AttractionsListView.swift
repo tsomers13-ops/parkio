@@ -548,6 +548,7 @@ struct AttractionsListView: View {
 
                 if categoryFilter == .dining {
                     diningPriceKeyHeader
+                    HolidayFestivalEntryRow(park: park)
                 }
 
                 Divider()
