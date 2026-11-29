@@ -141,10 +141,9 @@ final class DiningServiceFilterUITests: XCTestCase {
 
     private func tapFilter(_ chip: XCUIElement) {
         if app.keyboards.firstMatch.exists {
-            let searchKey = app.keyboards.buttons["Search"]
-            if searchKey.exists {
-                searchKey.tap()
-            }
+            // Submit through the field instead of tapping the key: on the
+            // Pro Max the key sits where AX scroll-to-visible fails.
+            searchField.typeText("\n")
         }
         XCTAssertTrue(chip.isHittable, "Dining service filter chip is not hittable")
         chip.tap()

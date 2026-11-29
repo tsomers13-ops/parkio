@@ -262,21 +262,41 @@ private struct ShowFullParkButton: View {
 
 private struct MapParkSelectorStrip: View {
     @Binding var selectedPark: Park
+    /// Height of the navigation bar the strip sits under.
+    @State private var barHeight: CGFloat = 0
+    @State private var rowHeight: CGFloat = 0
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: AppSpacing.sm) {
-                ForEach(Park.allCases) { park in
-                    MapParkPill(park: park, isSelected: park == selectedPark) {
-                        withAnimation(AppMotion.quick) { selectedPark = park }
-                        AppHaptic.selection()
-                    }
-                }
+        // This strip fills the top inset, so a ScrollView here also covers
+        // the navigation bar and insets its content by the bar a second
+        // time, which pushed the chips off the strip (blank on Pro Max).
+        // Let the scroll view ignore the bar and pad the row by it instead.
+        VStack(spacing: 0) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                chipRow
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowHeight = $0 }
+                    .padding(.top, barHeight)
             }
-            .padding(.horizontal, AppSpacing.screenEdge)
-            .padding(.vertical, AppSpacing.xs)
+            .ignoresSafeArea(.container, edges: .top)
+            // Report only the row's height: the inset already reserves the
+            // bar above it, and the scroll view draws up into that space.
+            .frame(height: rowHeight, alignment: .bottom)
         }
         .background(.regularMaterial)
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { barHeight = $0 }
+    }
+
+    private var chipRow: some View {
+        HStack(spacing: AppSpacing.sm) {
+            ForEach(Park.allCases) { park in
+                MapParkPill(park: park, isSelected: park == selectedPark) {
+                    withAnimation(AppMotion.quick) { selectedPark = park }
+                    AppHaptic.selection()
+                }
+            }
+        }
+        .padding(.horizontal, AppSpacing.screenEdge)
+        .padding(.vertical, AppSpacing.xs)
     }
 }
 
