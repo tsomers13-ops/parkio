@@ -129,7 +129,23 @@ struct HolidayFestivalView: View {
     /// Pins "today" for previews and tests; nil uses the live date.
     var now: Date? = nil
 
+    @Environment(FestivalItemJournalStore.self) private var journal
+    @State private var search = ""
+    @State private var filters: Set<HolidayFestivalFilter> = []
+
+    private var allItems: [FestivalListItem] { HolidayFestivalTracker.allItems() }
+
+    private var matches: [FestivalListItem] {
+        HolidayFestivalTracker.filter(allItems, search: search, filters: filters, entries: journal.entries)
+    }
+
+    private var isNarrowed: Bool {
+        !search.trimmingCharacters(in: .whitespaces).isEmpty || !filters.isEmpty
+    }
+
     var body: some View {
+        let shown = matches
+        let visibleBooths = HolidayFestivalTracker.booths(EpcotHolidayFestival.booths, keeping: shown)
         ScrollView {
             LazyVStack(alignment: .leading, spacing: AppSpacing.lg, pinnedViews: []) {
                 VStack(alignment: .leading, spacing: AppSpacing.sm) {
@@ -162,17 +178,42 @@ struct HolidayFestivalView: View {
                     .foregroundStyle(AppColor.textSecondary)
                     .padding(.horizontal, AppSpacing.screenEdge)
 
-                ForEach(EpcotHolidayFestival.areas, id: \.self) { area in
-                    VStack(alignment: .leading, spacing: AppSpacing.sm) {
-                        Text(area)
-                            .font(.headline)
-                            .foregroundStyle(AppColor.textPrimary)
-                            .padding(.horizontal, AppSpacing.screenEdge)
-                            .accessibilityAddTraits(.isHeader)
+                HolidayBudgetSummaryCard(
+                    summary: HolidayFestivalTracker.summary(of: allItems, entries: journal.entries)
+                )
+                .padding(.horizontal, AppSpacing.screenEdge)
 
-                        ForEach(EpcotHolidayFestival.booths(in: area)) { booth in
-                            HolidayBoothCard(booth: booth, accent: park.accentColor)
+                searchField
+                    .padding(.horizontal, AppSpacing.screenEdge)
+                filterChips
+
+                Text("Showing \(shown.count) of \(allItems.count) items")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(AppColor.textSecondary)
+                    .padding(.horizontal, AppSpacing.screenEdge)
+                    .accessibilityIdentifier("parkio.festival.holidays.showing")
+
+                if shown.isEmpty {
+                    Text("No items match. Clear the search or a filter to see more.")
+                        .font(.subheadline)
+                        .foregroundStyle(AppColor.textSecondary)
+                        .padding(.horizontal, AppSpacing.screenEdge)
+                }
+
+                ForEach(EpcotHolidayFestival.areas, id: \.self) { area in
+                    let areaBooths = visibleBooths.filter { $0.area == area }
+                    if !areaBooths.isEmpty {
+                        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                            Text(area)
+                                .font(.headline)
+                                .foregroundStyle(AppColor.textPrimary)
                                 .padding(.horizontal, AppSpacing.screenEdge)
+                                .accessibilityAddTraits(.isHeader)
+
+                            ForEach(areaBooths) { booth in
+                                HolidayBoothCard(booth: booth, accent: park.accentColor, entries: journal.entries)
+                                    .padding(.horizontal, AppSpacing.screenEdge)
+                            }
                         }
                     }
                 }
@@ -185,6 +226,57 @@ struct HolidayFestivalView: View {
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("parkio.festival.holidays.screen")
     }
+
+    // MARK: Search and filters
+
+    private var searchField: some View {
+        HStack(spacing: AppSpacing.sm) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(AppColor.textTertiary)
+            TextField("Search items or booths", text: $search)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .accessibilityIdentifier("parkio.festival.holidays.search")
+            if !search.isEmpty {
+                Button { search = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(AppColor.textTertiary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.horizontal, AppSpacing.md)
+        .padding(.vertical, 9)
+        .background(AppColor.skeleton.opacity(0.55), in: RoundedRectangle(cornerRadius: AppRadius.md))
+    }
+
+    /// Wrapping rows, so every filter (including 21+) is visible without
+    /// scrolling sideways.
+    private var filterChips: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: AppSpacing.sm, alignment: .leading)],
+                  alignment: .leading, spacing: AppSpacing.sm) {
+            ForEach(HolidayFestivalFilter.allCases) { filter in
+                let on = filters.contains(filter)
+                Button {
+                    if on { filters.remove(filter) } else { filters.insert(filter) }
+                    AppHaptic.selection()
+                } label: {
+                    Label(filter.title, systemImage: filter.systemImage)
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 7)
+                        .foregroundStyle(on ? .white : park.accentColor)
+                        .background(on ? park.accentColor : park.accentColor.opacity(0.12), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+                .accessibilityIdentifier("parkio.festival.holidays.filter.\(filter.rawValue)")
+            }
+        }
+        .padding(.horizontal, AppSpacing.screenEdge)
+    }
 }
 
 // MARK: - Show card
@@ -196,9 +288,22 @@ private struct HolidayShowCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
-            Text(section.title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(AppColor.textPrimary)
+            HStack(alignment: .firstTextBaseline) {
+                Text(section.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppColor.textPrimary)
+                Spacer(minLength: 0)
+                // Candlelight, JOYFUL! and the Carolers list their times in the
+                // description, so their add button sits in the card header.
+                HolidayAddShowMenu(
+                    title: section.title,
+                    times: EpcotHolidayShowtimes.showtimes(for: section),
+                    detail: section.title == EpcotHolidayFestival.candlelightTitle
+                        ? EpcotHolidayFestival.tonightsNarrator(on: now).map { "Narrator: \($0.text)" }
+                        : nil,
+                    now: now
+                )
+            }
 
             if section.title == EpcotHolidayFestival.candlelightTitle,
                let narrator = EpcotHolidayFestival.tonightsNarrator(on: now) {
@@ -256,6 +361,14 @@ private struct HolidayShowCard: View {
                     } else if status == .ended && !isNarrator {
                         statusTag("Ended", color: AppColor.textTertiary)
                     }
+                    if status != .ended {
+                        HolidayAddShowMenu(
+                            title: row.label,
+                            times: EpcotHolidayShowtimes.showtimes(for: row),
+                            detail: nil,
+                            now: now
+                        )
+                    }
                 }
                 .padding(.vertical, status == .today ? 4 : 0)
                 .padding(.horizontal, status == .today ? AppSpacing.sm : 0)
@@ -308,29 +421,42 @@ private struct HolidayShowCard: View {
 private struct HolidayBoothCard: View {
     let booth: HolidayFestivalBooth
     let accent: Color
+    let entries: [String: FestivalItemJournalEntry]
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(booth.name)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(AppColor.textPrimary)
-                if let location = booth.location {
-                    Text(location)
-                        .font(.caption)
-                        .foregroundStyle(AppColor.textSecondary)
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(booth.name)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(AppColor.textPrimary)
+                    if let location = booth.location {
+                        Text(location)
+                            .font(.caption)
+                            .foregroundStyle(AppColor.textSecondary)
+                    }
+                    if let note = booth.note {
+                        Text(note)
+                            .font(.caption)
+                            .foregroundStyle(AppColor.textSecondary)
+                            .padding(.top, 2)
+                    }
                 }
-                if let note = booth.note {
-                    Text(note)
-                        .font(.caption)
-                        .foregroundStyle(AppColor.textSecondary)
-                        .padding(.top, 2)
-                }
+                Spacer(minLength: 0)
+                HolidayAddBoothButton(booth: booth)
             }
 
             ForEach(Array(booth.items.enumerated()), id: \.offset) { index, item in
                 Divider()
-                HolidayItemRow(item: item, accent: accent)
+                NavigationLink {
+                    HolidayFestivalItemView(booth: booth, item: item, accent: accent)
+                } label: {
+                    HolidayItemRow(item: item, accent: accent,
+                                   entry: entries[booth.itemID(for: item)] ?? FestivalItemJournalEntry())
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("parkio.festival.holidays.item")
             }
         }
         .padding(AppSpacing.md)
@@ -341,11 +467,142 @@ private struct HolidayBoothCard: View {
     }
 }
 
+// MARK: - Add to My Day
+
+/// Menu of a show's showtimes; picking one puts the show on My Day at that
+/// time. Already-added times show a check mark. Hidden once the festival is
+/// over (and the items themselves leave My Day, see MyDayStore).
+private struct HolidayAddShowMenu: View {
+    let title: String
+    let times: [HolidayShowtime]
+    let detail: String?
+    let now: Date
+
+    @Environment(MyDayStore.self) private var myDay
+
+    var body: some View {
+        if !times.isEmpty, EpcotHolidayFestival.isActive(on: now) {
+            Menu {
+                ForEach(times) { time in
+                    let key = EpcotHolidayShowtimes.showKey(title, time)
+                    if myDay.containsFestivalItem(key) {
+                        Button {
+                            myDay.removeFestivalItem(key)
+                            AppHaptic.light()
+                        } label: {
+                            Label("\(time.label) · on My Day", systemImage: "checkmark")
+                        }
+                    } else {
+                        Button(time.label) {
+                            myDay.addFestivalItem(
+                                EpcotHolidayShowtimes.showItem(
+                                    title: title,
+                                    location: EpcotHolidayShowtimes.location(forShowTitled: title),
+                                    detail: detail ?? EpcotHolidayShowtimes.festivalLand,
+                                    time: time, on: now
+                                ),
+                                now: now
+                            )
+                            AppHaptic.light()
+                        }
+                    }
+                }
+            } label: {
+                let added = times.contains { myDay.containsFestivalItem(EpcotHolidayShowtimes.showKey(title, $0)) }
+                Image(systemName: added ? "calendar.badge.checkmark" : "calendar.badge.plus")
+                    .font(.body.weight(.semibold))
+                    .frame(width: 32, height: 32)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Add \(title) to My Day")
+            .accessibilityHint("Choose a showtime")
+            .accessibilityIdentifier("parkio.festival.holidays.addShow")
+        }
+    }
+}
+
+/// Puts a food booth on My Day (or takes it off again).
+private struct HolidayAddBoothButton: View {
+    let booth: HolidayFestivalBooth
+    var now: Date = Date()
+
+    @Environment(MyDayStore.self) private var myDay
+
+    var body: some View {
+        if EpcotHolidayFestival.isActive(on: now) {
+            let key = EpcotHolidayShowtimes.boothKey(booth)
+            let added = myDay.containsFestivalItem(key)
+            Button {
+                if added {
+                    myDay.removeFestivalItem(key)
+                } else {
+                    myDay.addFestivalItem(EpcotHolidayShowtimes.boothItem(booth), now: now)
+                }
+                AppHaptic.light()
+            } label: {
+                Image(systemName: added ? "checkmark.circle.fill" : "plus.circle")
+                    .font(.title3)
+                    .frame(width: 32, height: 32)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(added ? Color.green : Color.accentColor)
+            .accessibilityLabel(added ? "\(booth.name) is on My Day" : "Add \(booth.name) to My Day")
+            .accessibilityIdentifier("parkio.festival.holidays.addBooth")
+        }
+    }
+}
+
+// MARK: - Budget summary
+
+/// Counts and totals for the guest's lists, using each item's lower price.
+private struct HolidayBudgetSummaryCard: View {
+    let summary: FestivalBudgetSummary
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            Text("Budget")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(AppColor.textPrimary)
+            row("Wished", summary.wished, "wished")
+            row("Tasted", summary.tasted, "tasted")
+            row("Favorites", summary.favorites, "favorites")
+            row("Wishes remaining", summary.wishesRemaining, "remaining")
+            Divider()
+            row("All items", summary.all, "all")
+            Text("Totals use the lower price where an item has two.")
+                .font(.caption2)
+                .foregroundStyle(AppColor.textTertiary)
+        }
+        .padding(AppSpacing.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AppColor.card, in: RoundedRectangle(cornerRadius: AppRadius.lg))
+        .shadow(color: .black.opacity(0.05), radius: 6, x: 0, y: 2)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("parkio.festival.holidays.budget")
+    }
+
+    private func row(_ title: String, _ line: FestivalBudgetLine, _ id: String) -> some View {
+        HStack {
+            Text(title)
+                .font(.subheadline)
+                .foregroundStyle(AppColor.textPrimary)
+            Spacer()
+            Text("\(line.count) · \(HolidayFestivalTracker.formatted(line.total))")
+                .font(.subheadline.weight(.medium).monospacedDigit())
+                .foregroundStyle(AppColor.textPrimary)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("parkio.festival.holidays.budget.\(id)")
+    }
+}
+
 // MARK: - Item row
 
 private struct HolidayItemRow: View {
     let item: HolidayFestivalItem
     let accent: Color
+    let entry: FestivalItemJournalEntry
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -391,9 +648,27 @@ private struct HolidayItemRow: View {
                 case .optional: tag("21+ option", color: .red)
                 case .none:     EmptyView()
                 }
+                Spacer(minLength: 0)
+                // The guest's own state for this item.
+                if entry.wished   { Image(systemName: "bookmark.fill").foregroundStyle(accent) }
+                if entry.tasted   { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
+                if entry.favorite { Image(systemName: "heart.fill").foregroundStyle(.pink) }
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(AppColor.textTertiary)
             }
+            .font(.footnote)
         }
         .accessibilityElement(children: .combine)
+        .accessibilityLabel(accessibilityText)
+    }
+
+    private var accessibilityText: String {
+        var parts = [item.name, item.price]
+        if entry.wished { parts.append("wished") }
+        if entry.tasted { parts.append("tasted") }
+        if entry.favorite { parts.append("favorite") }
+        return parts.joined(separator: ", ")
     }
 
     private func tag(_ text: String, color: Color) -> some View {
@@ -418,6 +693,8 @@ private struct HolidayItemRow: View {
             )
         )
     }
+    .environment(MyDayStore())
+    .environment(FestivalItemJournalStore())
 }
 
 #Preview("Dec 26 — Meet Santa") {
@@ -434,4 +711,5 @@ private struct HolidayItemRow: View {
         .padding()
     }
     .background(AppColor.background)
+    .environment(MyDayStore())
 }

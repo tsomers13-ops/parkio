@@ -114,6 +114,8 @@ struct MyDayView: View {
             .navigationTitle("My Day")
             .navigationBarTitleDisplayMode(.large)
             .toolbar { toolbarContent }
+            // Festival of the Holidays items leave My Day after Dec 30.
+            .onAppear { store.pruneFestivalItems() }
             .sheet(isPresented: $isAddingItem) {
                 AddMyDayItemSheet(park: selectedPark) { item in
                     withAnimation(AppMotion.standard) { store.add(item) }

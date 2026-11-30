@@ -61,7 +61,27 @@ enum ParkPOILabeling {
         space: ParkScreenSpace,
         selected: Set<String> = []
     ) -> Set<String> {
-        guard space.isValid else { return [] }
+        Set(labelWidths(items: items, space: space, selected: selected).keys)
+    }
+
+    /// Narrowest a shortened name gets before it is dropped instead.
+    static let minLabelWidth: CGFloat = 44
+    /// Widths tried, widest first, when the full name collides or would be
+    /// cut off by the screen edge.
+    private static let shortenedWidths: [CGFloat] = [72, 58, minLabelWidth]
+    /// Keep a label this far inside the screen's left and right edges.
+    static let edgeMargin: CGFloat = 4
+
+    /// The pins that draw their name and the width each name is drawn at: the
+    /// full name when it fits, otherwise shortened (ellipsis) until it clears
+    /// every pin, cluster and name it must not cover and stays on screen.
+    /// A name that cannot fit even at `minLabelWidth` is dropped.
+    static func labelWidths(
+        items: [ParkMapItem],
+        space: ParkScreenSpace,
+        selected: Set<String> = []
+    ) -> [String: CGFloat] {
+        guard space.isValid else { return [:] }
         let close = visibleWidthMeters(space.region) <= closeZoomWidthMeters
 
         // What a name must avoid, split by who is allowed to cover what.
@@ -103,11 +123,13 @@ enum ParkPOILabeling {
         }
 
         var accepted: [CGRect] = []
-        var ids = Set<String>()
+        var widths: [String: CGFloat] = [:]
         for candidate in candidates {
-            let width = labelWidth(for: candidate.poi.name)
-            let rect = CGRect(x: candidate.point.x - width / 2, y: candidate.point.y + 2,
-                              width: width, height: 14)
+            let fullWidth = labelWidth(for: candidate.poi.name)
+            // Centred under the pin, so the room is twice the distance to the
+            // nearer side edge.
+            let room = 2 * min(candidate.point.x - edgeMargin,
+                               space.viewport.width - candidate.point.x - edgeMargin)
             let blockers: [CGRect]
             if candidate.poi.priority == 1 {
                 // A headliner's name only yields to other headliners.
@@ -115,13 +137,20 @@ enum ParkPOILabeling {
             } else {
                 blockers = pinRects + clusterRects + selectedRects
             }
-            let hitsPin = blockers.contains { $0 != candidate.own && $0.intersects(rect) }
-            let hitsLabel = accepted.contains { $0.intersects(rect) }
-            if hitsPin || hitsLabel { continue }
-            accepted.append(rect)
-            ids.insert(candidate.poi.id)
+            let tries = ([fullWidth] + shortenedWidths.filter { $0 < fullWidth })
+                .filter { $0 <= room }
+            for width in tries {
+                let rect = CGRect(x: candidate.point.x - width / 2, y: candidate.point.y + 2,
+                                  width: width, height: 14)
+                let hitsPin = blockers.contains { $0 != candidate.own && $0.intersects(rect) }
+                let hitsLabel = accepted.contains { $0.intersects(rect) }
+                if hitsPin || hitsLabel { continue }
+                accepted.append(rect)
+                widths[candidate.poi.id] = width
+                break
+            }
         }
-        return ids
+        return widths
     }
 
     /// Rendered label width: one line (about 6.3 pt per character at 10 pt

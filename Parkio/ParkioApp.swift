@@ -38,6 +38,8 @@ struct ParkioApp: App {
     // Owns all user dining ratings (1–5 stars, favourite, notes).
     // UserDefaults JSON; injected so RideDetailView and DiningRatingSheet can access it.
     @State private var diningRatingStore = DiningRatingStore()
+    // Private festival food journal (Wished / Tasted / rating / notes / photos).
+    @State private var festivalJournal = FestivalItemJournalStore()
 
     // ── Navigation coordinator ────────────────────────────────────────────────
     // Single source of truth for root tab selection + cross-tab navigation state
@@ -101,6 +103,7 @@ struct ParkioApp: App {
                 .environment(locationService)
                 .environment(myDayStore)
                 .environment(diningRatingStore)
+                .environment(festivalJournal)
                 .environment(navigationCoordinator)
                 .environment(appearanceManager)
                 // Apply the user's appearance preference to the entire window.

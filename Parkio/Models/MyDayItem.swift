@@ -159,6 +159,11 @@ struct MyDayItem: Identifiable, Codable, Equatable {
     /// Determines which MyDaySection this item appears in.
     /// nil → .anytime section.
     var scheduledTime: Date? = nil
+
+    /// Set only for Festival of the Holidays items ("festival:show:…" /
+    /// "festival:booth:…"). Stops the same showtime or booth being added
+    /// twice, and marks the item for removal after December 30, 2026.
+    var festivalKey: String? = nil
 }
 
 // MARK: - MyDayItem + section
@@ -201,8 +206,9 @@ final class MyDayStore {
 
     // MARK: Init
 
-    init() {
-        saveURL = URL.documentsDirectory.appending(path: "MyDayItems.json")
+    /// `saveURL` is only passed by tests, so they never touch the real list.
+    init(saveURL: URL = URL.documentsDirectory.appending(path: "MyDayItems.json")) {
+        self.saveURL = saveURL
         load()
     }
 
@@ -230,6 +236,40 @@ final class MyDayStore {
         var item     = MyDayItem(title: name, type: .ride, land: land, parkId: parkId)
         item.rideId  = rideId
         items.append(item)
+        save()
+    }
+
+    // MARK: Festival of the Holidays
+
+    /// Add a festival show or booth. Does nothing once the festival is over
+    /// or when the same showtime / booth is already on the list.
+    @discardableResult
+    func addFestivalItem(_ item: MyDayItem, now: Date = Date()) -> Bool {
+        guard let key = item.festivalKey,
+              EpcotHolidayFestival.isActive(on: now),
+              !containsFestivalItem(key)
+        else { return false }
+        items.append(item)
+        save()
+        return true
+    }
+
+    func containsFestivalItem(_ key: String) -> Bool {
+        items.contains { $0.festivalKey == key }
+    }
+
+    func removeFestivalItem(_ key: String) {
+        items.removeAll { $0.festivalKey == key }
+        save()
+    }
+
+    /// Drops every festival item once the festival is over (after Dec 30,
+    /// Orlando time). Runs when the list loads and whenever My Day appears.
+    func pruneFestivalItems(now: Date = Date()) {
+        guard !EpcotHolidayFestival.isActive(on: now),
+              items.contains(where: { $0.festivalKey != nil })
+        else { return }
+        items.removeAll { $0.festivalKey != nil }
         save()
     }
 
@@ -315,5 +355,6 @@ final class MyDayStore {
             let decoded = try? JSONDecoder().decode([MyDayItem].self, from: data)
         else { return }
         items = decoded
+        pruneFestivalItems()
     }
 }

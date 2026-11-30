@@ -201,10 +201,9 @@ struct ParkMapView<Pin: View>: View {
 
     var body: some View {
         let items = clusteredItems
-        let labelled = ParkPOILabeling.labelledIDs(items: items, space: space, selected: unclusteredIDs)
+        let labelWidths = ParkPOILabeling.labelWidths(items: items, space: space, selected: unclusteredIDs)
         GeometryReader { proxy in
-            map(items: items)
-                .overlay { nameLayer(items: items, labelled: labelled) }
+            map(items: items, labelWidths: labelWidths)
                 .overlay(alignment: .top) { areaLabelView(items: items, width: proxy.size.width) }
                 .onAppear { viewportSize = proxy.size }
                 .onChange(of: proxy.size) { _, size in viewportSize = size }
@@ -232,23 +231,23 @@ struct ParkMapView<Pin: View>: View {
         }
     }
 
-    /// Pin names, drawn above the map and every pin so none is covered.
-    private func nameLayer(items: [ParkMapItem], labelled: Set<String>) -> some View {
-        ZStack(alignment: .topLeading) {
-            ForEach(items.compactMap { item -> ParkPOI? in
-                if case .poi(let poi) = item, labelled.contains(poi.id) { return poi }
-                return nil
-            }) { poi in
-                let point = space.point(poi.coordinate)
-                ParkPinNameLabel(name: poi.name)
-                    .position(x: point.x, y: point.y + 9)   // under the pin's anchor
+    /// A pin with its name directly under it. The name is part of the pin's own
+    /// annotation, so MapKit moves it with the pin (it can never trail or
+    /// float near another pin) and a priority-1 pin, which is emitted last,
+    /// draws its name above the pins it covers.
+    @ViewBuilder
+    private func labelledPin(_ poi: ParkPOI, width: CGFloat?) -> some View {
+        pin(poi)
+            .overlay(alignment: .bottom) {
+                if let width {
+                    ParkPinNameLabel(name: poi.name, width: width)
+                        // Hang the name just below the pin's anchor point.
+                        .alignmentGuide(.bottom) { $0[.top] - 2 }
+                }
             }
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 
-    private func map(items: [ParkMapItem]) -> some View {
+    private func map(items: [ParkMapItem], labelWidths: [String: CGFloat]) -> some View {
         Map(position: cameraBinding) {
             if let outline {
                 // Drawn first so every pin sits above it.
@@ -272,7 +271,7 @@ struct ParkMapView<Pin: View>: View {
                 switch item {
                 case .poi(let poi):
                     Annotation(poi.name, coordinate: poi.coordinate, anchor: .bottom) {
-                        pin(poi)
+                        labelledPin(poi, width: labelWidths[poi.id])
                     }
                     .annotationTitles(poi.titleVisibility)
 
@@ -357,6 +356,9 @@ struct ParkPOIPin: View {
 /// stays readable over map labels and imagery.
 struct ParkPinNameLabel: View {
     let name: String
+    /// Width chosen by ParkPOILabeling (shortened near collisions and edges);
+    /// the full-name width when nil.
+    var width: CGFloat? = nil
 
     var body: some View {
         Text(name)
@@ -367,7 +369,8 @@ struct ParkPinNameLabel: View {
             // An explicit width: inside a pin overlay the label would otherwise
             // be offered only the dot's width and truncate to "S…". The same
             // width feeds the collision check in ParkPOILabeling.
-            .frame(width: ParkPOILabeling.labelWidth(for: name))
+            .frame(width: width ?? ParkPOILabeling.labelWidth(for: name))
+            .fixedSize()
             .shadow(color: .white.opacity(0.95), radius: 1.5)
             .shadow(color: .white.opacity(0.95), radius: 1.5)
             .allowsHitTesting(false)

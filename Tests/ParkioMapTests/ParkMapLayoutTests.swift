@@ -103,11 +103,65 @@ final class ParkMapLayoutTests: XCTestCase {
         let r = region()
         let items = [
             poi("headliner", dx: 0, region: r, priority: 1),
-            poi("secondary", dx: 60, region: r, priority: 2),
+            poi("secondary", dx: 40, region: r, priority: 2),
         ].map { ParkMapItem.poi($0) }
         let ids = ParkPOILabeling.labelledIDs(items: items, space: space(r))
         XCTAssertTrue(ids.contains("headliner"))
-        XCTAssertFalse(ids.contains("secondary"), "the pins clear each other but the two names would overlap")
+        XCTAssertFalse(ids.contains("secondary"),
+                       "the pins clear each other but the names overlap even when shortened")
+    }
+
+    // MARK: Shortening and screen edges
+
+    private let longName = "A Very Long Restaurant Name"   // wider than the 96 pt cap
+
+    func testNameThatCollidesIsShortenedInsteadOfDropped() {
+        let r = region()
+        let items = [
+            poi("a", dx: 0, region: r, priority: 1, name: longName),
+            poi("b", dx: 72, region: r, priority: 2, name: longName),
+        ].map { ParkMapItem.poi($0) }
+        let widths = ParkPOILabeling.labelWidths(items: items, space: space(r))
+        XCTAssertEqual(widths["a"], 96, "an uncontested name keeps its full width")
+        let b = try! XCTUnwrap(widths["b"], "b should be shortened, not dropped")
+        XCTAssertLessThan(b, 96)
+        XCTAssertGreaterThanOrEqual(b, ParkPOILabeling.minLabelWidth)
+    }
+
+    func testNameNearTheScreenEdgeIsShortenedSoItIsNotCutOff() {
+        let r = region()
+        // 30 pt from the left edge: a 96 pt name centred there would run off screen.
+        let pin = poi("edge", dx: 30 - Double(viewport.width) / 2, region: r, name: longName)
+        let widths = ParkPOILabeling.labelWidths(items: [.poi(pin)], space: space(r))
+        let width = try! XCTUnwrap(widths["edge"])
+        let x = space(r).point(pin.coordinate).x
+        XCTAssertLessThan(width, 96)
+        XCTAssertGreaterThanOrEqual(x - width / 2, ParkPOILabeling.edgeMargin - 0.001)
+    }
+
+    func testNameTooCloseToTheEdgeIsHidden() {
+        let r = region()
+        let left = poi("left", dx: 10 - Double(viewport.width) / 2, region: r, name: longName)
+        let right = poi("right", dx: Double(viewport.width) / 2 - 10, region: r, name: longName)
+        let ids = ParkPOILabeling.labelledIDs(items: [.poi(left), .poi(right)], space: space(r))
+        XCTAssertTrue(ids.isEmpty, "a name that cannot stay on screen even when shortened is hidden")
+    }
+
+    func testLabelsStayWithinTheScreenAtSeveralZoomLevels() {
+        for latSpan in [0.013, 0.006, 0.0028, 0.0014] {
+            let r = region(latSpan: latSpan)
+            let items = stride(from: -190.0, through: 190.0, by: 38.0).map {
+                ParkMapItem.poi(poi("p\(Int($0))", dx: $0, dy: $0.magnitude, region: r, name: longName))
+            }
+            let s = space(r)
+            let widths = ParkPOILabeling.labelWidths(items: items, space: s)
+            for item in items {
+                guard case .poi(let p) = item, let width = widths[p.id] else { continue }
+                let x = s.point(p.coordinate).x
+                XCTAssertGreaterThanOrEqual(x - width / 2, 0, "\(p.id) cut off on the left at span \(latSpan)")
+                XCTAssertLessThanOrEqual(x + width / 2, viewport.width, "\(p.id) cut off on the right at span \(latSpan)")
+            }
+        }
     }
 
     func testLowerPriorityNameIsDroppedWhenItWouldCoverAnotherPin() {
