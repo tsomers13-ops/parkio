@@ -320,6 +320,12 @@ struct ParkMapView<Pin: View>: View {
         .onMapCameraChange(frequency: .continuous) { context in
             visibleRegion = context.region
         }
+        // On iOS 26 a camera move made in code (zooming into a bubble, fitting the
+        // festival pins) can end without a final continuous update, which left
+        // the clusters computed for the old zoom. The end-of-move update fixes that.
+        .onMapCameraChange(frequency: .onEnd) { context in
+            visibleRegion = context.region
+        }
         // A new park re-frames the camera when the map owns it. Bound cameras
         // are re-framed by their owner (MapViewModel.resetCamera).
         .onChange(of: center.latitude) { _, _ in
@@ -334,6 +340,9 @@ struct ParkMapView<Pin: View>: View {
         withAnimation(.easeInOut(duration: 0.35)) {
             cameraBinding.wrappedValue = .region(region)
         }
+        // Recompute the clusters for the zoom we are heading to straight away,
+        // rather than waiting for the camera callbacks.
+        visibleRegion = region
     }
 }
 

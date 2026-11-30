@@ -137,17 +137,37 @@ enum ParkPOIClustering {
     ) -> MKCoordinateRegion {
         var span = max(tightZoomSpan * 0.95, region.span.latitudeDelta / 4)
         var lonSpan = span
-        if let viewport, viewport.height > 0, cluster.members.first?.kind.isFestival == true,
+        var center = cluster.coordinate
+        if let viewport, viewport.width > 0, viewport.height > 0, cluster.members.first?.kind.isFestival == true,
            let closest = closestPairDegrees(cluster.members) {
+            let cosLat = max(0.2, cos(cluster.coordinate.latitude * .pi / 180))
             let readable = closest * Double(viewport.height) / Double(readableSeparation)
-            span = min(region.span.latitudeDelta, max(tightZoomSpan * 0.95, readable))
+
+            // Keep every member on screen: centre on the members' bounding box and
+            // never zoom tighter than fits it. When that is looser than the
+            // readable zoom the bubble splits into smaller bubbles and the next
+            // tap carries on.
+            let lats = cluster.members.map(\.coordinate.latitude)
+            let lons = cluster.members.map(\.coordinate.longitude)
+            let extentLat = (lats.max()! - lats.min()!)
+            let extentLon = (lons.max()! - lons.min()!) * cosLat
+            center = CLLocationCoordinate2D(latitude: (lats.max()! + lats.min()!) / 2,
+                                            longitude: (lons.max()! + lons.min()!) / 2)
+            let fits = max(extentLat / 0.7,
+                           extentLon * Double(viewport.height) / Double(viewport.width) / 0.7)
+
+            span = max(tightZoomSpan * 0.95, readable, fits)
+            // Every tap must zoom in: when the map is already at (or nearer than)
+            // that zoom yet the bubble is still showing, halve the span.
+            if span > region.span.latitudeDelta * 0.9 {
+                span = max(tightZoomSpan * 0.95, region.span.latitudeDelta * 0.5)
+            }
             // Square pixels: the longitude span that matches this latitude span
             // for the viewport's shape, so MapKit doesn't have to adjust it.
-            let cosLat = max(0.2, cos(cluster.coordinate.latitude * .pi / 180))
             lonSpan = span * Double(viewport.width) / Double(viewport.height) / cosLat
         }
         return MKCoordinateRegion(
-            center: cluster.coordinate,
+            center: center,
             span: MKCoordinateSpan(latitudeDelta: span, longitudeDelta: lonSpan)
         )
     }

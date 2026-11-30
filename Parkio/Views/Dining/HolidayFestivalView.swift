@@ -147,7 +147,10 @@ struct HolidayFestivalView: View {
         let shown = matches
         let visibleBooths = HolidayFestivalTracker.booths(EpcotHolidayFestival.booths, keeping: shown)
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: AppSpacing.lg, pinnedViews: []) {
+            // Everything above the booth list is a plain VStack: the search field
+            // must not live inside the LazyVStack, which creates and destroys it
+            // as the list's height changes (that loop froze the app).
+            VStack(alignment: .leading, spacing: AppSpacing.lg) {
                 VStack(alignment: .leading, spacing: AppSpacing.sm) {
                     Text("Entertainment")
                         .font(.headline)
@@ -208,19 +211,21 @@ struct HolidayFestivalView: View {
                         .padding(.horizontal, AppSpacing.screenEdge)
                 }
 
-                ForEach(EpcotHolidayFestival.areas, id: \.self) { area in
-                    let areaBooths = visibleBooths.filter { $0.area == area }
-                    if !areaBooths.isEmpty {
-                        VStack(alignment: .leading, spacing: AppSpacing.sm) {
-                            Text(area)
-                                .font(.headline)
-                                .foregroundStyle(AppColor.textPrimary)
-                                .padding(.horizontal, AppSpacing.screenEdge)
-                                .accessibilityAddTraits(.isHeader)
-
-                            ForEach(areaBooths) { booth in
-                                HolidayBoothCard(booth: booth, accent: park.accentColor, entries: journal.entries)
+                LazyVStack(alignment: .leading, spacing: AppSpacing.lg) {
+                    ForEach(EpcotHolidayFestival.areas, id: \.self) { area in
+                        let areaBooths = visibleBooths.filter { $0.area == area }
+                        if !areaBooths.isEmpty {
+                            VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                                Text(area)
+                                    .font(.headline)
+                                    .foregroundStyle(AppColor.textPrimary)
                                     .padding(.horizontal, AppSpacing.screenEdge)
+                                    .accessibilityAddTraits(.isHeader)
+
+                                ForEach(areaBooths) { booth in
+                                    HolidayBoothCard(booth: booth, accent: park.accentColor, entries: journal.entries)
+                                        .padding(.horizontal, AppSpacing.screenEdge)
+                                }
                             }
                         }
                     }

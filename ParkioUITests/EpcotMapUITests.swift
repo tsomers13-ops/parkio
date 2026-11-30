@@ -215,6 +215,27 @@ final class EpcotMapUITests: XCTestCase {
         wait(for: [gone], timeout: timeout)
     }
 
+    /// The bubble holding booth 17 splits by tapping it alone (no pinch or pan),
+    /// within a few taps; on iOS 26 it used to stop splitting after the first zoom.
+    func testTappingTheBubbleHoldingBooth17SplitsItWithinFourTaps() throws {
+        try skipIfFestivalOver()
+        let chip = element("parkio.map.festivalChip")
+        XCTAssertTrue(chip.waitForExistence(timeout: timeout))
+        chip.tap()
+        let pin = element("parkio.map.festival.booth.17")
+        var taps = 0
+        while !pin.exists, taps < 4 {
+            let bubble = app.descendants(matching: .any).matching(NSPredicate(
+                format: "identifier BEGINSWITH 'parkio.map.festival.cluster' AND identifier CONTAINS 'mele-kalikimaka-holiday-kitchen'"
+            )).firstMatch
+            XCTAssertTrue(bubble.waitForExistence(timeout: 10), "no bubble holds booth 17 and the pin is not showing")
+            bubble.tap()
+            taps += 1
+            _ = pin.waitForExistence(timeout: 3)
+        }
+        XCTAssertTrue(pin.exists, "booth 17 is still inside a bubble after \(taps) taps")
+    }
+
     func testTurningTheFestivalChipOffRemovesTheFestivalPins() throws {
         try skipIfFestivalOver()
         let chip = element("parkio.map.festivalChip")

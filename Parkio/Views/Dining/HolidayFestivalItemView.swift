@@ -14,6 +14,7 @@ struct HolidayFestivalItemView: View {
     @Environment(FestivalItemJournalStore.self) private var journal
     @State private var pickedPhotos: [PhotosPickerItem] = []
     @State private var photoFailed = false
+    @FocusState private var notesFocused: Bool
 
     private var itemID: String { booth.itemID(for: item) }
     private var entry: FestivalItemJournalEntry { journal.entry(for: itemID) }
@@ -34,8 +35,18 @@ struct HolidayFestivalItemView: View {
             }
             .padding(.vertical, AppSpacing.md)
             .padding(.bottom, AppSpacing.xxxl)
+            // Tapping outside the notes field closes the keyboard.
+            .contentShape(Rectangle())
+            .onTapGesture { notesFocused = false }
         }
         .background(AppColor.background.ignoresSafeArea())
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") { notesFocused = false }
+                    .accessibilityIdentifier("parkio.festival.item.notesDone")
+            }
+        }
         .navigationTitle(item.name)
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
@@ -170,6 +181,7 @@ struct HolidayFestivalItemView: View {
                 set: { journal.setNotes($0, for: itemID) }
             ))
             .frame(minHeight: 96)
+            .focused($notesFocused)
             .scrollContentBackground(.hidden)
             .padding(6)
             .background(AppColor.background, in: RoundedRectangle(cornerRadius: AppRadius.md))

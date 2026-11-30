@@ -80,4 +80,107 @@ final class HolidayFestivalEntryUITests: XCTestCase {
         link.tap()
         XCTAssertTrue(element("parkio.festival.holidays.entertainment").waitForExistence(timeout: timeout))
     }
+
+    /// Regression: adding a Candlelight showtime to My Day and then scrolling the
+    /// filtered food list used to freeze the app for 30+ seconds.
+    func testAddingAShowtimeThenScrollingTheFilteredListStaysResponsive() {
+        app.launchArguments += ["-parkio-uitests", "-parkio-select-epcot", "-parkio-suppress-location"]
+        app.launch()
+        let card = element("parkio.festival.holidays.homeCard")
+        XCTAssertTrue(card.waitForExistence(timeout: timeout))
+        card.tap()
+
+        let search = app.textFields["parkio.festival.holidays.search"]
+        XCTAssertTrue(element("parkio.festival.holidays.entertainment").waitForExistence(timeout: timeout))
+        for _ in 0..<15 where !(search.exists && search.isHittable) { app.swipeUp() }
+        XCTAssertTrue(search.exists && search.isHittable, "Search field missing")
+
+        // Taste one item first, so the Tasted filter has something to show.
+        search.tap()
+        search.typeText("Coffee-Mocha\n")
+        let row = element("parkio.festival.holidays.item")
+        XCTAssertTrue(row.waitForExistence(timeout: timeout))
+        row.tap()
+        let tasted = element("parkio.festival.item.tasted")
+        XCTAssertTrue(tasted.waitForExistence(timeout: timeout))
+        tasted.tap()
+        app.navigationBars.buttons.firstMatch.tap()
+
+        // Narrow the list: "cookie", Cookie Stroll and Tasted.
+        for _ in 0..<15 where !(search.exists && search.isHittable) { app.swipeUp() }
+        let clear = app.buttons["Clear search"]
+        if clear.exists { clear.tap() }
+        search.tap()
+        search.typeText("cookie\n")
+        for id in ["cookieStroll", "tasted"] {
+            let chip = element("parkio.festival.holidays.filter.\(id)")
+            XCTAssertTrue(chip.waitForExistence(timeout: timeout))
+            chip.tap()
+        }
+
+        // Back to the top and add Candlelight's first showtime to My Day.
+        for _ in 0..<15 where !element("parkio.festival.holidays.entertainment").isHittable { app.swipeDown() }
+        let addShow = app.descendants(matching: .any).matching(NSPredicate(
+            format: "label BEGINSWITH 'Add Candlelight'")).firstMatch
+        XCTAssertTrue(addShow.waitForExistence(timeout: timeout))
+        addShow.tap()
+        let firstTime = app.buttons.matching(NSPredicate(format: "label MATCHES %@", "^[0-9]{1,2}:[0-9]{2}.*")).firstMatch
+        XCTAssertTrue(firstTime.waitForExistence(timeout: 5), "showtime menu did not open")
+        firstTime.tap()
+
+        // Scroll the filtered list: each swipe must return promptly. (The freeze
+        // pinned the main thread for 60+ seconds, so this is generous.)
+        for direction in ["up", "down", "up"] {
+            let started = Date()
+            if direction == "up" { app.swipeUp() } else { app.swipeDown() }
+            XCTAssertLessThan(Date().timeIntervalSince(started), 10, "scrolling the filtered list stalled the app")
+        }
+        XCTAssertTrue(search.waitForExistence(timeout: 5), "the app stopped responding")
+    }
+
+    /// The notes keyboard closes with Done, and by tapping outside the field.
+    func testNotesKeyboardClosesWithDoneAndByTappingOutside() {
+        app.launchArguments += ["-parkio-uitests", "-parkio-select-epcot", "-parkio-suppress-location"]
+        app.launch()
+        let card = element("parkio.festival.holidays.homeCard")
+        XCTAssertTrue(card.waitForExistence(timeout: timeout))
+        card.tap()
+        let search = app.textFields["parkio.festival.holidays.search"]
+        XCTAssertTrue(element("parkio.festival.holidays.entertainment").waitForExistence(timeout: timeout))
+        for _ in 0..<15 where !(search.exists && search.isHittable) { app.swipeUp() }
+        search.tap()
+        search.typeText("Cheese Fondue\n")
+        let row = element("parkio.festival.holidays.item")
+        XCTAssertTrue(row.waitForExistence(timeout: timeout))
+        row.tap()
+        XCTAssertTrue(element("parkio.festival.item.screen").waitForExistence(timeout: timeout))
+
+        let notes = element("parkio.festival.item.notes")
+        for _ in 0..<6 where !(notes.exists && notes.isHittable) { app.swipeUp() }
+        XCTAssertTrue(notes.isHittable)
+
+        // Done closes it.
+        notes.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "keyboard did not open")
+        app.typeText("Worth the line.")
+        let done = element("parkio.festival.item.notesDone")
+        XCTAssertTrue(done.waitForExistence(timeout: 5), "no Done button above the keyboard")
+        done.tap()
+        let closed = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: app.keyboards.firstMatch)
+        wait(for: [closed], timeout: 5)
+
+        // Tapping outside the field closes it too.
+        notes.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+        // Tap the card heading above the field (the footer can sit under the keyboard).
+        let heading = app.staticTexts["My photos"].exists && app.staticTexts["My photos"].isHittable
+            ? app.staticTexts["My photos"] : app.staticTexts["My rating"]
+        if heading.exists && heading.isHittable {
+            heading.tap()
+        } else {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.25)).tap()
+        }
+        let closedAgain = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: app.keyboards.firstMatch)
+        wait(for: [closedAgain], timeout: 5)
+    }
 }

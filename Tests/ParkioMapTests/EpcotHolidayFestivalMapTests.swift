@@ -227,10 +227,48 @@ final class EpcotHolidayFestivalMapTests: XCTestCase {
         }
         XCTAssertFalse(clusters.isEmpty)
         for cluster in clusters {
-            let zoomed = ParkPOIClustering.zoomRegion(for: cluster, from: region, viewport: viewport)
-            let after = ParkPOIClustering.cluster(cluster.members, region: zoomed, viewport: viewport)
-            XCTAssertEqual(after.count, cluster.members.count,
-                           "one tap should separate \(cluster.members.map(\.name))")
+            // A bubble splits within a few taps, and every pin stays on screen.
+            var current = region
+            var members = [cluster]
+            for _ in 0..<4 where !members.isEmpty {
+                current = ParkPOIClustering.zoomRegion(for: members[0], from: current, viewport: viewport)
+                let space = ParkScreenSpace(region: current, viewport: viewport)
+                for pin in members[0].members {
+                    let p = space.point(pin.coordinate)
+                    XCTAssertTrue(p.x > 0 && p.x < viewport.width && p.y > 0 && p.y < viewport.height,
+                                  "\(pin.name) fell off screen")
+                }
+                members = ParkPOIClustering.cluster(members[0].members, region: current, viewport: viewport)
+                    .compactMap { item -> ParkPOICluster? in
+                        if case .cluster(let c) = item { return c } else { return nil }
+                    }
+            }
+            XCTAssertTrue(members.isEmpty, "bubble \(cluster.members.map(\.name)) did not split in four taps")
         }
+    }
+
+    /// Tapping a bubble always zooms in: even when the map is already at the
+    /// readable zoom and the bubble is still showing, the next tap goes further.
+    func testEveryTapOnAFestivalBubbleZoomsFurtherIn() throws {
+        let viewport = CGSize(width: phone.width, height: phone.height)
+        let region = try XCTUnwrap(ParkMapFraming.fit(points: pins.map(\.coordinate), coverage: phone))
+        let pois = pins.map { ParkPOI(id: $0.id, name: $0.name, coordinate: $0.coordinate,
+                                      kind: .festivalBooth, priority: 3) }
+        let bubble = try XCTUnwrap(ParkPOIClustering.cluster(pois, region: region, viewport: viewport)
+            .compactMap { item -> ParkPOICluster? in
+                if case .cluster(let c) = item, c.members.contains(where: { $0.id.hasSuffix("mele-kalikimaka-holiday-kitchen") }) { return c }
+                return nil
+            }.first, "booth 17 should start inside a bubble at the fit zoom")
+
+        var current = region
+        var previousSpan = current.span.latitudeDelta
+        for tap in 1...4 {
+            current = ParkPOIClustering.zoomRegion(for: bubble, from: current, viewport: viewport)
+            XCTAssertLessThan(current.span.latitudeDelta, previousSpan, "tap \(tap) did not zoom in")
+            previousSpan = current.span.latitudeDelta
+        }
+        // And booth 17 is on its own by then.
+        let after = ParkPOIClustering.cluster(bubble.members, region: current, viewport: viewport)
+        XCTAssertEqual(after.count, bubble.members.count, "the bubble holding booth 17 should have split")
     }
 }
