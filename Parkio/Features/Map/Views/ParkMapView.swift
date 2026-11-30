@@ -52,6 +52,10 @@ enum ParkPOIKind {
     case restroom
     /// First aid, guest relations, baby care, lockers, ATM, accessibility.
     case service
+    /// Festival of the Holidays food booth (numbered on the festival map).
+    case festivalBooth
+    /// Festival of the Holidays show spot (lettered on the festival map).
+    case festivalShow
 
     init(_ category: RideCategory) {
         switch category {
@@ -65,6 +69,9 @@ enum ParkPOIKind {
         }
     }
 
+    /// Festival of the Holidays booth or show pin.
+    var isFestival: Bool { self == .festivalBooth || self == .festivalShow }
+
     var systemImage: String {
         switch self {
         case .ride:     return "star.fill"
@@ -73,6 +80,8 @@ enum ParkPOIKind {
         case .shopping: return "bag.fill"
         case .restroom: return "toilet.fill"
         case .service:  return "info.circle.fill"
+        case .festivalBooth: return "fork.knife"
+        case .festivalShow:  return "theatermasks.fill"
         }
     }
 
@@ -84,6 +93,8 @@ enum ParkPOIKind {
         case .shopping: return .pink
         case .restroom: return .teal
         case .service:  return .gray
+        case .festivalBooth: return Color(red: 0.70, green: 0.10, blue: 0.18)
+        case .festivalShow:  return .purple
         }
     }
 }
@@ -132,6 +143,8 @@ struct ParkMapView<Pin: View>: View {
     /// Distance from the map's top edge to the area the top bars leave clear.
     var coveredTop: CGFloat = 0
     var externalCameraPosition: Binding<MapCameraPosition>? = nil
+    /// Faded (but still tappable) clusters while the festival pins are on.
+    var dimsClusters = false
     @ViewBuilder let pin: (ParkPOI) -> Pin
 
     /// Used only when the caller doesn't supply a camera binding.
@@ -174,6 +187,14 @@ struct ParkMapView<Pin: View>: View {
         ))
     }
 
+    /// The same map with its clusters drawn faded (rides dim behind the
+    /// festival pins).
+    func dimmingClusters(_ dim: Bool) -> Self {
+        var copy = self
+        copy.dimsClusters = dim
+        return copy
+    }
+
     /// Camera framed on a park's centre at the given span (degrees).
     static func cameraPosition(center: CLLocationCoordinate2D, span: CLLocationDegrees) -> MapCameraPosition {
         .region(MKCoordinateRegion(
@@ -187,12 +208,14 @@ struct ParkMapView<Pin: View>: View {
     }
 
     private var clusteredItems: [ParkMapItem] {
-        ParkPOIClustering.cluster(
-            pointsOfInterest,
-            region: visibleRegion,
-            viewport: viewportSize,
-            keeping: unclusteredIDs
-        )
+        // Festival pins only merge with each other, and are drawn on top.
+        let festival = pointsOfInterest.filter { $0.kind.isFestival }
+        let others = pointsOfInterest.filter { !$0.kind.isFestival }
+        func clustered(_ pois: [ParkPOI]) -> [ParkMapItem] {
+            ParkPOIClustering.cluster(pois, region: visibleRegion, viewport: viewportSize,
+                                      keeping: unclusteredIDs)
+        }
+        return clustered(others) + clustered(festival)
     }
 
     private var space: ParkScreenSpace {
@@ -277,7 +300,16 @@ struct ParkMapView<Pin: View>: View {
 
                 case .cluster(let cluster):
                     Annotation("", coordinate: cluster.coordinate, anchor: .center) {
-                        ParkPOIClusterPin(count: cluster.count) { zoom(into: cluster) }
+                        let isFestival = cluster.members.first?.kind.isFestival == true
+                        ParkPOIClusterPin(count: cluster.count, tint: isFestival ? ParkPOIKind.festivalBooth.tint : .indigo) {
+                            zoom(into: cluster)
+                        }
+                        // Festival clusters list their members so a UI test can find
+                        // the one holding a given booth.
+                        .accessibilityIdentifier(isFestival
+                            ? "parkio.map.festival.cluster|" + cluster.members.map(\.id).sorted().joined(separator: "|")
+                            : "parkio.map.cluster")
+                        .opacity(dimsClusters && !isFestival ? 0.35 : 1)
                     }
                     .annotationTitles(.hidden)
                 }
@@ -298,7 +330,7 @@ struct ParkMapView<Pin: View>: View {
 
     /// Tapping a cluster zooms in so its pins separate.
     private func zoom(into cluster: ParkPOICluster) {
-        let region = ParkPOIClustering.zoomRegion(for: cluster, from: visibleRegion)
+        let region = ParkPOIClustering.zoomRegion(for: cluster, from: visibleRegion, viewport: viewportSize)
         withAnimation(.easeInOut(duration: 0.35)) {
             cameraBinding.wrappedValue = .region(region)
         }
@@ -381,6 +413,7 @@ struct ParkPinNameLabel: View {
 /// doesn't swallow the pins next to it.
 struct ParkPOIClusterPin: View {
     let count: Int
+    var tint: Color = .indigo
     let action: () -> Void
 
     var body: some View {
@@ -389,7 +422,7 @@ struct ParkPOIClusterPin: View {
                 .font(.footnote.weight(.bold).monospacedDigit())
                 .foregroundStyle(.white)
                 .frame(width: ParkPOICluster.badgeSize, height: ParkPOICluster.badgeSize)
-                .background(Color.indigo, in: Circle())
+                .background(tint, in: Circle())
                 .overlay { Circle().strokeBorder(.white, lineWidth: 2) }
                 .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
         }

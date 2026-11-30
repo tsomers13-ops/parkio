@@ -58,6 +58,12 @@ struct RealMapScreen: View {
     @Query private var allRides: [Ride]
     @State private var selectedDiningRide: Ride?
     @State private var selectedShop: MasterShop?
+    /// The festival booth or show pin whose sheet is open.
+    @State private var selectedFestivalPin: FestivalMapPin?
+    @State private var festivalSheetDetent: PresentationDetent = .medium
+    /// Height of the bottom HUD stack (place card / tray, chip row, legend), so
+    /// the corner controls can sit above all of it.
+    @State private var hudStackHeight: CGFloat = 0
 
     @State private var currentLatDelta:      CLLocationDegrees = 0.015
     @State private var currentViewportWidth: CGFloat           = 390
@@ -113,11 +119,9 @@ struct RealMapScreen: View {
                 mapLayer(vm: vm, visible: visible, geo: geo)
                     .ignoresSafeArea(edges: .all)
 
-                // ── 2. Nearby ride tray (when no ride selected) ─────────────────
-                nearbyTrayLayer(geo: geo)
-
-                // ── 3. Walk guidance card (when ride selected + within 400 m) ────
-                walkGuidanceLayer(geo: geo)
+                // The nearby tray and the walk guidance card live in the HUD
+                // stack below (hudLayer), so they can never overlap the chip row
+                // or the wait legend.
 
                 // ── 5. Top-right map controls (best-next ride + location) ─────────
                 topRightMapControlsLayer(geo: geo)
@@ -136,6 +140,10 @@ struct RealMapScreen: View {
             //                                0 pt Home-button devices)
             //   + 80 pt                    — clears tab bar (49 pt) + visual gap
             //                                without hardcoding the bar height directly.
+            // Pinned to the same box the bottom sheet sizes itself from (the
+            // area above the tab bar), so the HUD can't drift under the sheet
+            // when the map layer's safe-area expansion changes the stack's size.
+            .frame(width: geo.size.width, height: geo.size.height)
             .overlay(alignment: .bottom) {
                 hudLayer(geo: geo)
             }
@@ -241,6 +249,35 @@ struct RealMapScreen: View {
         .sheet(item: $selectedShop) { shop in
             ShoppingDetailSheet(shop: shop)
         }
+        // Booth and show sheets open at medium height so the map and nearby
+        // pins stay visible above them; large is a swipe away. Swiping down
+        // (or tapping the empty map, see the map's tap handler) dismisses.
+        .sheet(item: $selectedFestivalPin) { pin in
+            FestivalPinSheet(pin: pin, dismissesOnPullDown: festivalSheetDetent == .medium)
+                .presentationDetents([.medium, .large], selection: $festivalSheetDetent)
+                .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+                .presentationDragIndicator(.visible)
+                // Dragging down on the content moves the sheet (and dismisses it
+                // from medium) instead of only scrolling the list.
+                .presentationContentInteraction(.resizes)
+        }
+        .onChange(of: selectedFestivalPin?.id) { _, id in
+            if id != nil { festivalSheetDetent = .medium }
+        }
+        .onChange(of: mapVM.showsFestivalPins) { _, showing in
+            if showing {
+                mapVM.frameFestival()
+            } else {
+                selectedFestivalPin = nil
+                mapVM.framePark()
+            }
+        }
+    }
+
+    /// Opens a festival pin's sheet, first moving the pin clear of it.
+    private func openFestivalPin(_ pin: FestivalMapPin) {
+        mapVM.revealAboveSheet(pin.coordinate)
+        selectedFestivalPin = pin
     }
 
     // MARK: - My Day sync
@@ -337,12 +374,16 @@ struct RealMapScreen: View {
         // Empty by default — nothing renders until a guest turns on a category
         // via the Services filter (see MapOverlayFilterBar.swift).
         let services = mapVM.visibleGuestServiceAnnotations
+        // Festival of the Holidays pins (EPCOT, chip on): numbered booths and
+        // lettered shows. Rides and services dim but stay tappable.
+        let festivalPins = mapVM.showsFestivalPins ? EpcotHolidayFestivalMap.allPins : []
+        let dimmed: Double = festivalPins.isEmpty ? 1 : 0.35
 
         MapReader { proxy in
             ParkMapView(
                 center:            MapViewModel.defaultCenter(for: mapVM.parkId),
                 span:              MapViewModel.defaultSpan(for: mapVM.parkId),
-                pointsOfInterest:  pointsOfInterest(visible: visible, services: services),
+                pointsOfInterest:  pointsOfInterest(visible: visible, services: services, festival: festivalPins),
                 style:             mapStyle,
                 showsUserLocation: locationService.isAuthorized,
                 route:             walkingRoute,
@@ -354,7 +395,12 @@ struct RealMapScreen: View {
                 coveredTop:        geo.safeAreaInsets.top,
                 cameraPosition:    $vm.cameraPosition
             ) { poi in
-                if let annotation = visible.first(where: { $0.id == poi.id }) {
+                if let pin = festivalPins.first(where: { $0.id == poi.id }) {
+                    switch pin.kind {
+                    case .booth: FestivalBoothPin(pin: pin) { openFestivalPin(pin) }
+                    case .show:  FestivalShowPin(pin: pin)  { openFestivalPin(pin) }
+                    }
+                } else if let annotation = visible.first(where: { $0.id == poi.id }) {
                     RideAnnotationView(
                         annotation:   annotation,
                         enriched:     mapVM.enrichedMarker(for: annotation.id),
@@ -362,15 +408,19 @@ struct RealMapScreen: View {
                     ) {
                         handleAnnotationTap(annotation)
                     }
+                    .opacity(dimmed)
                 } else {
                     GuestServiceAnnotationView(
                         name:     poi.name,
                         category: services.first(where: { $0.id == poi.id })?.category ?? .unknown
                     )
+                    .opacity(dimmed)
                 }
             }
+            .dimmingClusters(!festivalPins.isEmpty)
             .onTapGesture(coordinateSpace: .local) { point in
                 guard isEmptyMapTap(point, proxy: proxy, visible: visible) else { return }
+                selectedFestivalPin = nil
                 mapVM.dismiss()
             }
             .onMapCameraChange(frequency: .onEnd) { context in
@@ -397,7 +447,8 @@ struct RealMapScreen: View {
     /// Ride-pipeline output plus the opt-in guest-service pins, as the shared
     /// ParkMapView's points of interest. Services keep MapKit's native title
     /// bubble on tap rather than a custom selection flow.
-    private func pointsOfInterest(visible: [RideAnnotation], services: [MapRideAnnotation]) -> [ParkPOI] {
+    private func pointsOfInterest(visible: [RideAnnotation], services: [MapRideAnnotation],
+                                  festival: [FestivalMapPin] = []) -> [ParkPOI] {
         let rides = visible.map {
             ParkPOI(id: $0.id, name: $0.name, coordinate: $0.coordinate, kind: ParkPOIKind($0.category),
                     // Priority-1 headliners always keep their own pin.
@@ -407,7 +458,16 @@ struct RealMapScreen: View {
             ParkPOI(id: $0.id, name: $0.rideName, coordinate: $0.coordinate,
                     kind: ParkPOIKind($0.category), titleVisibility: .automatic)
         }
-        return rides + serviceCategories
+        // Festival pins that touch at the current zoom merge into a count
+        // bubble (festival pins only cluster with each other); tapping the
+        // bubble zooms in until the numbers can be read.
+        let festivalPOIs = festival.map { pin -> ParkPOI in
+            var kind = ParkPOIKind.festivalShow
+            if case .booth = pin.kind { kind = .festivalBooth }
+            return ParkPOI(id: pin.id, name: pin.name, coordinate: pin.coordinate, kind: kind,
+                           alwaysShown: false, priority: 3)
+        }
+        return rides + serviceCategories + festivalPOIs
     }
 
     private var walkingRoute: ParkMapRoute? {
@@ -478,17 +538,24 @@ struct RealMapScreen: View {
 
     @ViewBuilder
     private func hudLayer(geo: GeometryProxy) -> some View {
-        if verticalSizeClass != .compact {
-            VStack(spacing: 12) {
+        // One stack, bottom to top: wait legend, chip row, then the place card
+        // (walk guidance) or nearby tray. Stacked, they can never overlap.
+        VStack(spacing: 12) {
+            nearbyTrayLayer(geo: geo)
+            walkGuidanceLayer(geo: geo)
+
+            if verticalSizeClass != .compact {
                 if filterBarVisible {
                     MapOverlayFilterBar(mapVM: mapVM)
+                        .padding(.horizontal, AppSpacing.screenEdge)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
                 WaitTimeLegendView(isVisible: legendVisible)
+                    .padding(.horizontal, AppSpacing.screenEdge)
             }
-            .padding(.horizontal, AppSpacing.screenEdge)
-            .padding(.bottom, sheetClearance(geo: geo) + 4)
         }
+        .padding(.bottom, sheetClearance(geo: geo) + 4)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { hudStackHeight = $0 }
     }
 
     /// Approximate height of the filter bar + wait legend stack.
@@ -525,30 +592,29 @@ struct RealMapScreen: View {
 
     // MARK: - Nearby ride tray
 
+    /// Shown in the HUD stack (above the chip row) when no ride is selected.
     @ViewBuilder
     private func nearbyTrayLayer(geo: GeometryProxy) -> some View {
         let rides = mapVM.nearbyRides()
 
+        // Hidden while the Festival chip is on so it can't cover the south pins.
         if mapVM.selectedRideId == nil,
+           !mapVM.showsFestivalPins,
            !mapVM.sheetDetent.isExpanded,
            !rides.isEmpty {
-
-            let bottomPad = sheetClearance(geo: geo)
-
-            VStack {
-                Spacer()
-                NearbyRideTray(rides: rides) { ride in
-                    mapVM.selectRide(ride.id)
-                    mapVM.centerOn(coordinate: ride.annotation.coordinate)
-                }
-                .padding(.bottom, bottomPad)
+            NearbyRideTray(rides: rides) { ride in
+                mapVM.selectRide(ride.id)
+                mapVM.centerOn(coordinate: ride.annotation.coordinate)
             }
+            .accessibilityIdentifier("parkio.map.nearbyTray")
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
 
     // MARK: - Walk guidance card
 
+    /// The place card for the selected venue, shown in the HUD stack (above the
+    /// chip row and wait legend).
     @ViewBuilder
     private func walkGuidanceLayer(geo: GeometryProxy) -> some View {
         if let route = walkingRouteModel.route,
@@ -556,19 +622,12 @@ struct RealMapScreen: View {
             let proximity = RideProximity(distance: route.distance)
             if proximity != .far,
                !mapVM.sheetDetent.isExpanded {
-
-                let bottomPad = sheetClearance(geo: geo)
-
-                VStack {
-                    Spacer()
-                    WalkGuidanceCard(
-                        rideName: marker.annotation.rideName,
-                        route: route,
-                        proximity: proximity
-                    )
-                    .padding(.horizontal, AppSpacing.screenEdge)
-                    .padding(.bottom, bottomPad)
-                }
+                WalkGuidanceCard(
+                    rideName: marker.annotation.rideName,
+                    route: route,
+                    proximity: proximity
+                )
+                .padding(.horizontal, AppSpacing.screenEdge)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
@@ -653,7 +712,7 @@ struct RealMapScreen: View {
             }
             // Sit above the sheet, and above the filter bar / legend while the
             // HUD is showing, so the location button is never covered.
-            .padding(.bottom, sheetClearance(geo: geo) + (filterBarVisible ? Self.hudHeight : 0))
+            .padding(.bottom, sheetClearance(geo: geo) + (hudStackHeight > 0 ? hudStackHeight + 8 : Self.hudHeight))
         }
         .animation(AppMotion.spring, value: mapVM.followMode)
     }

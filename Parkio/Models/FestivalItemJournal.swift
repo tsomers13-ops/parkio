@@ -14,23 +14,74 @@ import UIKit
 
 extension HolidayFestivalBooth {
 
-    /// The id a festival item is saved under: "festival-2026|<booth>|<item>",
-    /// plus "|<location>" for an item served at one of several locations
-    /// (Joffrey's lattes). Built only from the booth and item names, so it
-    /// does not change when booths are reordered, renumbered or re-pinned.
-    /// Unique across the festival: the same item name at two booths gets two ids.
-    func itemID(for item: HolidayFestivalItem) -> String {
-        FestivalItemID.make(booth: name, item: item.name, servedAt: item.servedAt)
-    }
+    /// The id a festival item is saved under: the item's own stable id from
+    /// the menu data ("<booth-id>/<item-id>"), unique across the festival even
+    /// when two booths sell an item with the same name.
+    func itemID(for item: HolidayFestivalItem) -> String { item.id }
 }
 
-enum FestivalItemID {
+/// The keys saved state used before the full menus:
+/// "festival-2026|<booth name>|<item name>", plus "|<location>" for an item
+/// served at one of several locations (Joffrey's lattes).
+enum FestivalLegacyKey {
     static let prefix = "festival-2026"
 
     static func make(booth: String, item: String, servedAt: String? = nil) -> String {
         var id = "\(prefix)|\(booth)|\(item)"
-        if let servedAt { id += "|\(servedAt)" }
+        if let servedAt, !servedAt.isEmpty { id += "|\(servedAt)" }
         return id
+    }
+}
+
+// MARK: - Migration to the full-menu ids
+
+/// Moves saved Wished / Tasted / Favorite / rating / notes / photos from the
+/// old name-based keys onto the new item ids, matching booth and item by the
+/// name the app used before (`legacyName`, `legacyID`).
+enum FestivalJournalMigration {
+
+    /// Old key → every new item id it now stands for. One old key can map to
+    /// several new items; its state is then copied to each.
+    static func mapping(booths: [HolidayFestivalBooth] = EpcotHolidayFestival.booths) -> [String: [String]] {
+        var result: [String: [String]] = [:]
+        for booth in booths {
+            let boothName = booth.legacyName ?? booth.name
+            for item in booth.items {
+                guard let legacy = item.legacyID else { continue }   // new in the full menus
+                // "name|servedAt": the name may itself contain no "|", the location may be empty.
+                let name = legacy.components(separatedBy: "|").dropLast().joined(separator: "|")
+                let servedAt = legacy.components(separatedBy: "|").last
+                let key = FestivalLegacyKey.make(booth: boothName, item: name, servedAt: servedAt)
+                result[key, default: []].append(item.id)
+            }
+        }
+        return result
+    }
+
+    /// Copies each legacy entry onto its new ids. Never overwrites an entry
+    /// already saved under a new id, never removes an old key (keys with no
+    /// match, like the four items dropped from the menu, stay untouched), and
+    /// is safe to run again.
+    static func migrated(
+        _ entries: [String: FestivalItemJournalEntry],
+        mapping: [String: [String]] = FestivalJournalMigration.mapping()
+    ) -> [String: FestivalItemJournalEntry] {
+        var result = entries
+        for (oldKey, newIDs) in mapping {
+            guard let entry = entries[oldKey] else { continue }
+            for id in newIDs where result[id] == nil {
+                result[id] = entry
+            }
+        }
+        return result
+    }
+
+    /// Old keys in `entries` that match no item in the new menus.
+    static func unmatched(
+        _ entries: [String: FestivalItemJournalEntry],
+        mapping: [String: [String]] = FestivalJournalMigration.mapping()
+    ) -> [String] {
+        entries.keys.filter { $0.hasPrefix(FestivalLegacyKey.prefix + "|") && mapping[$0] == nil }.sorted()
     }
 }
 
@@ -63,15 +114,33 @@ final class FestivalItemJournalStore {
 
     private let saveURL: URL
     let photosDirectory: URL
+    private let defaults: UserDefaults
 
-    /// The URLs are only passed by tests, so they never touch the real journal.
+    /// Set once the move from name-based keys to the full-menu item ids has run.
+    static let migratedFlagKey = "festivalJournalMigratedToItemIDs.v1"
+
+    /// The URLs and defaults are only passed by tests, so they never touch the
+    /// real journal.
     init(
         saveURL: URL = URL.documentsDirectory.appending(path: "FestivalItemJournal.json"),
-        photosDirectory: URL = URL.documentsDirectory.appending(path: "FestivalPhotos", directoryHint: .isDirectory)
+        photosDirectory: URL = URL.documentsDirectory.appending(path: "FestivalPhotos", directoryHint: .isDirectory),
+        defaults: UserDefaults = .standard
     ) {
         self.saveURL = saveURL
         self.photosDirectory = photosDirectory
+        self.defaults = defaults
         load()
+        migrateLegacyKeysIfNeeded()
+    }
+
+    /// One-time: copy state saved under the old keys onto the new item ids.
+    /// A guest who later clears an item doesn't get the old state back,
+    /// because the flag stops it running again.
+    private func migrateLegacyKeysIfNeeded() {
+        guard !defaults.bool(forKey: Self.migratedFlagKey) else { return }
+        entries = FestivalJournalMigration.migrated(entries)
+        save()
+        defaults.set(true, forKey: Self.migratedFlagKey)
     }
 
     func entry(for id: String) -> FestivalItemJournalEntry {
@@ -117,8 +186,11 @@ final class FestivalItemJournalStore {
     }
 
     func removePhoto(_ file: String, for id: String) {
-        try? FileManager.default.removeItem(at: photoURL(file))
         update(id) { $0.photoFiles.removeAll { $0 == file } }
+        // After a migration one photo file can belong to several items; only
+        // delete it once nothing refers to it any more.
+        let stillUsed = entries.values.contains { $0.photoFiles.contains(file) }
+        if !stillUsed { try? FileManager.default.removeItem(at: photoURL(file)) }
     }
 
     func photoURL(_ file: String) -> URL { photosDirectory.appending(path: file) }

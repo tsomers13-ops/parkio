@@ -101,12 +101,12 @@ final class EpcotHolidayShowtimesTests: XCTestCase {
     }
 
     func testBoothItemIsAFoodItemWithoutATime() throws {
-        let booth = try XCTUnwrap(EpcotHolidayFestival.booths.first { $0.name == "Bavaria" })
+        let booth = try XCTUnwrap(EpcotHolidayFestival.booths.first { $0.name == "Bavaria Holiday Kitchen" })
         let item = EpcotHolidayShowtimes.boothItem(booth)
         XCTAssertEqual(item.type, .food)
-        XCTAssertEqual(item.title, "Bavaria")
+        XCTAssertEqual(item.title, "Bavaria Holiday Kitchen")
         XCTAssertNil(item.scheduledTime)
-        XCTAssertEqual(item.festivalKey, "festival:booth:Bavaria")
+        XCTAssertEqual(item.festivalKey, "festival:booth:" + booth.id)
     }
 
     // MARK: Store

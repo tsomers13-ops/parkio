@@ -8,11 +8,42 @@ final class EpcotHolidayEntertainmentTests: XCTestCase {
         try XCTUnwrap(EpcotHolidayFestival.entertainment.first { $0.title == title }, "missing \(title)")
     }
 
-    func testTheFiveGroupsFromTheGuideAreAllThere() {
+    func testTheGroupsFromTheGuideAreAllThereWithTheFestivalExtrasLast() {
         XCTAssertEqual(EpcotHolidayFestival.entertainment.map(\.title), [
             "Candlelight Processional", "JOYFUL!", "Voices of Liberty as Dickens Carolers",
-            "Holiday storytellers", "Meet Santa",
+            "Holiday storytellers", "Meet Santa", "More to do at the festival",
         ])
+    }
+
+    func testCandlelightHasTheQueueNoteFromThePassport() throws {
+        XCTAssertEqual(
+            try section("Candlelight Processional").queueNote,
+            "Dining package: enter the queue closest to Japan, no later than 15 minutes before showtime. Standby: enter the queue closest to Italy."
+        )
+        // The narrator note is still there too.
+        XCTAssertEqual(try section("Candlelight Processional").note,
+                       "Narrators can change. Check Disney's festival page the day before you go.")
+    }
+
+    func testMoreToDoAtTheFestivalHasTheFourExtras() throws {
+        let more = try section("More to do at the festival")
+        XCTAssertEqual(more.rows.map(\.label), [
+            "Olaf's Holiday Tradition Expedition",
+            "Living with the Land: Glimmering Greenhouses",
+            "Celebration Countdown presented by Citizen",
+            "Festive Fragrances presented by Scentsy",
+        ])
+        XCTAssertTrue(try XCTUnwrap(more.rows.first).text.contains("while supplies last"))
+        XCTAssertTrue(more.rows[1].text.contains("My Disney Experience app"))
+        XCTAssertTrue(more.rows[2].text.contains("CommuniCore Hall"))
+        XCTAssertTrue(more.rows[3].text.contains("Imagination! Pavilion"))
+    }
+
+    func testTheExtrasAreNotShowsSoTheyHaveNoShowtimesOrStatus() throws {
+        for row in try section("More to do at the festival").rows {
+            XCTAssertTrue(EpcotHolidayShowtimes.showtimes(for: row).isEmpty, row.label)
+            XCTAssertEqual(EpcotHolidayFestival.status(of: row, on: Date()), .upcoming)
+        }
     }
 
     func testCandlelightHasAllFifteenNarratorRangesAsWritten() throws {

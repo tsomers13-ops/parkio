@@ -156,6 +156,9 @@ struct MapFilterState: Equatable {
     var hideClosed:  Bool = false
     var planOnly:    Bool = false
     var onlyLowWait: Bool = false
+    /// EPCOT Festival of the Holidays: show the numbered booth pins and the
+    /// lettered show pins (and dim the rides). Only offered during the festival.
+    var festival:    Bool = false
 
     var isDefault: Bool { self == MapFilterState() }
 }
@@ -316,6 +319,16 @@ final class MapViewModel {
 
     // ── Misc ───────────────────────────────────────────────────────────────────
     var isLoadingLiveData: Bool { waitTimeVM.isLoadingActivePark }
+    /// The Festival chip is offered only at EPCOT, from the festival's first
+    /// day through December 30, 2026 (Orlando time).
+    func isFestivalAvailable(on date: Date = Date()) -> Bool {
+        parkId == "epcot" && EpcotHolidayFestival.isInFestivalDates(on: date)
+    }
+
+    /// Festival pins are drawn (and rides dimmed) only while the chip is on
+    /// and still available.
+    var showsFestivalPins: Bool { filters.festival && isFestivalAvailable() }
+
     var isZoomed: Bool = false
 
     // MARK: - Init
@@ -996,6 +1009,51 @@ final class MapViewModel {
             framedParkId = parkId
             isZoomed = false
         }
+    }
+
+    /// Pans (keeping the zoom) so a tapped festival pin sits in the top part of
+    /// the map, above the half-height sheet that is about to open. Does nothing
+    /// when the pin is already there.
+    func revealAboveSheet(_ coordinate: CLLocationCoordinate2D) {
+        guard let region = lastKnownRegion, region.span.latitudeDelta > 0 else { return }
+        let targetFraction = 0.27          // pin's height from the top, as a share of the map
+        let fromTop = 0.5 + (region.center.latitude - coordinate.latitude) / region.span.latitudeDelta
+        guard fromTop > 0.38 || fromTop < 0.12 else { return }
+        let centre = CLLocationCoordinate2D(
+            latitude: coordinate.latitude - (0.5 - targetFraction) * region.span.latitudeDelta,
+            longitude: region.center.longitude
+        )
+        withAnimation(.easeInOut(duration: 0.35)) {
+            cameraPosition = .region(MKCoordinateRegion(center: centre, span: region.span))
+        }
+    }
+
+    /// Zooms to fit every festival pin (booths 1, 2 and 19–22 and the show
+    /// spots lie outside World Showcase), clear of the controls.
+    func frameFestival() {
+        followMode = .none
+        currentlyFollowingHeading = false
+        let points = EpcotHolidayFestivalMap.allPins.map(\.coordinate)
+        let region = coverage.flatMap { ParkMapFraming.fit(points: points, coverage: $0) }
+            ?? Self.boundingRegion(of: points)
+        guard let region else { return }
+        withAnimation(.easeInOut) {
+            selectedRideId = nil
+            sheetDetent = .collapsed
+            cameraPosition = .region(region)
+            isZoomed = true
+        }
+    }
+
+    private static func boundingRegion(of points: [CLLocationCoordinate2D]) -> MKCoordinateRegion? {
+        guard !points.isEmpty else { return nil }
+        let lats = points.map(\.latitude), lons = points.map(\.longitude)
+        return MKCoordinateRegion(
+            center: CLLocationCoordinate2D(latitude: (lats.min()! + lats.max()!) / 2,
+                                           longitude: (lons.min()! + lons.max()!) / 2),
+            span: MKCoordinateSpan(latitudeDelta: (lats.max()! - lats.min()!) * 1.4,
+                                   longitudeDelta: (lons.max()! - lons.min()!) * 1.4)
+        )
     }
 
     /// Stores the controls' coverage and frames the camera around the pins.

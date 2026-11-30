@@ -30,6 +30,8 @@ struct HolidayShowSection: Identifiable, Hashable, Sendable {
     let rows: [HolidayShowRow]
     /// A caution the guide attaches to this section.
     let note: String?
+    /// Where to queue, from the Festival Passport (Candlelight Processional).
+    var queueNote: String? = nil
 
     var id: String { title }
 }
@@ -58,7 +60,8 @@ extension EpcotHolidayFestival {
             HolidayShowRow(label: "Dec. 26-27", text: "Simu Liu"),
             HolidayShowRow(label: "Dec. 28-30", text: "Eva Longoria")
             ],
-            note: "Narrators can change. Check Disney's festival page the day before you go."
+            note: "Narrators can change. Check Disney's festival page the day before you go.",
+            queueNote: "Dining package: enter the queue closest to Japan, no later than 15 minutes before showtime. Standby: enter the queue closest to Italy."
         ),
         HolidayShowSection(
             title: "JOYFUL!",
@@ -101,6 +104,19 @@ extension EpcotHolidayFestival {
             HolidayShowRow(label: "Goofy as Santa in The Odyssey Pavilion", text: "Daily for the whole festival, through December 30, from 11:30 a.m. to 3:15 p.m. and from 4:10 p.m. to 6:45 p.m.")
             ],
             note: nil
+        ),
+        HolidayShowSection(
+            title: "More to do at the festival",
+            intro: nil,
+            rowsHeading: nil,
+            rows: [
+            HolidayShowRow(label: "Olaf's Holiday Tradition Expedition", text: "Scavenger hunt: buy a map at select merchandise locations, redeem the finished map for a mystery keepsake, while supplies last."),
+            HolidayShowRow(label: "Living with the Land: Glimmering Greenhouses", text: "Holiday light displays on the boat ride. Check the My Disney Experience app for hours."),
+            HolidayShowRow(label: "Celebration Countdown presented by Citizen", text: "CommuniCore Hall, around Gingerbread Spaceship Earth."),
+            HolidayShowRow(label: "Festive Fragrances presented by Scentsy", text: "Walkway between World Showcase and the Imagination! Pavilion.")
+            ],
+            note: nil
         )
+
     ]
 }

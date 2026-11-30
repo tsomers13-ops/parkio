@@ -187,6 +187,14 @@ struct HolidayFestivalView: View {
                     .padding(.horizontal, AppSpacing.screenEdge)
                 filterChips
 
+                if filters.contains(.cookieStroll) {
+                    Text(EpcotHolidayFestival.cookieStrollSummary)
+                        .font(.caption)
+                        .foregroundStyle(AppColor.textSecondary)
+                        .padding(.horizontal, AppSpacing.screenEdge)
+                        .accessibilityIdentifier("parkio.festival.holidays.cookieStrollNote")
+                }
+
                 Text("Showing \(shown.count) of \(allItems.count) items")
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(AppColor.textSecondary)
@@ -389,6 +397,22 @@ private struct HolidayShowCard: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: AppRadius.md))
             }
+
+            if let queueNote = section.queueNote {
+                Label {
+                    Text(queueNote)
+                        .font(.caption)
+                        .foregroundStyle(AppColor.textSecondary)
+                } icon: {
+                    Image(systemName: "person.3.fill")
+                        .font(.caption)
+                        .foregroundStyle(accent)
+                }
+                .padding(AppSpacing.sm)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(accent.opacity(0.10), in: RoundedRectangle(cornerRadius: AppRadius.md))
+                .accessibilityIdentifier("parkio.festival.holidays.queueNote")
+            }
         }
         .padding(AppSpacing.md)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -441,6 +465,12 @@ private struct HolidayBoothCard: View {
                             .foregroundStyle(AppColor.textSecondary)
                             .padding(.top, 2)
                     }
+                    if booth.name == EpcotHolidayFestival.cookieStrollRedemptionBooth {
+                        Text(EpcotHolidayFestival.cookieStrollSummary)
+                            .font(.caption)
+                            .foregroundStyle(AppColor.textSecondary)
+                            .padding(.top, 2)
+                    }
                 }
                 Spacer(minLength: 0)
                 HolidayAddBoothButton(booth: booth)
@@ -472,7 +502,7 @@ private struct HolidayBoothCard: View {
 /// Menu of a show's showtimes; picking one puts the show on My Day at that
 /// time. Already-added times show a check mark. Hidden once the festival is
 /// over (and the items themselves leave My Day, see MyDayStore).
-private struct HolidayAddShowMenu: View {
+struct HolidayAddShowMenu: View {
     let title: String
     let times: [HolidayShowtime]
     let detail: String?
@@ -522,7 +552,7 @@ private struct HolidayAddShowMenu: View {
 }
 
 /// Puts a food booth on My Day (or takes it off again).
-private struct HolidayAddBoothButton: View {
+struct HolidayAddBoothButton: View {
     let booth: HolidayFestivalBooth
     var now: Date = Date()
 
@@ -643,6 +673,10 @@ private struct HolidayItemRow: View {
                 if item.plantBased {
                     tag("Plant-based", color: .green)
                 }
+                if item.cookieStroll {
+                    tag("🍪", color: .brown)
+                        .accessibilityLabel("Holiday Cookie Stroll item")
+                }
                 switch item.alcohol {
                 case .always:   tag("21+", color: .red)
                 case .optional: tag("21+ option", color: .red)
@@ -668,6 +702,7 @@ private struct HolidayItemRow: View {
         if entry.wished { parts.append("wished") }
         if entry.tasted { parts.append("tasted") }
         if entry.favorite { parts.append("favorite") }
+        if item.cookieStroll { parts.append("Cookie Stroll item") }
         return parts.joined(separator: ", ")
     }
 
@@ -704,7 +739,7 @@ private struct HolidayItemRow: View {
     )!
     ScrollView {
         VStack(spacing: 12) {
-            ForEach(EpcotHolidayFestival.entertainment.suffix(1)) { section in
+            ForEach(EpcotHolidayFestival.entertainment.filter { $0.title == "Meet Santa" }) { section in
                 HolidayShowCard(section: section, now: dec26, accent: Park.epcot.accentColor)
             }
         }

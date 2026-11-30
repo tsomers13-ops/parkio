@@ -2,11 +2,12 @@
 //
 // Floats over RealMapScreen's shared MapKit ParkMapView.
 //
-// Four toggle chips in one row, one per MapFilterState dimension:
+// Toggle chips in one horizontally scrolling row, one per MapFilterState dimension:
 //   "Show Ridden"   → mapVM.filters.showRidden   (false = hide ridden rides)
 //   "Hide Closed"   → mapVM.filters.hideClosed   (true  = hide non-rideable rides)
 //   "My Plan Only"  → mapVM.filters.planOnly     (true  = show only planned rides)
 //   "< 30 Min"      → mapVM.filters.onlyLowWait  (true  = hide rides ≥ 30 min wait)
+//   "Festival"      → mapVM.filters.festival     (EPCOT festival only: booth + show pins)
 //
 // Design:
 //   • .regularMaterial pill on a fully-rounded RoundedRectangle.
@@ -33,24 +34,38 @@ struct MapOverlayFilterBar: View {
         // @Bindable converts the @Observable object into a source of Bindings.
         @Bindable var vm = mapVM
 
-        HStack(spacing: 6) {
-            FilterChip(label: "Show Ridden",  isOn: $vm.filters.showRidden)
-            FilterChip(label: "Hide Closed",  isOn: $vm.filters.hideClosed)
-            FilterChip(label: "My Plan Only", isOn: $vm.filters.planOnly)
-            FilterChip(label: "< 30 Min",     isOn: $vm.filters.onlyLowWait)
+        // The chips scroll sideways inside the pill instead of squeezing onto
+        // two lines ("Ser-vices"), so adding a chip never crowds the row.
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                FilterChip(label: "Show Ridden",  isOn: $vm.filters.showRidden)
+                FilterChip(label: "Hide Closed",  isOn: $vm.filters.hideClosed)
+                FilterChip(label: "My Plan Only", isOn: $vm.filters.planOnly)
+                FilterChip(label: "< 30 Min",     isOn: $vm.filters.onlyLowWait)
 
-            // Guest Services (Priority 6) — deliberately NOT a 5th FilterChip
-            // toggling one master "Show Guest Services" boolean. Per the brief:
-            // "a guest looking for First Aid should not have to display 30
-            // restroom markers." Each category is its own independent toggle
-            // inside this menu; the chip itself just opens/closes the list —
-            // see MapViewModel.activeGuestServiceCategories (default empty).
-            if !mapVM.availableGuestServiceCategories.isEmpty {
-                ServicesFilterChip(mapVM: mapVM)
+                // Festival of the Holidays (EPCOT, through Dec 30): numbered
+                // booth pins and lettered show pins from the festival map board.
+                if mapVM.isFestivalAvailable() {
+                    FilterChip(label: "Festival", isOn: $vm.filters.festival)
+                        .accessibilityIdentifier("parkio.map.festivalChip")
+                }
+
+                // Guest Services (Priority 6) — deliberately NOT a 5th FilterChip
+                // toggling one master "Show Guest Services" boolean. Per the brief:
+                // "a guest looking for First Aid should not have to display 30
+                // restroom markers." Each category is its own independent toggle
+                // inside this menu; the chip itself just opens/closes the list —
+                // see MapViewModel.activeGuestServiceCategories (default empty).
+                if !mapVM.availableGuestServiceCategories.isEmpty {
+                    ServicesFilterChip(mapVM: mapVM)
+                }
             }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
+        // Take only the chips' height; a horizontal scroll view otherwise
+        // stretches to whatever height it is offered.
+        .fixedSize(horizontal: false, vertical: true)
         .background(
             .regularMaterial,
             in: RoundedRectangle(cornerRadius: AppRadius.full, style: .continuous)
@@ -83,6 +98,8 @@ private struct FilterChip: View {
         } label: {
             Text(label)
                 .font(.caption.weight(.semibold))
+                .lineLimit(1)
+                .fixedSize()
                 // White foreground for both selected states (light/dark fills both dark enough).
                 .foregroundStyle(isOn ? Color.white : AppColor.textSecondary)
                 .padding(.horizontal, 10)
@@ -141,6 +158,8 @@ struct ServicesFilterChip: View {
         } label: {
             Text("Services")
                 .font(.caption.weight(.semibold))
+                .lineLimit(1)
+                .fixedSize()
                 .foregroundStyle(isOn ? Color.white : AppColor.textSecondary)
                 .padding(.horizontal, 10)
                 .frame(height: 32)

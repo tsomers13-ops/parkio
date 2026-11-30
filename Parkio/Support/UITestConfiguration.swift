@@ -66,6 +66,14 @@ enum UITestConfiguration {
             && ProcessInfo.processInfo.arguments.contains("-parkio-open-epcot-map")
     }
 
+    /// Go to the Map tab and "Show on Map" L'Artisan des Glaces (EPCOT dining),
+    /// through the same hand-off Home and My Day use — the path that used to
+    /// open the ride sheet, with Log Ride and a stuck "Loading…", for a restaurant.
+    static var showsEpcotDiningOnMap: Bool {
+        isRunningUITests
+            && ProcessInfo.processInfo.arguments.contains("-parkio-show-epcot-dining-on-map")
+    }
+
     /// Open the Log Park Day sheet directly on launch (Magic Kingdom pre-selected).
     /// Used by LogParkDayUITests to reach the sheet without driving Home UI.
     static var opensLogParkDaySheet: Bool {

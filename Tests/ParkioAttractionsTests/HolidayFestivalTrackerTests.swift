@@ -27,13 +27,13 @@ final class HolidayFestivalTrackerTests: XCTestCase {
 
     func testEveryItemHasAUniqueStableID() {
         XCTAssertEqual(Set(all.map(\.id)).count, all.count, "two items share an id")
-        XCTAssertEqual(all.count, 116)
+        XCTAssertEqual(all.count, 172)
     }
 
-    func testIDIsBuiltFromBoothAndItemNamesOnly() throws {
-        let item = try listItem("Bavaria", "Glühwein")
-        XCTAssertEqual(item.id, "festival-2026|Bavaria|Glühwein")
-        XCTAssertEqual(FestivalItemID.make(booth: "Bavaria", item: "Glühwein"), item.id)
+    func testIDIsTheItemsOwnStableIDFromTheMenuData() throws {
+        let item = try listItem("Bavaria Holiday Kitchen", "Glühwein")
+        XCTAssertEqual(item.id, item.item.id)
+        XCTAssertTrue(item.id.hasPrefix(item.booth.id + "/"), item.id)
     }
 
     func testTheSameItemNameAtTwoBoothsGetsTwoIDs() throws {
@@ -42,9 +42,10 @@ final class HolidayFestivalTrackerTests: XCTestCase {
         XCTAssertNotEqual(a.id, b.id)
     }
 
-    func testAnItemServedAtSeveralLocationsIncludesTheLocationInItsID() throws {
+    func testAnItemServedAtSeveralLocationsGetsItsOwnID() throws {
         let latte = try listItem("Joffrey's Coffee & Tea Company", "Candy Cane Latte")
-        XCTAssertEqual(latte.id, "festival-2026|Joffrey's Coffee & Tea Company|Candy Cane Latte|Near Disney Traders")
+        XCTAssertTrue(latte.id.hasPrefix(latte.booth.id + "/"))
+        XCTAssertEqual(Set(all.filter { $0.booth.id == latte.booth.id }.map(\.id)).count, 4)
     }
 
     // MARK: Lower price
@@ -68,14 +69,14 @@ final class HolidayFestivalTrackerTests: XCTestCase {
 
     func testSearchByItemName() {
         let result = HolidayFestivalTracker.filter(all, search: "schnitzel", filters: [], entries: [:])
-        XCTAssertEqual(names(result), ["Pork Schnitzel"])
+        XCTAssertTrue(names(result).contains("Pork Schnitzel"))
     }
 
     func testSearchByBoothNameReturnsThatBoothsItems() throws {
         let result = HolidayFestivalTracker.filter(all, search: "bavaria", filters: [], entries: [:])
-        let bavaria = try XCTUnwrap(EpcotHolidayFestival.booths.first { $0.name == "Bavaria" })
+        let bavaria = try XCTUnwrap(EpcotHolidayFestival.booths.first { $0.name == "Bavaria Holiday Kitchen" })
         XCTAssertEqual(result.count, bavaria.items.count)
-        XCTAssertTrue(result.allSatisfy { $0.booth.name == "Bavaria" })
+        XCTAssertTrue(result.allSatisfy { $0.booth.name == "Bavaria Holiday Kitchen" })
     }
 
     func testSearchIgnoresCaseAndAccents() {
@@ -95,8 +96,8 @@ final class HolidayFestivalTrackerTests: XCTestCase {
 
     func testWishedTastedAndFavoriteFilters() throws {
         let cookie = try listItem("Experimental Prototype Cookies of Tomorrow", "Prototype Cookie")
-        let schnitzel = try listItem("Bavaria", "Pork Schnitzel")
-        let fondue = try listItem("Bavaria", "Cheese Fondue")
+        let schnitzel = try listItem("Bavaria Holiday Kitchen", "Pork Schnitzel")
+        let fondue = try listItem("Bavaria Holiday Kitchen", "Cheese Fondue")
         let journal = entries(wished: [cookie, schnitzel], tasted: [schnitzel], favorite: [fondue])
 
         func run(_ filters: Set<HolidayFestivalFilter>) -> [String] {
@@ -109,7 +110,7 @@ final class HolidayFestivalTrackerTests: XCTestCase {
 
     func testJournalFiltersAreAlternativesSoWishedAndTastedShowEither() throws {
         let cookie = try listItem("Experimental Prototype Cookies of Tomorrow", "Prototype Cookie")
-        let schnitzel = try listItem("Bavaria", "Pork Schnitzel")
+        let schnitzel = try listItem("Bavaria Holiday Kitchen", "Pork Schnitzel")
         let journal = entries(wished: [cookie], tasted: [schnitzel])
         let result = HolidayFestivalTracker.filter(all, search: "", filters: [.wished, .tasted], entries: journal)
         XCTAssertEqual(Set(names(result)), ["Prototype Cookie", "Pork Schnitzel"])
@@ -117,19 +118,32 @@ final class HolidayFestivalTrackerTests: XCTestCase {
 
     func testPlantBasedFilter() {
         let result = HolidayFestivalTracker.filter(all, search: "", filters: [.plantBased], entries: [:])
+        XCTAssertEqual(result.count, 9)
+        XCTAssertTrue(names(result).contains("Cranberry-Oatmeal Cookie"))
+    }
+
+    func testCookieStrollFilterKeepsTheNineMarkedItems() {
+        let result = HolidayFestivalTracker.filter(all, search: "", filters: [.cookieStroll], entries: [:])
+        XCTAssertEqual(result.count, 9)
+        XCTAssertTrue(result.allSatisfy { $0.item.cookieStroll })
+        XCTAssertTrue(names(result).contains("Maple Leaf Shortbread Cookie"))
+    }
+
+    func testCookieStrollNarrowsTogetherWithPlantBased() {
+        let result = HolidayFestivalTracker.filter(all, search: "", filters: [.cookieStroll, .plantBased], entries: [:])
         XCTAssertEqual(names(result), ["Cranberry-Oatmeal Cookie"])
     }
 
     func testTwentyOnePlusFilterKeepsOnlyAlcoholicItems() {
         let result = HolidayFestivalTracker.filter(all, search: "", filters: [.twentyOnePlus], entries: [:])
-        XCTAssertEqual(result.count, 30)
+        XCTAssertEqual(result.count, 76)
         XCTAssertTrue(result.allSatisfy { $0.item.isTwentyOnePlus })
         XCTAssertFalse(names(result).contains("Frozen Joffrey's Coffee"), "a 21+ option is not 21+ itself")
     }
 
     func testFiltersNarrowTogetherWithSearch() throws {
-        let glühwein = try listItem("Bavaria", "Glühwein")
-        let riesling = try listItem("Bavaria", "Regional Riesling")
+        let glühwein = try listItem("Bavaria Holiday Kitchen", "Glühwein")
+        let riesling = try listItem("Bavaria Holiday Kitchen", "Regional Riesling")
         let journal = entries(wished: [glühwein, riesling])
         let result = HolidayFestivalTracker.filter(all, search: "glüh", filters: [.wished, .twentyOnePlus], entries: journal)
         XCTAssertEqual(names(result), ["Glühwein"])
@@ -142,16 +156,16 @@ final class HolidayFestivalTrackerTests: XCTestCase {
     func testBoothsKeepOnlyMatchingItemsInMenuOrderAndDropEmptyBooths() throws {
         let matches = HolidayFestivalTracker.filter(all, search: "bavaria", filters: [], entries: [:])
         let booths = HolidayFestivalTracker.booths(EpcotHolidayFestival.booths, keeping: matches)
-        XCTAssertEqual(booths.map(\.name), ["Bavaria"])
+        XCTAssertEqual(booths.map(\.name), ["Bavaria Holiday Kitchen"])
         let partial = HolidayFestivalTracker.filter(all, search: "schnitzel", filters: [], entries: [:])
         XCTAssertEqual(HolidayFestivalTracker.booths(EpcotHolidayFestival.booths, keeping: partial)
-                        .flatMap(\.items).map(\.name), ["Pork Schnitzel"])
+                        .flatMap(\.items).map(\.name).contains("Pork Schnitzel"), true)
     }
 
     // MARK: Budget summary
 
     func testBudgetSummaryTotalsUseTheLowerPrice() throws {
-        let cider = try listItem("Bavaria", "Possmann Pure Hard Cider")                        // $6.29/$9.75
+        let cider = try listItem("Bavaria Holiday Kitchen", "Possmann Pure Hard Cider")                        // $6.25/$9.75
         let cocoa = try listItem("Holiday Sweets & Treats",
                                  "Hot Cocoa with Baileys, Buffalo Trace Bourbon Cream, or Skrewball")   // $12.25 to $15.50
         let cookie = try listItem("Experimental Prototype Cookies of Tomorrow", "Prototype Cookie")      // $4.99
@@ -159,8 +173,9 @@ final class HolidayFestivalTrackerTests: XCTestCase {
 
         let summary = HolidayFestivalTracker.summary(of: all, entries: journal)
         XCTAssertEqual(summary.wished.count, 3)
-        XCTAssertEqual(summary.wished.total, 6.29 + 12.25 + 4.99, accuracy: 0.001)
-        XCTAssertEqual(summary.tasted, FestivalBudgetLine(count: 1, total: 6.29))
+        XCTAssertEqual(summary.wished.total, 6.25 + 12.25 + 4.99, accuracy: 0.001)
+        XCTAssertEqual(summary.tasted.count, 1)
+        XCTAssertEqual(summary.tasted.total, 6.25, accuracy: 0.001)
         XCTAssertEqual(summary.favorites.count, 1)
         XCTAssertEqual(summary.favorites.total, 4.99, accuracy: 0.001)
         // Wished but not tasted: the cocoa and the cookie.
@@ -170,7 +185,7 @@ final class HolidayFestivalTrackerTests: XCTestCase {
 
     func testAllItemsLineCoversTheWholeMenu() {
         let summary = HolidayFestivalTracker.summary(of: all, entries: [:])
-        XCTAssertEqual(summary.all.count, 116)
+        XCTAssertEqual(summary.all.count, 172)
         XCTAssertEqual(summary.all.total, all.reduce(0) { $0 + $1.lowerPrice }, accuracy: 0.001)
         XCTAssertEqual(summary.wished, FestivalBudgetLine(count: 0, total: 0))
     }
@@ -208,7 +223,7 @@ final class HolidayFestivalTrackerTests: XCTestCase {
 
     func testTogglesRatingAndNotesPersistAcrossAReload() throws {
         let (store, save, photos) = tempStore()
-        let id = try listItem("Bavaria", "Glühwein").id
+        let id = try listItem("Bavaria Holiday Kitchen", "Glühwein").id
         store.toggleWished(id)
         store.toggleTasted(id)
         store.toggleFavorite(id)
@@ -222,7 +237,7 @@ final class HolidayFestivalTrackerTests: XCTestCase {
 
     func testTogglingTwiceTurnsItBackOffAndAnEmptyEntryIsNotKept() throws {
         let (store, _, _) = tempStore()
-        let id = try listItem("Bavaria", "Glühwein").id
+        let id = try listItem("Bavaria Holiday Kitchen", "Glühwein").id
         store.toggleWished(id)
         XCTAssertTrue(store.entry(for: id).wished)
         store.toggleWished(id)
@@ -231,7 +246,7 @@ final class HolidayFestivalTrackerTests: XCTestCase {
 
     func testRatingRulesTappingTheSameStarClearsAndBadValuesAreIgnored() throws {
         let (store, _, _) = tempStore()
-        let id = try listItem("Bavaria", "Glühwein").id
+        let id = try listItem("Bavaria Holiday Kitchen", "Glühwein").id
         store.setRating(3, for: id)
         XCTAssertEqual(store.entry(for: id).rating, 3)
         store.setRating(5, for: id)
@@ -254,7 +269,7 @@ final class HolidayFestivalTrackerTests: XCTestCase {
 
     func testPhotosAreSavedOnThePhoneAndRemoved() throws {
         let (store, save, photos) = tempStore()
-        let id = try listItem("Bavaria", "Glühwein").id
+        let id = try listItem("Bavaria Holiday Kitchen", "Glühwein").id
         XCTAssertTrue(store.addPhoto(pngData(), for: id))
         let file = try XCTUnwrap(store.entry(for: id).photoFiles.first)
         XCTAssertTrue(FileManager.default.fileExists(atPath: store.photoURL(file).path))
@@ -271,7 +286,7 @@ final class HolidayFestivalTrackerTests: XCTestCase {
 
     func testLargePhotosAreDownscaled() throws {
         let (store, _, _) = tempStore()
-        let id = try listItem("Bavaria", "Glühwein").id
+        let id = try listItem("Bavaria Holiday Kitchen", "Glühwein").id
         XCTAssertTrue(store.addPhoto(pngData(size: CGSize(width: 3200, height: 2400)), for: id))
         let file = try XCTUnwrap(store.entry(for: id).photoFiles.first)
         let image = try XCTUnwrap(UIImage(contentsOfFile: store.photoURL(file).path))
@@ -280,7 +295,7 @@ final class HolidayFestivalTrackerTests: XCTestCase {
 
     func testDataThatIsNotAnImageIsRejected() throws {
         let (store, _, _) = tempStore()
-        let id = try listItem("Bavaria", "Glühwein").id
+        let id = try listItem("Bavaria Holiday Kitchen", "Glühwein").id
         XCTAssertFalse(store.addPhoto(Data("not an image".utf8), for: id))
         XCTAssertTrue(store.entries.isEmpty)
     }

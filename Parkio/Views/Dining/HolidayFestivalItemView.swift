@@ -74,6 +74,9 @@ struct HolidayFestivalItemView: View {
             HStack(spacing: 6) {
                 tag(item.isDrink ? "Drink" : "Food", color: .gray)
                 if item.plantBased { tag("Plant-based", color: .green) }
+                if item.cookieStroll {
+                    tag("🍪", color: .brown).accessibilityLabel("Holiday Cookie Stroll item")
+                }
                 switch item.alcohol {
                 case .always:   tag("21+", color: .red)
                 case .optional: tag("21+ option", color: .red)

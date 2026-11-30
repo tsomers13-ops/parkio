@@ -263,6 +263,24 @@ final class MyDayStore {
         save()
     }
 
+    /// Booth items saved before the full menus are keyed by booth name
+    /// ("festival:booth:Bavaria"); re-key them by booth id so they still show
+    /// as added.
+    private func upgradeLegacyBoothKeys() {
+        let prefix = "festival:booth:"
+        var changed = false
+        for index in items.indices {
+            guard let key = items[index].festivalKey, key.hasPrefix(prefix) else { continue }
+            let name = String(key.dropFirst(prefix.count))
+            guard !EpcotHolidayFestival.booths.contains(where: { $0.id == name }),
+                  let booth = EpcotHolidayFestival.booths.first(where: { $0.name == name || $0.legacyName == name })
+            else { continue }
+            items[index].festivalKey = prefix + booth.id
+            changed = true
+        }
+        if changed { save() }
+    }
+
     /// Drops every festival item once the festival is over (after Dec 30,
     /// Orlando time). Runs when the list loads and whenever My Day appears.
     func pruneFestivalItems(now: Date = Date()) {
@@ -355,6 +373,7 @@ final class MyDayStore {
             let decoded = try? JSONDecoder().decode([MyDayItem].self, from: data)
         else { return }
         items = decoded
+        upgradeLegacyBoothKeys()
         pruneFestivalItems()
     }
 }

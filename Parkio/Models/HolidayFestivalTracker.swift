@@ -9,8 +9,8 @@ struct FestivalListItem: Identifiable, Hashable, Sendable {
     let booth: HolidayFestivalBooth
     let item: HolidayFestivalItem
 
-    /// The journal key (see FestivalItemID).
-    var id: String { booth.itemID(for: item) }
+    /// The journal key: the item's stable id from the menu data.
+    var id: String { item.id }
 
     /// The lower price: the first number when the guide gives two ("$6.29/$9.75",
     /// "$12.25 to $15.50", "$5.29 (non-alcoholic) or $14.75 (with …)").
@@ -18,7 +18,7 @@ struct FestivalListItem: Identifiable, Hashable, Sendable {
 }
 
 enum HolidayFestivalFilter: String, CaseIterable, Identifiable, Sendable {
-    case wished, tasted, favorites, plantBased, twentyOnePlus
+    case wished, tasted, favorites, plantBased, cookieStroll, twentyOnePlus
 
     var id: String { rawValue }
 
@@ -28,6 +28,7 @@ enum HolidayFestivalFilter: String, CaseIterable, Identifiable, Sendable {
         case .tasted:        return "Tasted"
         case .favorites:     return "Favorites"
         case .plantBased:    return "Plant-based"
+        case .cookieStroll:  return "Cookie Stroll"
         case .twentyOnePlus: return "21+"
         }
     }
@@ -38,6 +39,7 @@ enum HolidayFestivalFilter: String, CaseIterable, Identifiable, Sendable {
         case .tasted:        return "checkmark.circle.fill"
         case .favorites:     return "heart.fill"
         case .plantBased:    return "leaf.fill"
+        case .cookieStroll:  return "circle.dotted"
         case .twentyOnePlus: return "wineglass.fill"
         }
     }
@@ -120,6 +122,7 @@ enum HolidayFestivalTracker {
                 if !inAny { return false }
             }
             if filters.contains(.plantBased), !listItem.item.plantBased { return false }
+            if filters.contains(.cookieStroll), !listItem.item.cookieStroll { return false }
             if filters.contains(.twentyOnePlus), !listItem.item.isTwentyOnePlus { return false }
             return true
         }
@@ -135,8 +138,7 @@ enum HolidayFestivalTracker {
         return booths.compactMap { booth in
             let items = booth.items.filter { keep.contains(booth.itemID(for: $0)) }
             guard !items.isEmpty else { return nil }
-            return HolidayFestivalBooth(area: booth.area, name: booth.name, location: booth.location,
-                                        note: booth.note, items: items)
+            return booth.with(items: items)
         }
     }
 

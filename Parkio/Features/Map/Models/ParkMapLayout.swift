@@ -210,6 +210,42 @@ struct ParkMapCoverage: Equatable {
 
 enum ParkMapFraming {
 
+    /// A camera that fits every point inside the part of the map the controls
+    /// leave clear, at whatever zoom that takes (no clamping to the park
+    /// default). Nil when there are no points or no clear area.
+    static func fit(
+        points: [CLLocationCoordinate2D],
+        coverage: ParkMapCoverage,
+        verticalMargin: CGFloat = 28,
+        horizontalMargin: CGFloat = 28
+    ) -> MKCoordinateRegion? {
+        let clearHeight = Double(coverage.height - coverage.top - coverage.bottom - 2 * verticalMargin)
+        let clearWidth  = Double(coverage.width - 2 * horizontalMargin)
+        guard !points.isEmpty, clearHeight > 100, clearWidth > 100 else { return nil }
+
+        let lats = points.map(\.latitude), lons = points.map(\.longitude)
+        let minLat = lats.min()!, maxLat = lats.max()!
+        let minLon = lons.min()!, maxLon = lons.max()!
+        let midLat = (minLat + maxLat) / 2
+
+        // MapKit pixels are square, so latDelta = lonDelta * cosLat * height / width.
+        // Take the wider longitude span that fits both extents in the clear area.
+        let cosLat = max(0.2, cos(midLat * .pi / 180))
+        let lonDeltaForWidth = (maxLon - minLon) * Double(coverage.width) / clearWidth
+        let latDeltaForHeight = (maxLat - minLat) * Double(coverage.height) / clearHeight
+        let lonDeltaForHeight = latDeltaForHeight * Double(coverage.width) / Double(coverage.height) / cosLat
+        let lonDelta = max(lonDeltaForWidth, lonDeltaForHeight, 0.0005)
+        let latDelta = lonDelta * Double(coverage.height) / Double(coverage.width) * cosLat
+
+        // Centre the pins in the clear area, not the screen.
+        let shiftPoints = Double(coverage.top - coverage.bottom) / 2
+        let cameraLat = midLat + shiftPoints * latDelta / Double(coverage.height)
+        return MKCoordinateRegion(
+            center: CLLocationCoordinate2D(latitude: cameraLat, longitude: (minLon + maxLon) / 2),
+            span: MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: lonDelta)
+        )
+    }
+
     /// A camera that fits the park's pins inside the part of the map the
     /// controls leave clear.
     ///

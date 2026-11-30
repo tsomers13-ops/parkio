@@ -146,7 +146,7 @@ enum EpcotHolidayShowtimes {
     }
 
     static func boothKey(_ booth: HolidayFestivalBooth) -> String {
-        "festival:booth:\(booth.name)"
+        "festival:booth:\(booth.id)"
     }
 
     /// Today's Orlando date at the showtime.

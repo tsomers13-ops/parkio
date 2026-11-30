@@ -24,6 +24,62 @@ import SwiftUI
 import SwiftData
 import MapKit
 
+// MARK: - Ride vs. venue
+
+extension RideCategory {
+
+    /// Rides and ride-like attractions (shows, character meets, transport) have
+    /// live wait data and can be logged. Dining, shops and guest services do
+    /// not: their sheet shows no Log Ride button and no live-wait pill.
+    var isRideLike: Bool {
+        switch self {
+        case .dining, .shopping, .restroom, .firstAid, .guestRelations, .babyCare,
+             .lockers, .atm, .accessibilityService, .unknown:
+            return false
+        default:
+            return true
+        }
+    }
+
+    /// What a non-ride venue is, shown in place of the live-wait pill.
+    var venueTypeLabel: String {
+        switch self {
+        case .dining:                return "Dining"
+        case .shopping:              return "Shop"
+        case .restroom:              return "Restrooms"
+        case .firstAid:              return "First aid"
+        case .guestRelations:        return "Guest relations"
+        case .babyCare:              return "Baby care"
+        case .lockers:               return "Lockers"
+        case .atm:                   return "ATM"
+        case .accessibilityService:  return "Accessibility services"
+        default:                     return "Place"
+        }
+    }
+}
+
+/// The venue type chip shown for places that aren't rides.
+private struct VenueTypeRow: View {
+    let category: RideCategory
+
+    var body: some View {
+        HStack(spacing: AppSpacing.sm) {
+            Label(category.venueTypeLabel, systemImage: category.systemImage)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(AppColor.textSecondary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(AppColor.skeleton, in: Capsule())
+                .accessibilityIdentifier("parkio.map.sheet.venueType")
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+/// How long a ride's live data may take before "Loading…" gives way to
+/// "wait time isn't available".
+private let liveDataTimeout: Duration = .seconds(8)
+
 // MARK: - Root content router
 
 struct RideMapSheetContent: View {
@@ -121,6 +177,8 @@ private struct SheetPeekContent: View {
     let onDismiss:    () -> Void
     let onExpand:     () -> Void
 
+    @Environment(MyDayStore.self) private var myDayStore
+
     var body: some View {
         if let marker {
             peekCard(marker: marker)
@@ -153,8 +211,12 @@ private struct SheetPeekContent: View {
                 .buttonStyle(.plain)
             }
 
-            // ── Live status (wait badge + open pill) ─────────────────────────
-            LiveStatusRow(marker: marker)
+            // ── Live status (wait badge + open pill), rides only ─────────────
+            if marker.annotation.category.isRideLike {
+                LiveStatusRow(marker: marker)
+            } else {
+                VenueTypeRow(category: marker.annotation.category)
+            }
 
             WalkingRouteSummaryView(
                 coordinate: marker.annotation.coordinate,
@@ -163,7 +225,8 @@ private struct SheetPeekContent: View {
             )
 
             // ── Sparkline + trend label (open rides with known wait only) ────
-            if let live = marker.liveState,
+            if marker.annotation.category.isRideLike,
+               let live = marker.liveState,
                live.status.isRideable,
                let wait = live.waitMinutes,
                wait > 0 {
@@ -173,8 +236,13 @@ private struct SheetPeekContent: View {
 
             Divider()
 
-            // ── Quick log button ─────────────────────────────────────────────
-            LogRideButton(action: onLogRide)
+            // ── Quick log button (rides) / Add to My Day (everything else) ───
+            if marker.annotation.category.isRideLike {
+                LogRideButton(action: onLogRide)
+            } else {
+                AddToMyDayButton(isPlanned: myDayStore.containsRide(marker.annotation.id),
+                                 action: onAddToMyDay)
+            }
         }
         .padding(.horizontal, AppSpacing.screenEdge)
         .padding(.bottom, AppSpacing.md)
@@ -223,10 +291,16 @@ private struct SheetFullContent: View {
                         .padding(.top, AppSpacing.xs)
                         .padding(.bottom, AppSpacing.lg)
 
-                    // ── Wait time hero card ─────────────────────────────────
-                    WaitTimeHeroCard(marker: marker)
-                        .padding(.horizontal, AppSpacing.screenEdge)
-                        .padding(.bottom, AppSpacing.lg)
+                    // ── Wait time hero card (rides) / venue type (everything else)
+                    if marker.annotation.category.isRideLike {
+                        WaitTimeHeroCard(marker: marker)
+                            .padding(.horizontal, AppSpacing.screenEdge)
+                            .padding(.bottom, AppSpacing.lg)
+                    } else {
+                        VenueTypeRow(category: marker.annotation.category)
+                            .padding(.horizontal, AppSpacing.screenEdge)
+                            .padding(.bottom, AppSpacing.lg)
+                    }
 
                     WalkingRouteSummaryView(
                         coordinate: marker.annotation.coordinate,
@@ -238,16 +312,20 @@ private struct SheetFullContent: View {
 
                     sheetDivider
 
-                    // ── Ride history ────────────────────────────────────────
-                    FullHistorySection(marker: marker)
-                        .padding(.horizontal, AppSpacing.screenEdge)
-                        .padding(.vertical, AppSpacing.lg)
+                    // ── Ride history (rides only) ────────────────────────────
+                    if marker.annotation.category.isRideLike {
+                        FullHistorySection(marker: marker)
+                            .padding(.horizontal, AppSpacing.screenEdge)
+                            .padding(.vertical, AppSpacing.lg)
 
-                    sheetDivider
+                        sheetDivider
+                    }
 
                     // ── Primary actions ─────────────────────────────────────
                     VStack(spacing: AppSpacing.sm) {
-                        LogRideButton(action: onLogRide)
+                        if marker.annotation.category.isRideLike {
+                            LogRideButton(action: onLogRide)
+                        }
                         AddToMyDayButton(isPlanned: isPlanned, action: onAddToMyDay)
                         DirectionsChip(destinationID: marker.annotation.id,
                                        coordinate: marker.annotation.coordinate,
@@ -328,6 +406,8 @@ private struct FullRideHeader: View {
 private struct WaitTimeHeroCard: View {
     let marker: EnrichedMarker
 
+    @State private var timedOut = false
+
     var body: some View {
         HStack(alignment: .center, spacing: 0) {
             waitHero
@@ -341,6 +421,12 @@ private struct WaitTimeHeroCard: View {
             RoundedRectangle(cornerRadius: AppRadius.lg)
                 .strokeBorder(AppColor.skeleton, lineWidth: 0.5)
         )
+        .task(id: marker.annotation.id) {
+            timedOut = false
+            guard marker.liveState == nil else { return }
+            try? await Task.sleep(for: liveDataTimeout)
+            if marker.liveState == nil { timedOut = true }
+        }
     }
 
     // ── Wait display: large number or status for closed rides ─────────────────
@@ -353,6 +439,10 @@ private struct WaitTimeHeroCard: View {
             } else {
                 closedDisplay(live: live)
             }
+        } else if timedOut {
+            Text("Wait time isn't available")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(AppColor.textTertiary)
         } else {
             loadingDisplay
         }
@@ -513,6 +603,9 @@ private struct FullHistorySection: View {
 private struct LiveStatusRow: View {
     let marker: EnrichedMarker
 
+    /// Set when no live data has arrived within `liveDataTimeout`.
+    @State private var timedOut = false
+
     var body: some View {
         HStack(spacing: AppSpacing.sm) {
             if let live = marker.liveState {
@@ -524,11 +617,30 @@ private struct LiveStatusRow: View {
                     StatusPill(label: live.status.displayLabel,
                                style: .closed(live.status.displayLabel))
                 }
+            } else if timedOut {
+                unavailablePill
             } else {
                 loadingPill
             }
             Spacer(minLength: 0)
         }
+        // Restarts for each ride; stops waiting if the data never arrives.
+        .task(id: marker.annotation.id) {
+            timedOut = false
+            guard marker.liveState == nil else { return }
+            try? await Task.sleep(for: liveDataTimeout)
+            if marker.liveState == nil { timedOut = true }
+        }
+    }
+
+    private var unavailablePill: some View {
+        Label("Wait time isn't available", systemImage: "clock.badge.questionmark")
+            .font(.caption.weight(.medium))
+            .foregroundStyle(AppColor.textTertiary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(AppColor.skeleton, in: Capsule())
+            .accessibilityIdentifier("parkio.map.sheet.waitUnavailable")
     }
 
     private var loadingPill: some View {

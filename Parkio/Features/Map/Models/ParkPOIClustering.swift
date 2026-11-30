@@ -126,15 +126,49 @@ enum ParkPOIClustering {
     /// The region to zoom to when a cluster is tapped: centred on the cluster,
     /// four times tighter than the current view, never tighter than the point
     /// where clustering stops (so the members are guaranteed to separate).
+    ///
+    /// A festival cluster (numbered booths) zooms in one step to where its two
+    /// closest pins are `readableSeparation` points apart, so the numbers can
+    /// be read straight away. Pass the map's `viewport` for that.
     static func zoomRegion(
         for cluster: ParkPOICluster,
-        from region: MKCoordinateRegion
+        from region: MKCoordinateRegion,
+        viewport: CGSize? = nil
     ) -> MKCoordinateRegion {
-        let span = max(tightZoomSpan * 0.95, region.span.latitudeDelta / 4)
+        var span = max(tightZoomSpan * 0.95, region.span.latitudeDelta / 4)
+        var lonSpan = span
+        if let viewport, viewport.height > 0, cluster.members.first?.kind.isFestival == true,
+           let closest = closestPairDegrees(cluster.members) {
+            let readable = closest * Double(viewport.height) / Double(readableSeparation)
+            span = min(region.span.latitudeDelta, max(tightZoomSpan * 0.95, readable))
+            // Square pixels: the longitude span that matches this latitude span
+            // for the viewport's shape, so MapKit doesn't have to adjust it.
+            let cosLat = max(0.2, cos(cluster.coordinate.latitude * .pi / 180))
+            lonSpan = span * Double(viewport.width) / Double(viewport.height) / cosLat
+        }
         return MKCoordinateRegion(
             center: cluster.coordinate,
-            span: MKCoordinateSpan(latitudeDelta: span, longitudeDelta: span)
+            span: MKCoordinateSpan(latitudeDelta: span, longitudeDelta: lonSpan)
         )
+    }
+
+    /// Gap, in points, between a cluster's closest pins after a festival zoom;
+    /// a little over the 28 pt merge distance so they don't re-merge.
+    static let readableSeparation: CGFloat = 38
+
+    /// Distance between the two closest members, in degrees of latitude.
+    private static func closestPairDegrees(_ members: [ParkPOI]) -> Double? {
+        guard members.count > 1 else { return nil }
+        let cosLat = max(0.2, cos(members[0].coordinate.latitude * .pi / 180))
+        var best = Double.greatestFiniteMagnitude
+        for i in members.indices {
+            for j in members.indices where j > i {
+                let dLat = members[i].coordinate.latitude - members[j].coordinate.latitude
+                let dLon = (members[i].coordinate.longitude - members[j].coordinate.longitude) * cosLat
+                best = min(best, hypot(dLat, dLon))
+            }
+        }
+        return best > 0 ? best : nil
     }
 
     private static func makeCluster(_ members: [ParkPOI]) -> ParkPOICluster {

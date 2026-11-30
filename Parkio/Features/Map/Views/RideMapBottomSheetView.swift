@@ -227,15 +227,30 @@ struct RideMapBottomSheetView: View {
         }
     }
 
-    /// Add the selected ride to My Day. Idempotent — MyDayStore guards duplicates.
+    /// Add the selected place to My Day. Idempotent — duplicates are skipped.
+    /// A ride goes on as a ride; a restaurant as food, a shop as shopping.
     private func addSelectedRideToMyDay() {
         guard let marker = mapVM.selectedEnrichedMarker else { return }
-        myDayStore.addRide(
-            rideId:  marker.annotation.id,
-            name:    marker.annotation.rideName,
-            land:    marker.annotation.land,
-            parkId:  marker.annotation.parkId
-        )
+        let annotation = marker.annotation
+        if annotation.category.isRideLike {
+            myDayStore.addRide(
+                rideId:  annotation.id,
+                name:    annotation.rideName,
+                land:    annotation.land,
+                parkId:  annotation.parkId
+            )
+        } else if !myDayStore.containsRide(annotation.id) {
+            let type: MyDayItemType
+            switch annotation.category {
+            case .dining:   type = .food
+            case .shopping: type = .shopping
+            default:        type = .custom
+            }
+            var item = MyDayItem(title: annotation.rideName, type: type,
+                                 land: annotation.land, parkId: annotation.parkId)
+            item.rideId = annotation.id
+            myDayStore.add(item)
+        }
         AppHaptic.light()
     }
 

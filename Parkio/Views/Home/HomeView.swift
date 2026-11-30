@@ -758,6 +758,10 @@ struct HomeView: View {
                 if UITestConfiguration.selectsEpcotOnHome {
                     selectedPark = .epcot
                 }
+                if UITestConfiguration.showsEpcotDiningOnMap {
+                    selectedPark = .epcot
+                    coordinator.showOnMap(rideId: "EPCOT|World Showcase|L'Artisan des Glaces")
+                }
                 if UITestConfiguration.opensEpcotMap {
                     selectedPark = .epcot
                     coordinator.selectedTab = 1
