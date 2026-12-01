@@ -33,7 +33,17 @@ struct ProfileView: View {
         }
     }
 
-    private var totalRideOns: Int { allLogs.count }
+    /// Ride-ons exclude dining visits, which have their own "Restaurants Visited" figure.
+    private var totalRideOns: Int {
+        allLogs.filter { log in
+            guard let id = log.ride?.id else { return true }
+            return RideMasterData.typeByStableID[id]?.isDining != true
+        }.count
+    }
+    /// Dining venues with at least one visit — quick check, detailed log, or a rating.
+    private var restaurantsVisited: Int {
+        seededEntities.filter { RideMasterData.typeByStableID[$0.id]?.isDining == true && $0.isRidden }.count
+    }
     private var totalRidden: Int { allRides.filter(\.isRidden).count }
     private var totalRides: Int { allRides.count }
     private var overallCompletion: Double {
@@ -55,6 +65,7 @@ struct ProfileView: View {
                         OverallStatsCard(
                             rideOns: totalRideOns,
                             ridden: totalRidden,
+                            restaurantsVisited: restaurantsVisited,
                             total: totalRides,
                             completion: overallCompletion,
                             since: firstLogDate
@@ -165,7 +176,7 @@ struct ProfileView: View {
                 Button("Reset", role: .destructive) { resetLogs() }
                 Button("Cancel", role: .cancel) { }
             } message: {
-                Text("This will permanently delete all \(totalRideOns) ride log entries. Your ride list is preserved.")
+                Text("This will permanently delete all \(allLogs.count) log entries. Your ride list is preserved.")
             }
         }
     }
@@ -184,6 +195,7 @@ struct ProfileView: View {
 private struct OverallStatsCard: View {
     let rideOns: Int
     let ridden: Int
+    let restaurantsVisited: Int
     let total: Int
     let completion: Double
     let since: Date?
@@ -215,6 +227,9 @@ private struct OverallStatsCard: View {
             // Stats row
             HStack {
                 MiniStat(value: "\(ridden)", label: "Unique Rides")
+                Divider().frame(height: 28)
+                MiniStat(value: "\(restaurantsVisited)", label: "Restaurants Visited")
+                    .accessibilityIdentifier("parkio.profile.restaurantsVisited")
                 Divider().frame(height: 28)
                 MiniStat(value: "\(total - ridden)", label: "To Go")
                 Divider().frame(height: 28)
@@ -259,6 +274,8 @@ private struct MiniStat: View {
                 .foregroundStyle(AppColor.textTertiary)
                 .textCase(.uppercase)
                 .tracking(0.3)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
         }
         .frame(maxWidth: .infinity)
     }

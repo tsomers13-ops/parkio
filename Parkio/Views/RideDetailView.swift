@@ -274,16 +274,15 @@ struct RideDetailView: View {
                     Button("Done") { dismiss() }
                         .tint(accentColor)
                 }
-                if !attractionType.isDining {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button(action: toggleRidden) {
-                            Image(systemName: ride.isRidden ? "checkmark.circle.fill" : "circle")
-                        }
-                        .tint(accentColor)
-                        .accessibilityLabel(ride.isRidden
-                                            ? "Mark as not \(visitedVerb.lowercased())"
-                                            : "Mark \(visitedVerb.lowercased()) today")
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(action: toggleRidden) {
+                        Image(systemName: ride.isRidden ? "checkmark.circle.fill" : "circle")
                     }
+                    .tint(accentColor)
+                    .accessibilityLabel(ride.isRidden
+                                        ? "Mark as not \(visitedVerb.lowercased())"
+                                        : "Mark \(visitedVerb.lowercased()) today")
+                    .accessibilityIdentifier("parkio.detail.checkToggle")
                 }
             }
         }
@@ -317,6 +316,13 @@ struct RideDetailView: View {
     }
 
     private func toggleRidden() {
+        // Dining: a quick check logs today's visit ("Not specified") and unchecking
+        // removes only that visit — never an older or a detailed one.
+        if attractionType.isDining {
+            let nowChecked = DiningQuickCheck.toggle(ride, in: context)
+            nowChecked ? AppHaptic.success() : AppHaptic.light()
+            return
+        }
         if ride.isRidden {
             markUnridden()
         } else {

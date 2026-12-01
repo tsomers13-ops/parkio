@@ -1248,6 +1248,7 @@ private struct AttractionRow: View {
     let onToggleFavorite: () -> Void
 
     @State private var showDetail = false
+    @Environment(\.modelContext) private var modelContext
 
     // ── Phase 2: dining rating store for inline rating display ────────────────
     @Environment(DiningRatingStore.self) private var diningRatingStore
@@ -1341,7 +1342,42 @@ private struct AttractionRow: View {
 
     // MARK: - Body
 
+    /// Dining rows carry a check circle beside the row button (a sibling, never
+    /// nested inside it) so a tap on the circle never opens the detail sheet.
     var body: some View {
+        HStack(spacing: 0) {
+            rowButton
+            if attractionType.isDining {
+                diningCheckButton
+            }
+        }
+    }
+
+    /// One-tap visit, the same circle the detail screen shows. Logs today's
+    /// quick visit ("Not specified"); tapping again removes only that visit.
+    private var diningCheckButton: some View {
+        Button {
+            let nowChecked = DiningQuickCheck.toggle(ride, in: modelContext)
+            nowChecked ? AppHaptic.success() : AppHaptic.light()
+        } label: {
+            Image(systemName: ride.isRidden ? "checkmark.circle.fill" : "circle")
+                .font(.title3)
+                .foregroundStyle(ride.isRidden ? AppColor.success : AppColor.textTertiary)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.trailing, AppSpacing.sm)
+        .accessibilityLabel(ride.isRidden ? "Visited" : "Not visited")
+        .accessibilityHint(
+            DiningQuickCheck.isChecked(ride)
+                ? "Removes today's check-in"
+                : "Logs a visit today"
+        )
+        .accessibilityIdentifier("parkio.dining.checkButton.\(ride.name)")
+    }
+
+    private var rowButton: some View {
         Button {
             showDetail = true
             AppHaptic.light()
@@ -1467,7 +1503,7 @@ private struct AttractionRow: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(AppColor.textTertiary)
                 }
-                .padding(.trailing, AppSpacing.screenEdge)
+                .padding(.trailing, attractionType.isDining ? AppSpacing.xs : AppSpacing.screenEdge)
             }
             .padding(.vertical, AppSpacing.md)
             .contentShape(Rectangle())
