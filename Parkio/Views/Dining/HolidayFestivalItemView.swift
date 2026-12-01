@@ -143,8 +143,12 @@ struct HolidayFestivalItemView: View {
             AppHaptic.light()
         } label: {
             VStack(spacing: 4) {
+                // The icon is decoration. SF Symbols such as checkmark.circle carry their
+                // own spoken description ("Selected") and Selected trait, which showed
+                // up under the toggle whether it was on or off.
                 Image(systemName: isOn ? on : off)
                     .font(.title3)
+                    .accessibilityHidden(true)
                 Text(title)
                     .font(.caption.weight(.semibold))
             }
@@ -154,8 +158,7 @@ struct HolidayFestivalItemView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        // One element: the icon's own label (the checkmark's "Selected") must
-        // not leak into a toggle that is off.
+        // One element that reads "<title>, on|off" and nothing else.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityValue(isOn ? "on" : "off")

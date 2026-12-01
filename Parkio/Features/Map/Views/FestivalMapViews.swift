@@ -271,6 +271,7 @@ private struct FestivalSheetItemRow: View {
             Image(systemName: isOn ? on : off)
                 .font(.body)
                 .foregroundStyle(isOn ? tint : AppColor.textTertiary)
+                .accessibilityHidden(true)   // symbols such as checkmark.circle speak "Selected" on their own
                 .frame(width: 34, height: 34)
                 .contentShape(Rectangle())
         }

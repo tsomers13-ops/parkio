@@ -109,6 +109,7 @@ private struct WishRow: View {
                 Image(systemName: entry.tasted ? "checkmark.circle.fill" : "checkmark.circle")
                     .font(.title3)
                     .foregroundStyle(entry.tasted ? Color.green : AppColor.textTertiary)
+                    .accessibilityHidden(true)   // the symbol's own "Selected" must not be spoken
                     .frame(width: 36, height: 36)
                     .contentShape(Rectangle())
             }

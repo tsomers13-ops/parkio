@@ -1,0 +1,206 @@
+import XCTest
+
+/// Festival toggles read as "Tasted, off" / "Tasted, on" (never "Selected"), and
+/// the confirmation after a shared rating. Ratings are answered by an in-memory
+/// stub (`-parkio-stub-ratings`), so nothing here reaches parkio.info.
+final class RatingsAndTogglesUITests: XCTestCase {
+
+    private var app: XCUIApplication!
+    private let timeout: TimeInterval = 20
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        var orlando = Calendar(identifier: .gregorian)
+        orlando.timeZone = TimeZone(identifier: "America/New_York")!
+        let firstHiddenDay = orlando.date(from: DateComponents(year: 2026, month: 12, day: 31))!
+        try XCTSkipIf(Date() >= firstHiddenDay, "The Festival of the Holidays is over")
+        app = XCUIApplication()
+    }
+
+    private func element(_ identifier: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    /// EPCOT home → festival → search → first matching item.
+    private func openFestivalItem(searching text: String) {
+        app.launchArguments += ["-parkio-uitests", "-parkio-select-epcot", "-parkio-suppress-location",
+                                "-parkio-stub-ratings"]
+        app.launch()
+
+        let card = element("parkio.festival.holidays.homeCard")
+        XCTAssertTrue(card.waitForExistence(timeout: timeout))
+        card.tap()
+
+        let search = app.textFields["parkio.festival.holidays.search"]
+        XCTAssertTrue(element("parkio.festival.holidays.entertainment").waitForExistence(timeout: timeout))
+        for _ in 0..<15 where !(search.exists && search.isHittable) { app.swipeUp() }
+        XCTAssertTrue(search.exists && search.isHittable, "Search field missing")
+        search.tap()
+        search.typeText("\(text)\n")
+
+        let row = element("parkio.festival.holidays.item")
+        XCTAssertTrue(row.waitForExistence(timeout: timeout), "The matching item is not listed")
+        row.tap()
+        XCTAssertTrue(element("parkio.festival.item.screen").waitForExistence(timeout: timeout))
+    }
+
+    // MARK: - Toggles read "Tasted, off" / "Tasted, on"
+
+    func testWishedTastedAndFavoriteReadOffAndOnAndNeverSelected() {
+        openFestivalItem(searching: "Cheese Fondue")
+
+        for (title, id) in [("Wished", "wished"), ("Tasted", "tasted"), ("Favorite", "favorite")] {
+            let toggle = element("parkio.festival.item.\(id)")
+            XCTAssertTrue(toggle.waitForExistence(timeout: timeout), title)
+
+            // A switch-style element whose spoken name is the title and whose value is on|off.
+            XCTAssertEqual(toggle.elementType, .switch, "\(title) should be a toggle element")
+            XCTAssertEqual(toggle.label, title)
+            XCTAssertEqual(toggle.value as? String, "off", "\(title) starts off")
+            assertNeverSelected(toggle, title)
+
+            toggle.tap()
+            XCTAssertEqual(toggle.value as? String, "on", "\(title) after one tap")
+            XCTAssertEqual(toggle.label, title)
+            assertNeverSelected(toggle, title)
+
+            toggle.tap()   // leave the saved state as it was
+            XCTAssertEqual(toggle.value as? String, "off", "\(title) after two taps")
+            assertNeverSelected(toggle, title)
+        }
+    }
+
+    /// No Selected trait on the toggle or on any button inside it. (The decorative icon is
+    /// hidden from VoiceOver with accessibilityHidden; XCUITest still lists it, so it is not
+    /// asserted here — the traits VoiceOver actually reads are.)
+    private func assertNeverSelected(_ toggle: XCUIElement, _ title: String,
+                                     file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertFalse(toggle.isSelected, "\(title) carries the Selected trait", file: file, line: line)
+        let selectedButtons = toggle.descendants(matching: .button)
+            .matching(NSPredicate(format: "isSelected == true"))
+        XCTAssertEqual(selectedButtons.count, 0,
+                       "\(title) contains a button announced as Selected: \(toggle.debugDescription)",
+                       file: file, line: line)
+    }
+
+    // MARK: - Confirmation after a shared rating
+
+    private func rate(star identifier: String, button: String) {
+        let cta = element("parkio.community.rateCTA")
+        XCTAssertTrue(cta.waitForExistence(timeout: timeout), "Rate button missing")
+        cta.tap()
+        let star = element(identifier)
+        XCTAssertTrue(star.waitForExistence(timeout: timeout), "star \(identifier) missing")
+        star.tap()
+        let submit = app.buttons[button]
+        XCTAssertTrue(submit.waitForExistence(timeout: timeout), "\(button) button missing")
+        submit.tap()
+    }
+
+    private func assertConfirmation(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
+        let note = element("parkio.community.confirmation")
+        XCTAssertTrue(note.waitForExistence(timeout: timeout), "no confirmation after the rating", file: file, line: line)
+        XCTAssertEqual(note.label, text, file: file, line: line)
+    }
+
+    func testFestivalItemRatingConfirmsThenUpdates() {
+        openFestivalItem(searching: "Cheese Fondue")
+
+        rate(star: "parkio.festival.community.overall.star4.5", button: "Submit")
+        assertConfirmation("Thanks, your rating is saved.")
+
+        rate(star: "parkio.festival.community.overall.star5", button: "Update")
+        assertConfirmation("Rating updated.")
+    }
+
+    func testRestaurantRatingConfirmsThenUpdates() {
+        app.launchArguments += ["-parkio-uitests", "-parkio-open-epcot-dining", "-parkio-suppress-location",
+                                "-parkio-stub-ratings"]
+        app.launch()
+        let venue = app.staticTexts["Akershus Royal Banquet Hall"].firstMatch
+        XCTAssertTrue(venue.waitForExistence(timeout: timeout))
+        venue.tap()
+        XCTAssertTrue(element("parkio.dining.detail").waitForExistence(timeout: timeout))
+
+        rate(star: "Overall rating: 4 out of 5", button: "Submit")
+        assertConfirmation("Thanks, your rating is saved.")
+
+        rate(star: "Overall rating: 3.5 out of 5", button: "Update")
+        assertConfirmation("Rating updated.")
+    }
+
+    // MARK: - Ride detail
+
+    /// EPCOT list → Rides → Spaceship Earth.
+    private func openSpaceshipEarth(extra: [String] = []) {
+        app.launchArguments += ["-parkio-uitests", "-parkio-open-epcot-dining", "-parkio-suppress-location",
+                                "-parkio-stub-ratings"] + extra
+        app.launch()
+        let rides = app.buttons["Rides"].firstMatch
+        XCTAssertTrue(rides.waitForExistence(timeout: timeout), "Rides filter chip missing")
+        rides.tap()
+        let ride = app.staticTexts["Spaceship Earth"].firstMatch
+        XCTAssertTrue(ride.waitForExistence(timeout: timeout), "Spaceship Earth not listed")
+        ride.tap()
+    }
+
+    func testRideRatingCardRatesInHalfStarsAndNeverLogsTheRide() {
+        openSpaceshipEarth()
+        let notYet = app.staticTexts["Not yet ridden"]
+        XCTAssertTrue(notYet.waitForExistence(timeout: timeout), "detail did not open")
+
+        // Overall only: no Taste / Value / Quality in the form.
+        rate(star: "parkio.ride.community.overall.star4.5", button: "Submit")
+        assertConfirmation("Thanks, your rating is saved.")
+        XCTAssertTrue(app.staticTexts["Not yet ridden"].exists, "rating a ride must not log it")
+        XCTAssertTrue(app.staticTexts["4.5"].waitForExistence(timeout: timeout), "shared average not shown")
+
+        // Change it, then take it back.
+        element("parkio.community.rateCTA").tap()
+        XCTAssertFalse(app.staticTexts["Taste"].exists, "rides carry Overall only")
+        XCTAssertFalse(app.staticTexts["Quality"].exists)
+        let remove = element("parkio.community.removeRating")
+        XCTAssertTrue(remove.waitForExistence(timeout: timeout), "no way to remove the rating")
+        remove.tap()
+        assertConfirmation("Rating removed.")
+        XCTAssertTrue(app.staticTexts["Not yet ridden"].exists)
+    }
+
+    func testRideRatingsAreUnavailableWhenTheRouteIsMissing() {
+        openSpaceshipEarth(extra: ["-parkio-stub-ratings-down"])
+        XCTAssertTrue(element("parkio.ride.rating.unavailable").waitForExistence(timeout: timeout))
+        XCTAssertEqual(element("parkio.ride.rating.unavailable").label, "Ratings aren't available right now.")
+        XCTAssertFalse(element("parkio.community.rateCTA").exists, "no rate button when ratings are down")
+        XCTAssertFalse(app.staticTexts["No guest ratings yet"].exists, "unavailable must never read as zero")
+    }
+
+    func testMyRideRatingsListsTheRatedRide() {
+        openSpaceshipEarth()
+        rate(star: "parkio.ride.community.overall.star4", button: "Submit")
+        assertConfirmation("Thanks, your rating is saved.")
+
+        app.buttons["Done"].tap()
+        app.tabBars.buttons["Profile"].tap()
+        let link = element("parkio.profile.myRideRatings")
+        XCTAssertTrue(link.waitForExistence(timeout: timeout))
+        link.tap()
+        let row = element("parkio.myRideRatings.row")
+        XCTAssertTrue(row.waitForExistence(timeout: timeout), "rated ride missing from My ride ratings")
+        XCTAssertTrue(row.label.contains("Spaceship Earth"))
+        XCTAssertTrue(row.label.contains("4 out of 5"))
+    }
+
+    // MARK: - Dining check-off
+
+    func testDiningRowCheckCircleLogsAndUnchecksAVisit() {
+        app.launchArguments += ["-parkio-uitests", "-parkio-open-epcot-dining", "-parkio-suppress-location"]
+        app.launch()
+        let check = element("parkio.dining.checkButton.Akershus Royal Banquet Hall")
+        XCTAssertTrue(check.waitForExistence(timeout: timeout), "dining row has no check circle")
+        XCTAssertEqual(check.label, "Not visited")
+        check.tap()
+        XCTAssertEqual(check.label, "Visited")
+        check.tap()
+        XCTAssertEqual(check.label, "Not visited")
+    }
+}
