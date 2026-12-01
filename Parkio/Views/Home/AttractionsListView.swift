@@ -125,6 +125,8 @@ private struct RenderSnapshot {
     let rides:               [Ride]                    // non-favorite, pre-sorted; empty when byLand
     let sections:            [LandSection]             // pre-grouped, non-favorite; empty when not byLand
     let favoriteRides:       [Ride]                    // favorited rides, name-sorted
+    let downRides:           [Ride]                    // live status DOWN (trusted data only)
+    let refurbRides:         [Ride]                    // live status REFURBISHMENT (trusted data only)
 }
 
 // MARK: - AttractionsListView
@@ -147,6 +149,8 @@ struct AttractionsListView: View {
     @State private var searchText:        String                   = ""
     @State private var toastMessage:      String?        = nil
     @State private var favoriteIds:       Set<String>    = []
+    @State private var downExpanded:      Bool           = false
+    @State private var refurbExpanded:    Bool           = false
     @FocusState private var searchFocused: Bool
 
     // ── Community ratings (Gate 7) ────────────────────────────────────────────
@@ -282,12 +286,29 @@ struct AttractionsListView: View {
             serviceFiltered = filtered
         }
 
+        // Temporarily down / refurbishment placement. Only trusted live data moves
+        // a ride out of the main list (see AttractionAvailability); dining never
+        // has a live status. The remaining filters have already been applied, so
+        // each section honours search, category and Open only.
+        let now = Date()
+        var visibleRides: [Ride] = []
+        var downList:     [Ride] = []
+        var refurbList:   [Ride] = []
+        for ride in serviceFiltered {
+            let isDining = RideMasterData.typeByStableID[ride.id]?.isDining ?? false
+            switch isDining ? .available : AttractionAvailability.group(for: liveMap[ride.id], now: now) {
+            case .available:       visibleRides.append(ride)
+            case .temporarilyDown: downList.append(ride)
+            case .refurbishment:   refurbList.append(ride)
+            }
+        }
+
         // Partition into favorites and non-favorites (both from filtered set)
         let favSet      = favoriteIds
-        let favRides    = serviceFiltered
+        let favRides    = visibleRides
             .filter { favSet.contains($0.id) }
             .sorted { $0.name < $1.name }
-        let nonFavRides = serviceFiltered.filter { !favSet.contains($0.id) }
+        let nonFavRides = visibleRides.filter { !favSet.contains($0.id) }
 
         // ── Sort / group ───────────────────────────────────────────────────────
         // When the Dining filter is active, bypass the ride-star favorites split
@@ -301,7 +322,7 @@ struct AttractionsListView: View {
         if categoryFilter == .dining {
             resolvedFavRides = []
             currentSections  = []
-            currentRides     = serviceFiltered.sorted { lhs, rhs in
+            currentRides     = visibleRides.sorted { lhs, rhs in
                 let lRating = diningRatingStore.rating(for: lhs.id)
                 let rRating = diningRatingStore.rating(for: rhs.id)
                 let lFav    = lRating?.isFavorite ?? false
@@ -330,7 +351,9 @@ struct AttractionsListView: View {
             totalRideCount: totalRideCount,
             rides:          currentRides,
             sections:       currentSections,
-            favoriteRides:  resolvedFavRides
+            favoriteRides:  resolvedFavRides,
+            downRides:      sortedUnavailable(downList),
+            refurbRides:    sortedUnavailable(refurbList)
         )
     }
 
@@ -422,6 +445,22 @@ struct AttractionsListView: View {
             result.sort { $0.name < $1.name }
         }
         return result
+    }
+
+    /// Order inside the down / refurbishment sections. By Land keeps land order
+    /// then name; every other mode uses the chosen sort (none of those wait-sort
+    /// differently for unavailable rides, which have no wait).
+    private func sortedUnavailable(_ input: [Ride]) -> [Ride] {
+        guard sort == .byLand else {
+            return input.sorted { $0.name < $1.name }
+        }
+        let landOrder = park.lands
+        return input.sorted { lhs, rhs in
+            let l = landOrder.firstIndex(of: lhs.land) ?? Int.max
+            let r = landOrder.firstIndex(of: rhs.land) ?? Int.max
+            if l != r { return l < r }
+            return lhs.name < rhs.name
+        }
     }
 
     // MARK: - Land-grouping helper
@@ -529,10 +568,11 @@ struct AttractionsListView: View {
 
         // Determine whether anything at all is renderable
         let hasContent: Bool = {
+            let hasUnavailable = !snap.downRides.isEmpty || !snap.refurbRides.isEmpty
             if sort == .byLand {
-                return !snap.sections.isEmpty || !snap.favoriteRides.isEmpty
+                return !snap.sections.isEmpty || !snap.favoriteRides.isEmpty || hasUnavailable
             } else {
-                return !snap.rides.isEmpty || !snap.favoriteRides.isEmpty
+                return !snap.rides.isEmpty || !snap.favoriteRides.isEmpty || hasUnavailable
             }
         }()
 
@@ -776,6 +816,8 @@ struct AttractionsListView: View {
                         snap:        snap
                     )
                 }
+
+                unavailableSections(snap: snap)
             }
             .padding(.horizontal, AppSpacing.screenEdge)
             .padding(.top, AppSpacing.sm)
@@ -935,6 +977,9 @@ struct AttractionsListView: View {
                         .background(AppColor.background)
                     }
                 }
+
+                unavailableSections(snap: snap)
+                    .padding(.horizontal, AppSpacing.screenEdge)
             }
             .padding(.bottom, AppSpacing.xxxl)
         }
@@ -948,6 +993,121 @@ struct AttractionsListView: View {
             // event bus, which would be a lot of architecture for one row.
             await refreshCommunityRatings()
         }
+    }
+
+    // MARK: - Temporarily down / refurbishment sections
+    //
+    // Shown below the available rides. A section with more than
+    // AttractionAvailability.collapseThreshold rides starts collapsed to its
+    // header and count. Placement is recomputed from live data on every render,
+    // so a ride returns to the main list on the next refresh once it operates.
+
+    @ViewBuilder
+    private func unavailableSections(snap: RenderSnapshot) -> some View {
+        if !snap.downRides.isEmpty {
+            unavailableCard(
+                title:      "Temporarily down",
+                icon:       "exclamationmark.triangle.fill",
+                color:      AppColor.warning,
+                identifier: "parkio.attractions.section.down",
+                rides:      snap.downRides,
+                isExpanded: $downExpanded,
+                snap:       snap
+            )
+        }
+        if !snap.refurbRides.isEmpty {
+            unavailableCard(
+                title:      "Closed for refurbishment",
+                icon:       "hammer.fill",
+                color:      AppColor.textTertiary,
+                identifier: "parkio.attractions.section.refurbishment",
+                rides:      snap.refurbRides,
+                isExpanded: $refurbExpanded,
+                snap:       snap
+            )
+        }
+    }
+
+    private func unavailableCard(
+        title:      String,
+        icon:       String,
+        color:      Color,
+        identifier: String,
+        rides:      [Ride],
+        isExpanded: Binding<Bool>,
+        snap:       RenderSnapshot
+    ) -> some View {
+        let collapsible = AttractionAvailability.isCollapsible(count: rides.count)
+        let showRows    = !collapsible || isExpanded.wrappedValue
+
+        let header = HStack(spacing: AppSpacing.sm) {
+            Image(systemName: icon)
+                .font(.caption.weight(.bold))
+                .foregroundStyle(color)
+            Text(title)
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(AppColor.textPrimary)
+            Spacer()
+            Text("\(rides.count)")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(AppColor.textTertiary)
+                .monospacedDigit()
+            if collapsible {
+                Image(systemName: "chevron.down")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(AppColor.textTertiary)
+                    .rotationEffect(.degrees(showRows ? 180 : 0))
+            }
+        }
+        .padding(.horizontal, AppSpacing.md)
+        .padding(.vertical, AppSpacing.sm)
+        .contentShape(Rectangle())
+
+        return VStack(spacing: 0) {
+            if collapsible {
+                Button {
+                    withAnimation(AppMotion.quick) { isExpanded.wrappedValue.toggle() }
+                    AppHaptic.selection()
+                } label: {
+                    header
+                }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(title), \(rides.count) attractions")
+                .accessibilityValue(showRows ? "Expanded" : "Collapsed")
+                .accessibilityHint(showRows ? "Double tap to collapse" : "Double tap to expand")
+                .accessibilityAddTraits([.isHeader, .isButton])
+            } else {
+                header
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(title), \(rides.count) attractions")
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            if showRows {
+                Divider()
+                ForEach(Array(rides.enumerated()), id: \.element.id) { idx, ride in
+                    AttractionRow(
+                        ride:             ride,
+                        liveState:        snap.liveMap[ride.id],
+                        isPlanned:        snap.plannedIds.contains(ride.id),
+                        isFavorite:       snap.favoriteIds.contains(ride.id),
+                        community:        communitySummary(for: ride),
+                        onToggleMyDay:    { toggleMyDay(for: ride) },
+                        onToggleFavorite: { toggleFavorite(for: ride) }
+                    )
+
+                    if idx < rides.count - 1 {
+                        Divider()
+                            .padding(.leading, 88)
+                    }
+                }
+            }
+        }
+        .background(AppColor.card)
+        .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg))
+        .shadow(color: .black.opacity(0.05), radius: 6, x: 0, y: 2)
+        .accessibilityIdentifier(identifier)
     }
 
     // MARK: - Empty state
