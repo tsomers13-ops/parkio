@@ -182,11 +182,8 @@ struct WaitRideCard: View {
                             .clipShape(Capsule())
                     }
 
-                    if liveState?.lightningLaneAvailable == true {
-                        Image(systemName: "bolt.fill")
-                            .font(.caption2)
-                            .foregroundStyle(AppColor.brandGold)
-                    }
+                    // Static tier, not live availability.
+                    LightningLaneLabel(stableID: ride.id)
                 }
             }
             .padding(AppSpacing.md)

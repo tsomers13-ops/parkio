@@ -512,9 +512,8 @@ private struct WaitTimeHeroCard: View {
                     label: live.status.isRideable ? "Open" : live.status.displayLabel,
                     style: live.status.isRideable ? .open : .closed(live.status.displayLabel)
                 )
-                if live.lightningLaneAvailable {
-                    LightningLanePill()
-                }
+                // Static tier, not live availability.
+                LightningLaneLabel(stableID: marker.id)
                 if let single = live.singleRiderWaitMinutes {
                     SingleRiderPill(minutes: single)
                 }
@@ -612,7 +611,7 @@ private struct LiveStatusRow: View {
                 if live.status.isRideable {
                     WaitTimeBadge(live: live, color: marker.markerColor)
                     StatusPill(label: "Open", style: .open)
-                    if live.lightningLaneAvailable { LightningLanePill() }
+                    LightningLaneLabel(stableID: marker.id)
                 } else {
                     StatusPill(label: live.status.displayLabel,
                                style: .closed(live.status.displayLabel))
@@ -811,19 +810,6 @@ struct StatusPill: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
             .background(style.color.opacity(0.12), in: Capsule())
-    }
-}
-
-// MARK: - Lightning lane pill (shared)
-
-struct LightningLanePill: View {
-    var body: some View {
-        Label("LL", systemImage: "bolt.fill")
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(AppColor.warning)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-            .background(AppColor.warning.opacity(0.12), in: Capsule())
     }
 }
 

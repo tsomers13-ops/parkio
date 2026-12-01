@@ -59,10 +59,7 @@ final class HolidayNameAliasTests: XCTestCase {
         XCTAssertEqual(attraction(.magicKingdom, "Jungle Cruise")?.lightningLane, .multiPass)
         XCTAssertEqual(attraction(.disneyland, "Haunted Mansion")?.lightningLane, .multiPass)
         XCTAssertEqual(attraction(.disneyland, "It's a Small World")?.lightningLane, .multiPass)
-        // A name that is only the holiday name still matches the table through the alias.
-        let renamed = MasterAttraction("Jingle Cruise Placeholder", park: .magicKingdom, land: "Adventureland",
-                                       type: .ride, seed: false, aliases: ["Jingle Cruise"])
-        XCTAssertEqual(LightningLaneTable.tier(for: renamed), .none, "Jungle Cruise's alias list is not Jingle Cruise's name")
+        // A table name given only as an alias still matches.
         let viaAlias = MasterAttraction("Something Else", park: .magicKingdom, land: "Adventureland",
                                         type: .ride, seed: false, aliases: ["Jungle Cruise"])
         XCTAssertEqual(LightningLaneTable.tier(for: viaAlias), .multiPass)

@@ -1424,17 +1424,7 @@ private struct AttractionRow: View {
                             .fixedSize(horizontal: false, vertical: true)
 
                         // Static Lightning Lane tier — never live availability.
-                        if let label = RideMasterData.lightningLaneByStableID[ride.id]?.rowLabel {
-                            Text(label)
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(AppColor.brandGoldDeep)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(AppColor.brandGold.opacity(0.16), in: Capsule())
-                                .fixedSize()
-                                .accessibilityLabel("Lightning Lane \(label)")
-                                .accessibilityIdentifier("parkio.attraction.lightningLane")
-                        }
+                        LightningLaneLabel(stableID: ride.id)
                     }
 
                     // ── Phase 2: dining rating row ────────────────────────

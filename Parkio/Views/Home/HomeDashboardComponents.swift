@@ -396,13 +396,8 @@ struct HomeBestNextRideCard: View {
                     )
                 }
 
-                if state.lightningLaneAvailable {
-                    HomeMetadataPill(
-                        icon: "bolt.fill",
-                        text: "Lightning Lane",
-                        color: AppColor.brandGoldDeep
-                    )
-                }
+                // Static tier, not live availability.
+                LightningLaneLabel(stableID: ride.id)
 
                 if let meters = distanceMeters {
                     HomeMetadataPill(
