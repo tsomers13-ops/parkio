@@ -60,6 +60,24 @@ enum ParkioAPI {
 
     static let anonymousIdentityPath = "/api/identity/anonymous/"
 
+    // MARK: Festival item ratings
+    //
+    // Item ids ("<booth-id>/<item-id>") only ever travel in JSON bodies and
+    // responses, never in a path: four Joffrey's latte ids contain "@".
+
+    /// The one festival that can be rated so far.
+    static let epcotHolidaysFestivalID = "epcot-festival-of-the-holidays-2026"
+
+    /// `GET` (public aggregates for every item) and `POST` (rate one item or a batch).
+    static func festivalRatingsPath(festivalID: String = epcotHolidaysFestivalID) -> String {
+        "/api/festival-ratings/\(escape(festivalID))/"
+    }
+
+    /// `GET` this guest's own festival ratings (bearer).
+    static func myFestivalRatingsPath(festivalID: String = epcotHolidaysFestivalID) -> String {
+        "/api/festival-ratings/\(escape(festivalID))/me/"
+    }
+
     // MARK: - URL building
 
     static func url(path: String, base: URL? = nil) -> URL? {

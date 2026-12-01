@@ -59,12 +59,18 @@ final class CommunityRatingViewModel {
     private(set) var myRating: PersonalDiningRating?
 
     // Draft values while the sheet is open.
-    var draftOverall: Int?
-    var draftTaste: Int?
-    var draftValue: Int?
-    var draftQuality: Int?
+    var draftOverall: Double?
+    var draftTaste: Double?
+    var draftValue: Double?
+    var draftQuality: Double?
 
-    let venueKey: String
+    /// What is being rated: a restaurant, or a festival item.
+    let target: RatingTarget
+    var venueKey: String { target.key }
+
+    /// Asked when the form opens for a guest with no community rating yet, so a
+    /// festival item they already rated privately starts with that rating.
+    var prefillOverall: (() -> Double?)?
     private let service: CommunityRatingService
     private var loadTask: Task<Void, Never>?
     private var hasLoaded = false
@@ -78,7 +84,12 @@ final class CommunityRatingViewModel {
     var onSubmitSucceeded: (() -> Void)?
 
     init(venueKey: String, service: CommunityRatingService) {
-        self.venueKey = venueKey
+        self.target = .venue(venueKey)
+        self.service = service
+    }
+
+    init(target: RatingTarget, service: CommunityRatingService) {
+        self.target = target
         self.service = service
     }
 
@@ -90,7 +101,7 @@ final class CommunityRatingViewModel {
 
     var canSubmit: Bool {
         guard let draftOverall else { return false }
-        return DiningRatingSubmission.starRange.contains(draftOverall) && form != .submitting
+        return DiningRatingSubmission.isValidStep(draftOverall) && form != .submitting
     }
 
     var hasPersonalRating: Bool { myRating != nil }
@@ -129,13 +140,13 @@ final class CommunityRatingViewModel {
         do {
             // Public read: sends no credential and provisions none, so simply
             // opening a venue leaves the guest anonymous and uncookied.
-            let aggregate = try await service.aggregate(venueKey: venueKey)
+            let aggregate = try await service.aggregate(for: target)
             guard !Task.isCancelled else { return }
             load = aggregate.hasRatings ? .rated(aggregate) : .zero
             hasLoaded = true
 
             // Only asks if a credential already exists; never creates one.
-            myRating = try? await service.myRating(venueKey: venueKey)
+            myRating = try? await service.myRating(for: target)
         } catch {
             guard !Task.isCancelled else { return }
             load = .unavailable
@@ -146,7 +157,7 @@ final class CommunityRatingViewModel {
     // MARK: - Form
 
     func openForm() {
-        draftOverall = myRating?.overall
+        draftOverall = myRating?.overall ?? prefillOverall?()
         draftTaste = myRating?.taste
         draftValue = myRating?.value
         draftQuality = myRating?.quality
@@ -169,7 +180,7 @@ final class CommunityRatingViewModel {
         )
 
         do {
-            let result = try await service.submit(submission, venueKey: venueKey)
+            let result = try await service.submit(submission, for: target)
 
             // The server's aggregate is authoritative — never increment a count
             // locally, because an update must not add a vote and only the
@@ -191,8 +202,12 @@ final class CommunityRatingViewModel {
             // A rate limit is reported as itself: "try again" with no waiting
             // advice would invite the guest to tap straight back into the same
             // limit. Nothing is retried here automatically.
-            formErrorMessage = (error as? CommunityRatingError)?.userMessage
-                ?? CommunityRatingError.writeFailed.userMessage
+            let known = error as? CommunityRatingError
+            if target.isFestivalItem, known == .serviceUnavailable {
+                formErrorMessage = "Ratings aren't available right now."
+            } else {
+                formErrorMessage = known?.userMessage ?? CommunityRatingError.writeFailed.userMessage
+            }
             form = .failure
         }
     }

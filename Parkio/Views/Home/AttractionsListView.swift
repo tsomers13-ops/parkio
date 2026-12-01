@@ -1109,11 +1109,11 @@ private struct AttractionRow: View {
     private var diningRatingLabel: String? {
         guard let r = diningRating else { return nil }
         switch r.rating {
-        case 5: return "Loved it"
-        case 4: return "Great"
-        case 3: return "Good"
-        case 2: return "Just OK"
-        default: return "Wouldn't Return"
+        case 5...:   return "Loved it"
+        case 4..<5:  return "Great"
+        case 3..<4:  return "Good"
+        case 2..<3:  return "Just OK"
+        default:     return "Wouldn't Return"
         }
     }
 
@@ -1248,10 +1248,11 @@ private struct AttractionRow: View {
                             // Compact star strip (7 pt)
                             HStack(spacing: 1) {
                                 ForEach(1...5, id: \.self) { i in
-                                    Image(systemName: i <= r.rating ? "star.fill" : "star")
+                                    let symbol = StarSymbol.name(star: i, rating: r.rating)
+                                    Image(systemName: symbol)
                                         .font(.system(size: 7, weight: .bold))
                                         .foregroundStyle(
-                                            i <= r.rating ? AppColor.brandGoldDeep : AppColor.skeleton
+                                            symbol == "star" ? AppColor.skeleton : AppColor.brandGoldDeep
                                         )
                                 }
                             }

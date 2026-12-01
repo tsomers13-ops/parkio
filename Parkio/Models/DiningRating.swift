@@ -21,8 +21,8 @@ struct DiningRating: Codable, Equatable {
 
     // MARK: Rating fields
 
-    /// Overall quality rating, 1–5 stars.
-    var rating: Int
+    /// Overall quality rating, 1–5 stars in half steps (4.5 is a real rating).
+    var rating: Double
 
     /// User has marked this venue as a personal favourite.
     var isFavorite: Bool
@@ -43,17 +43,43 @@ struct DiningRating: Codable, Equatable {
 
     init(
         attractionID: String,
-        rating:       Int,
+        rating:       Double,
         isFavorite:   Bool   = false,
         notes:        String = "",
         lastVisited:  Date?  = nil,
         dateRated:    Date   = Date()
     ) {
         self.attractionID = attractionID
-        self.rating       = max(1, min(5, rating))
+        self.rating       = RatingText.clampedHalfStep(rating)
         self.isFavorite   = isFavorite
         self.notes        = String(notes.prefix(200))
         self.lastVisited  = lastVisited
         self.dateRated    = dateRated
+    }
+
+    // MARK: Decoding
+
+    private enum CodingKeys: String, CodingKey {
+        case attractionID, rating, isFavorite, notes, lastVisited, dateRated
+    }
+
+    /// Reads a rating saved as a whole number (before half stars) as well as a
+    /// Double, so ratings saved by earlier versions keep loading.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let saved: Double
+        if let value = try? c.decode(Double.self, forKey: .rating) {
+            saved = value
+        } else {
+            saved = Double(try c.decode(Int.self, forKey: .rating))
+        }
+        self.init(
+            attractionID: try c.decode(String.self, forKey: .attractionID),
+            rating:       saved,
+            isFavorite:   try c.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false,
+            notes:        try c.decodeIfPresent(String.self, forKey: .notes) ?? "",
+            lastVisited:  try c.decodeIfPresent(Date.self, forKey: .lastVisited),
+            dateRated:    try c.decodeIfPresent(Date.self, forKey: .dateRated) ?? Date()
+        )
     }
 }

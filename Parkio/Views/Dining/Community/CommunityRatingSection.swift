@@ -11,6 +11,10 @@
 // app the user IS a guest, so "Guest Rating" reads as "my rating" — precisely
 // the private feature sitting further down the same screen.
 //
+// The same views serve a Festival of the Holidays item: `target` says whether
+// the subject is a restaurant or a festival item, and `style` whether it sits in
+// a List (restaurants) or in a card on a ScrollView screen (festival items).
+//
 // Renders nothing at all for the 24 venues with no venueKey. An eligible
 // venue always offers the rate button. The public read only fills the
 // summary: a slow or failed read must not hide the button, and a service
@@ -21,10 +25,18 @@ import SwiftData
 
 struct CommunityRatingSection: View {
 
-    let venueKey: String
+    /// A List `Section` (restaurant detail) or a self-contained card (festival item).
+    enum Style { case listSection, card }
+
+    let target: RatingTarget
+    /// The restaurant or item name, for "Be the first to rate …".
     let venueName: String
     let accentColor: Color
-    let ride: Ride
+    /// Restaurants only: a successful rating implies a local visit.
+    let ride: Ride?
+    var style: Style = .listSection
+    /// Shown above the stars in the rating form.
+    var formFooter: String = "Your rating helps other Parkio guests decide where to eat."
 
     @Environment(\.modelContext) private var context
 
@@ -38,15 +50,31 @@ struct CommunityRatingSection: View {
     /// real dismissal.
     @State private var isPresentingForm = false
 
+    /// A restaurant.
     init(venueKey: String, venueName: String, accentColor: Color, ride: Ride) {
-        self.venueKey = venueKey
+        self.target = .venue(venueKey)
         self.venueName = venueName
         self.accentColor = accentColor
         self.ride = ride
         _model = State(wrappedValue: CommunityRatingViewModel(
-            venueKey: venueKey,
+            target: .venue(venueKey),
             service: CommunityRatingService()
         ))
+    }
+
+    /// A Festival of the Holidays item. `prefillOverall` supplies the guest's own
+    /// private rating, so the form starts with it the first time they rate.
+    init(festivalItemID: String, itemName: String, accentColor: Color,
+         prefillOverall: (() -> Double?)? = nil) {
+        self.target = .festivalItem(festivalItemID)
+        self.venueName = itemName
+        self.accentColor = accentColor
+        self.ride = nil
+        self.style = .card
+        self.formFooter = "Your rating helps other Parkio guests decide what to try."
+        let model = CommunityRatingViewModel(target: .festivalItem(festivalItemID), service: CommunityRatingService.shared)
+        model.prefillOverall = prefillOverall
+        _model = State(wrappedValue: model)
     }
 
     var body: some View {
@@ -55,17 +83,16 @@ struct CommunityRatingSection: View {
             case .unavailable:
                 // The public read failed. Keep the rate action; do not claim
                 // the restaurant has no ratings.
-                Section("Parkio Community") {
+                container {
                     Text("Guest ratings aren't available right now.")
                         .font(.caption)
                         .foregroundStyle(AppColor.textTertiary)
                     rateButton
                     sharedCaption
                 }
-                .listRowBackground(AppColor.card)
 
             case .idle, .loading:
-                Section("Parkio Community") {
+                container {
                     HStack(spacing: AppSpacing.sm) {
                         ProgressView().scaleEffect(0.7).tint(AppColor.textTertiary)
                         Text("Loading guest ratings…")
@@ -75,29 +102,49 @@ struct CommunityRatingSection: View {
                     rateButton
                     .padding(.vertical, AppSpacing.xs)
                 }
-                .listRowBackground(AppColor.card)
 
             case .zero:
-                Section("Parkio Community") { zeroState }
-                    .listRowBackground(AppColor.card)
+                container { zeroState }
 
             case .rated(let aggregate):
-                Section("Parkio Community") { ratedState(aggregate) }
-                    .listRowBackground(AppColor.card)
+                container { ratedState(aggregate) }
             }
         }
         .task {
             // The one approved cross-system effect: a successful Community
             // Rating implies a local visit. logVisitIfNeeded is idempotent,
             // so re-assigning this on every task re-run is harmless.
-            model.onSubmitSucceeded = { ride.logVisitIfNeeded(in: context) }
+            if let ride { model.onSubmitSucceeded = { ride.logVisitIfNeeded(in: context) } }
             model.loadIfNeeded()
         }
         // Pushed onto the stack RideDetailView already owns — never presented
         // as a second sheet over the dining detail sheet. See the note at the
         // top of CommunityRatingForm.swift for why.
         .navigationDestination(isPresented: $isPresentingForm) {
-            CommunityRatingForm(model: model, venueName: venueName, accentColor: accentColor)
+            CommunityRatingForm(model: model, venueName: venueName, accentColor: accentColor,
+                                footer: formFooter, identifierPrefix: target.isFestivalItem ? "parkio.festival.community." : nil)
+        }
+    }
+
+    /// "Parkio Community" as a List section or as a card.
+    @ViewBuilder
+    private func container<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        switch style {
+        case .listSection:
+            Section("Parkio Community") { content() }
+                .listRowBackground(AppColor.card)
+        case .card:
+            VStack(alignment: .leading, spacing: AppSpacing.md) {
+                Text("Parkio Community")
+                    .font(.headline)
+                    .foregroundStyle(AppColor.textPrimary)
+                content()
+            }
+            .padding(AppSpacing.md)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(AppColor.card, in: RoundedRectangle(cornerRadius: AppRadius.lg))
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("parkio.festival.community.card")
         }
     }
 
@@ -222,10 +269,10 @@ struct CommunityRatingSection: View {
     }
 
     private func personalSummary(_ rating: PersonalDiningRating) -> String {
-        var parts = ["Overall \(rating.overall)/5"]
-        if let taste = rating.taste { parts.append("Taste \(taste)") }
-        if let value = rating.value { parts.append("Value \(value)") }
-        if let quality = rating.quality { parts.append("Quality \(quality)") }
+        var parts = ["Overall \(RatingText.stars(rating.overall))/5"]
+        if let taste = rating.taste { parts.append("Taste \(RatingText.stars(taste))") }
+        if let value = rating.value { parts.append("Value \(RatingText.stars(value))") }
+        if let quality = rating.quality { parts.append("Quality \(RatingText.stars(quality))") }
         return parts.joined(separator: " · ")
     }
 }

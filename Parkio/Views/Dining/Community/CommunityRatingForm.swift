@@ -24,6 +24,10 @@ struct CommunityRatingForm: View {
     @Bindable var model: CommunityRatingViewModel
     let venueName: String
     let accentColor: Color
+    /// Shown under the Overall stars.
+    var footer: String = "Your rating helps other Parkio guests decide where to eat."
+    /// When set (festival items), each star value gets an identifier for UI tests.
+    var identifierPrefix: String? = nil
 
     @Environment(\.dismiss) private var dismiss
 
@@ -35,10 +39,11 @@ struct CommunityRatingForm: View {
                     CommunityStarRatingInput(
                         dimension: "Overall",
                         value: $model.draftOverall,
-                        accentColor: accentColor
+                        accentColor: accentColor,
+                        identifierPrefix: identifierPrefix.map { $0 + "overall." }
                     )
                 } footer: {
-                    Text("Your rating helps other Parkio guests decide where to eat.")
+                    Text(footer)
                 }
 
                 Section {
@@ -46,19 +51,22 @@ struct CommunityRatingForm: View {
                         dimension: "Taste",
                         value: $model.draftTaste,
                         isOptional: true,
-                        accentColor: accentColor
+                        accentColor: accentColor,
+                        identifierPrefix: identifierPrefix.map { $0 + "taste." }
                     )
                     CommunityStarRatingInput(
                         dimension: "Value",
                         value: $model.draftValue,
                         isOptional: true,
-                        accentColor: accentColor
+                        accentColor: accentColor,
+                        identifierPrefix: identifierPrefix.map { $0 + "value." }
                     )
                     CommunityStarRatingInput(
                         dimension: "Quality",
                         value: $model.draftQuality,
                         isOptional: true,
-                        accentColor: accentColor
+                        accentColor: accentColor,
+                        identifierPrefix: identifierPrefix.map { $0 + "quality." }
                     )
                 }
 

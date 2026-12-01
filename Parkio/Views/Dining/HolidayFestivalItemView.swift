@@ -23,10 +23,33 @@ struct HolidayFestivalItemView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: AppSpacing.lg) {
                 header
-                stateToggles
-                ratingCard
-                notesCard
-                photosCard
+
+                // What other Parkio guests rated — shared, from the server.
+                CommunityRatingSection(
+                    festivalItemID: itemID, itemName: item.name, accentColor: accent,
+                    prefillOverall: { journal.entry(for: itemID).rating }
+                )
+                .padding(.horizontal, AppSpacing.screenEdge)
+
+                // Everything below stays on this phone.
+                VStack(alignment: .leading, spacing: AppSpacing.lg) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Your private notes")
+                            .font(.title3.weight(.bold))
+                            .foregroundStyle(AppColor.textPrimary)
+                        Text("Wished, Tasted, Favorite, your rating, notes and photos. Only on this phone.")
+                            .font(.caption)
+                            .foregroundStyle(AppColor.textSecondary)
+                    }
+                    .padding(.horizontal, AppSpacing.screenEdge)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isHeader)
+
+                    stateToggles
+                    ratingCard
+                    notesCard
+                    photosCard
+                }
 
                 Text("Your wishes, rating, notes and photos stay on this phone.")
                     .font(.caption)
@@ -144,29 +167,18 @@ struct HolidayFestivalItemView: View {
 
     private var ratingCard: some View {
         card("My rating") {
-            HStack(spacing: AppSpacing.sm) {
-                ForEach(1...5, id: \.self) { star in
-                    Button {
-                        journal.setRating(star, for: itemID)
-                        AppHaptic.selection()
-                    } label: {
-                        Image(systemName: star <= (entry.rating ?? 0) ? "star.fill" : "star")
-                            .font(.title2)
-                            .foregroundStyle(star <= (entry.rating ?? 0) ? Color.yellow : AppColor.textTertiary)
-                            .frame(width: 40, height: 40)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("\(star) star\(star == 1 ? "" : "s")")
-                    .accessibilityIdentifier("parkio.festival.item.star\(star)")
-                }
-                Spacer(minLength: 0)
-                if entry.rating != nil {
-                    Button("Clear") { journal.setRating(entry.rating, for: itemID) }   // same value clears
-                        .font(.caption.weight(.semibold))
-                }
-            }
-            Text(entry.rating.map { "\($0) of 5 — only you see this" } ?? "Tap a star. Only you see this.")
+            // Half stars; tapping the current value clears it. Private: it never leaves this phone.
+            CommunityStarRatingInput(
+                dimension: "Private",
+                value: Binding(
+                    get: { entry.rating },
+                    set: { journal.setRating($0, for: itemID) }
+                ),
+                isOptional: true,
+                accentColor: .yellow,
+                identifierPrefix: "parkio.festival.item."
+            )
+            Text(entry.rating.map { "\(RatingText.stars($0)) of 5 — only you see this" } ?? "Tap a star. Only you see this.")
                 .font(.caption)
                 .foregroundStyle(AppColor.textSecondary)
         }

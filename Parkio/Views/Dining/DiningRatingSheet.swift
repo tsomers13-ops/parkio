@@ -28,7 +28,7 @@ struct DiningRatingSheet: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
 
-    @State private var rating:     Int
+    @State private var rating:     Double
     @State private var isFavorite: Bool
     @State private var notes:      String
 

@@ -1576,12 +1576,13 @@ private struct HomeDiningVenueRow: View {
 
     /// Compact filled/empty stars for the home card (caption2 size).
     @ViewBuilder
-    private func compactStars(_ count: Int) -> some View {
+    private func compactStars(_ rating: Double) -> some View {
         HStack(spacing: 1) {
             ForEach(1...5, id: \.self) { i in
-                Image(systemName: i <= count ? "star.fill" : "star")
+                let symbol = StarSymbol.name(star: i, rating: rating)
+                Image(systemName: symbol)
                     .font(.system(size: 7, weight: .bold))
-                    .foregroundStyle(i <= count ? AppColor.brandGoldDeep : AppColor.skeleton)
+                    .foregroundStyle(symbol == "star" ? AppColor.skeleton : AppColor.brandGoldDeep)
             }
         }
     }

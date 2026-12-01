@@ -131,6 +131,7 @@ struct HolidayFestivalView: View {
 
     @Environment(FestivalItemJournalStore.self) private var journal
     @Environment(LiveShowtimesModel.self) private var live: LiveShowtimesModel?
+    @State private var community = FestivalCommunityRatingsModel()
     @State private var search = ""
     @State private var filters: Set<HolidayFestivalFilter> = []
 
@@ -251,7 +252,8 @@ struct HolidayFestivalView: View {
                                     .accessibilityAddTraits(.isHeader)
 
                                 ForEach(areaBooths) { booth in
-                                    HolidayBoothCard(booth: booth, accent: park.accentColor, entries: journal.entries)
+                                    HolidayBoothCard(booth: booth, accent: park.accentColor, entries: journal.entries,
+                                                 community: community.summaries)
                                         .padding(.horizontal, AppSpacing.screenEdge)
                                 }
                             }
@@ -271,6 +273,8 @@ struct HolidayFestivalView: View {
             }
         }
         .task { await live?.refresh(park) }
+        // One bulk request for every item's Community average; the booth rows show it.
+        .task { await community.refresh() }
         .accessibilityIdentifier("parkio.festival.holidays.screen")
     }
 
@@ -517,6 +521,8 @@ private struct HolidayBoothCard: View {
     let booth: HolidayFestivalBooth
     let accent: Color
     let entries: [String: FestivalItemJournalEntry]
+    /// Community average and count per item id; empty when it couldn't be read.
+    var community: [String: CommunityRatingSummary] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
@@ -557,7 +563,8 @@ private struct HolidayBoothCard: View {
                         HolidayFestivalItemView(booth: booth, item: item, accent: accent)
                     } label: {
                         HolidayItemRow(item: item, accent: accent,
-                                       entry: entries[booth.itemID(for: item)] ?? FestivalItemJournalEntry())
+                                       entry: entries[booth.itemID(for: item)] ?? FestivalItemJournalEntry(),
+                                       community: community[item.id])
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -737,6 +744,8 @@ private struct HolidayItemRow: View {
     let item: HolidayFestivalItem
     let accent: Color
     let entry: FestivalItemJournalEntry
+    /// The Community average for this item, when the server has one.
+    var community: CommunityRatingSummary? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -793,6 +802,9 @@ private struct HolidayItemRow: View {
                     .foregroundStyle(AppColor.textTertiary)
             }
             .font(.footnote)
+
+            // "Community 4.5 · 12 ratings" — nothing at all for an unrated item.
+            CommunityRatingBadge(summary: community)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityText)
@@ -804,6 +816,7 @@ private struct HolidayItemRow: View {
         if entry.tasted { parts.append("tasted") }
         if entry.favorite { parts.append("favorite") }
         if item.cookieStroll { parts.append("Cookie Stroll item") }
+        if let spoken = CommunityDiscoverySummary.accessibilityLabel(for: community) { parts.append(spoken) }
         return parts.joined(separator: ", ")
     }
 

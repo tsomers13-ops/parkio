@@ -99,6 +99,17 @@ struct ParkioApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                // One-time upload of existing private festival ratings (see
+                // FestivalSharedRatingsUpload; a no-op once done or with nothing rated).
+                .task {
+                    // UI tests never publish anything.
+                    guard !UITestConfiguration.isRunningUITests else { return }
+                    try? await Task.sleep(for: .seconds(5))
+                    await FestivalSharedRatingsUpload.runIfNeeded(
+                        entries: festivalJournal.entries,
+                        submit: { try await CommunityRatingService.shared.submitFestival($0) }
+                    )
+                }
                 // Inject shared services so any view can access them via @Environment.
                 .environment(waitTimeViewModel)
                 .environment(ConnectivityMonitor.shared)

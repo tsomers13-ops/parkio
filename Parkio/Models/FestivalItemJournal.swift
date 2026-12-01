@@ -91,14 +91,46 @@ struct FestivalItemJournalEntry: Codable, Equatable, Sendable {
     var wished = false
     var tasted = false
     var favorite = false
-    /// Whole stars, 1…5; nil when not rated.
-    var rating: Int? = nil
+    /// Stars 1…5 in half steps (4.5 is a real rating); nil when not rated.
+    var rating: Double? = nil
     var notes = ""
     /// File names inside the store's photo folder.
     var photoFiles: [String] = []
 
     var isEmpty: Bool {
         !wished && !tasted && !favorite && rating == nil && notes.isEmpty && photoFiles.isEmpty
+    }
+
+    init(wished: Bool = false, tasted: Bool = false, favorite: Bool = false,
+         rating: Double? = nil, notes: String = "", photoFiles: [String] = []) {
+        self.wished = wished
+        self.tasted = tasted
+        self.favorite = favorite
+        self.rating = rating
+        self.notes = notes
+        self.photoFiles = photoFiles
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case wished, tasted, favorite, rating, notes, photoFiles
+    }
+
+    /// A rating saved before half stars is a whole number in the file; it still
+    /// loads, as the same value.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        wished = try c.decodeIfPresent(Bool.self, forKey: .wished) ?? false
+        tasted = try c.decodeIfPresent(Bool.self, forKey: .tasted) ?? false
+        favorite = try c.decodeIfPresent(Bool.self, forKey: .favorite) ?? false
+        if let saved = try? c.decodeIfPresent(Double.self, forKey: .rating) {
+            rating = RatingText.clampedHalfStep(saved)
+        } else if let saved = try? c.decodeIfPresent(Int.self, forKey: .rating) {
+            rating = RatingText.clampedHalfStep(Double(saved))
+        } else {
+            rating = nil
+        }
+        notes = try c.decodeIfPresent(String.self, forKey: .notes) ?? ""
+        photoFiles = try c.decodeIfPresent([String].self, forKey: .photoFiles) ?? []
     }
 }
 
@@ -157,9 +189,10 @@ final class FestivalItemJournalStore {
     func toggleTasted(_ id: String)   { setTasted(!entry(for: id).tasted, for: id) }
     func toggleFavorite(_ id: String) { setFavorite(!entry(for: id).favorite, for: id) }
 
-    /// Stars 1…5; passing the current rating again clears it; 0 or nil clears.
-    func setRating(_ stars: Int?, for id: String) {
-        let valid = stars.flatMap { (1...5).contains($0) ? $0 : nil }
+    /// Stars 1…5 in half steps; passing the current rating again clears it; 0, nil
+    /// or anything that isn't a half step clears.
+    func setRating(_ stars: Double?, for id: String) {
+        let valid = stars.flatMap { DiningRatingSubmission.isValidStep($0) ? $0 : nil }
         update(id) { $0.rating = ($0.rating == valid) ? nil : valid }
     }
 

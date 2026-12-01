@@ -177,13 +177,13 @@ struct DiningRatingSection: View {
 
     // MARK: - Rating label helper
 
-    private func ratingLabel(for stars: Int) -> String {
+    private func ratingLabel(for stars: Double) -> String {
         switch stars {
-        case 5: return "Loved it"
-        case 4: return "Great"
-        case 3: return "Good"
-        case 2: return "Just OK"
-        default: return "Wouldn't Return"
+        case 5...:   return "Loved it"
+        case 4..<5:  return "Great"
+        case 3..<4:  return "Good"
+        case 2..<3:  return "Just OK"
+        default:     return "Wouldn't Return"
         }
     }
 

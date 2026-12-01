@@ -42,11 +42,20 @@ extension URLSession: RatingHTTPTransport {
 
 actor CommunityRatingService {
 
+    /// One shared instance for festival ratings, so the item screen, the booth
+    /// list and the one-time upload share a single aggregate cache.
+    static let shared = CommunityRatingService()
+
     private let transport: RatingHTTPTransport
     private let credentials: RatingCredentialStore
     private let baseURL: URL
     private let decoder = JSONDecoder()
     private let encoder = JSONEncoder()
+
+    /// The bulk festival aggregates are cached about a minute (the server caches
+    /// them too), so the item screen and the booth list don't each re-ask.
+    static let festivalCacheLifetime: TimeInterval = 60
+    private var festivalCache: (fetched: Date, ratings: [String: FestivalRatingAggregate])?
 
     init(
         transport: RatingHTTPTransport = URLSession.shared,
@@ -154,6 +163,89 @@ actor CommunityRatingService {
             outcome: http.statusCode == 201 ? .created : .updated,
             rating: body.rating,
             aggregate: body.aggregate
+        )
+    }
+
+    // MARK: - Festival item ratings
+
+    /// Aggregates for every festival item in ONE request. Public: sends no
+    /// credential and provisions none.
+    func festivalAggregates(now: Date = Date()) async throws -> [String: FestivalRatingAggregate] {
+        if let cache = festivalCache, now.timeIntervalSince(cache.fetched) < Self.festivalCacheLifetime {
+            return cache.ratings
+        }
+        let request = try makeRequest(path: ParkioAPI.festivalRatingsPath(), method: "GET")
+        let (data, http) = try await perform(request)
+        try check(http, data: data, venueKey: nil)
+        let ratings = try decode(FestivalRatingAggregatesResponse.self, from: data).ratings
+        festivalCache = (now, ratings)
+        return ratings
+    }
+
+    /// This guest's festival ratings (only items they rated). Empty without any
+    /// network call when the device has no credential; never creates one.
+    func myFestivalRatings() async throws -> [String: PersonalDiningRating] {
+        guard let credential = try? credentials.load(), !credential.isEmpty else { return [:] }
+        var request = try makeRequest(path: ParkioAPI.myFestivalRatingsPath(), method: "GET")
+        authorize(&request, credential: credential)
+        let (data, http) = try await perform(request)
+        if http.statusCode == 401 {
+            try? credentials.delete()
+            return [:]
+        }
+        try check(http, data: data, venueKey: nil)
+        return try decode(FestivalMyRatingsResponse.self, from: data).ratings
+    }
+
+    /// Most ratings one POST may carry.
+    static let festivalBatchLimit = 20
+
+    /// Rate (or withdraw) one festival item, or up to 20 in a batch. Provisions an
+    /// identity on demand; retries once, and only after a 401 (nothing was written).
+    func submitFestival(_ submissions: [FestivalRatingSubmission]) async throws -> FestivalRatingWriteResult {
+        guard !submissions.isEmpty,
+              submissions.count <= Self.festivalBatchLimit,
+              submissions.allSatisfy(\.isValid)
+        else { throw CommunityRatingError.notRateable }
+
+        let credential = try await currentOrNewCredential()
+        do {
+            return try await sendFestival(submissions, credential: credential)
+        } catch CommunityRatingError.invalidCredential {
+            try? credentials.delete()
+            let fresh = try await provisionCredential()
+            return try await sendFestival(submissions, credential: fresh)
+        }
+    }
+
+    private struct FestivalBatchBody: Encodable { let ratings: [FestivalRatingSubmission] }
+
+    private func sendFestival(
+        _ submissions: [FestivalRatingSubmission],
+        credential: String
+    ) async throws -> FestivalRatingWriteResult {
+        var request = try makeRequest(path: ParkioAPI.festivalRatingsPath(), method: "POST")
+        authorize(&request, credential: credential)
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        // One rating is sent as itself; more than one as a batch.
+        request.httpBody = submissions.count == 1
+            ? try encoder.encode(submissions[0])
+            : try encoder.encode(FestivalBatchBody(ratings: submissions))
+
+        let (data, http) = try await perform(request)
+        try check(http, data: data, venueKey: nil)
+
+        let body = try decode(FestivalRatingsWriteResponse.self, from: data)
+        let aggregates = body.aggregates ?? [:]
+        // Fold the authoritative aggregates into the cached list.
+        if var cache = festivalCache {
+            for (id, aggregate) in aggregates { cache.ratings[id] = aggregate }
+            festivalCache = cache
+        }
+        return FestivalRatingWriteResult(
+            outcome: http.statusCode == 201 ? .created : .updated,
+            ratings: body.ratings,
+            aggregates: aggregates
         )
     }
 
@@ -280,5 +372,56 @@ extension CommunityRatingService {
 
     nonisolated static func isRateable(stableID: String) -> Bool {
         DiningVenueKeys.isRateable(stableID: stableID)
+    }
+}
+
+
+// MARK: - One entry point for venues and festival items
+
+extension CommunityRatingService {
+
+    /// The aggregate for a restaurant or a festival item, in the shape the
+    /// Community views show. A festival item the server lists with count 0 (or
+    /// not at all) is a zero aggregate, never an error.
+    func aggregate(for target: RatingTarget) async throws -> CommunityRatingAggregate {
+        switch target {
+        case .venue(let venueKey):
+            return try await aggregate(venueKey: venueKey)
+        case .festivalItem(let id):
+            let all = try await festivalAggregates()
+            return (all[id] ?? FestivalRatingAggregate(
+                ratingCount: 0, overallAverage: nil, tasteAverage: nil, tasteCount: 0,
+                valueAverage: nil, valueCount: 0, qualityAverage: nil, qualityCount: 0
+            )).community(itemID: id)
+        }
+    }
+
+    func myRating(for target: RatingTarget) async throws -> PersonalDiningRating? {
+        switch target {
+        case .venue(let venueKey):     return try await myRating(venueKey: venueKey)
+        case .festivalItem(let id):    return try await myFestivalRatings()[id]
+        }
+    }
+
+    func submit(_ submission: DiningRatingSubmission, for target: RatingTarget) async throws -> DiningRatingSubmissionResult {
+        switch target {
+        case .venue(let venueKey):
+            return try await submit(submission, venueKey: venueKey)
+        case .festivalItem(let id):
+            guard submission.isValid else { throw CommunityRatingError.notRateable }
+            let result = try await submitFestival([
+                FestivalRatingSubmission(itemID: id, overall: submission.overall, taste: submission.taste,
+                                         value: submission.value, quality: submission.quality)
+            ])
+            let confirmed = (result.ratings[id] ?? nil) ?? PersonalDiningRating(
+                overall: submission.overall, taste: submission.taste,
+                value: submission.value, quality: submission.quality
+            )
+            return DiningRatingSubmissionResult(
+                outcome: result.outcome,
+                rating: confirmed,
+                aggregate: result.aggregates[id]?.community(itemID: id)
+            )
+        }
     }
 }

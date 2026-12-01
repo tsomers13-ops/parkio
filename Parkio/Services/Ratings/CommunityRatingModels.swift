@@ -60,11 +60,14 @@ struct CommunityRatingSummaryResponse: Codable, Equatable, Sendable {
 ///
 /// Optional dimensions are genuinely optional: `nil` means "not answered",
 /// never zero and never a copy of `overall`.
+///
+/// Stars are half steps (1, 1.5 … 5). A whole number in the JSON (`4`) decodes
+/// as a Double like any other.
 struct PersonalDiningRating: Codable, Equatable, Sendable {
-    let overall: Int
-    let taste: Int?
-    let value: Int?
-    let quality: Int?
+    let overall: Double
+    let taste: Double?
+    let value: Double?
+    let quality: Double?
 }
 
 /// `GET /api/dining/[venueKey]/ratings/me/` — `rating` is null when the guest
@@ -82,26 +85,31 @@ struct PersonalRatingResponse: Codable, Equatable, Sendable {
 /// an unanswered Taste never reaches the database as a value.
 struct DiningRatingSubmission: Equatable, Sendable {
 
-    /// Required. Whole stars only.
-    let overall: Int
-    let taste: Int?
-    let value: Int?
-    let quality: Int?
+    /// Required. Half-step stars, 1 to 5.
+    let overall: Double
+    let taste: Double?
+    let value: Double?
+    let quality: Double?
 
-    init(overall: Int, taste: Int? = nil, value: Int? = nil, quality: Int? = nil) {
+    init(overall: Double, taste: Double? = nil, value: Double? = nil, quality: Double? = nil) {
         self.overall = overall
         self.taste = taste
         self.value = value
         self.quality = quality
     }
 
-    /// 1–5 whole stars, matching the backend's validation and the D1 CHECK.
-    static let starRange = 1...5
+    /// 1–5 in half steps, matching the backend's validation.
+    static let starRange = 1.0...5.0
+
+    /// True for 1, 1.5, 2 … 5: between 1 and 5, and twice the value is a whole number.
+    static func isValidStep(_ value: Double) -> Bool {
+        starRange.contains(value) && (value * 2).rounded() == value * 2
+    }
 
     var isValid: Bool {
-        guard Self.starRange.contains(overall) else { return false }
+        guard Self.isValidStep(overall) else { return false }
         for dimension in [taste, value, quality] {
-            if let dimension, !Self.starRange.contains(dimension) { return false }
+            if let dimension, !Self.isValidStep(dimension) { return false }
         }
         return true
     }
@@ -141,4 +149,148 @@ struct DiningRatingSubmissionResult: Equatable, Sendable {
     let outcome: DiningRatingWriteOutcome
     let rating: PersonalDiningRating
     let aggregate: CommunityRatingAggregate?
+}
+
+
+// MARK: - Festival item ratings
+//
+// Same community, same rules, different subject: a festival food or drink item
+// instead of a restaurant. Item ids are the app's own `HolidayFestivalItem.id`.
+
+/// The public aggregate for one festival item. Unrated items have count 0 and
+/// nil averages — never 0.0.
+struct FestivalRatingAggregate: Codable, Equatable, Sendable {
+    let ratingCount: Int
+    let overallAverage: Double?
+    let tasteAverage: Double?
+    let tasteCount: Int
+    let valueAverage: Double?
+    let valueCount: Int
+    let qualityAverage: Double?
+    let qualityCount: Int
+
+    /// The same aggregate in the shape the restaurant views already show.
+    func community(itemID: String) -> CommunityRatingAggregate {
+        CommunityRatingAggregate(
+            venueKey: itemID, ratingCount: ratingCount, overallAverage: overallAverage,
+            tasteAverage: tasteAverage, tasteCount: tasteCount,
+            valueAverage: valueAverage, valueCount: valueCount,
+            qualityAverage: qualityAverage, qualityCount: qualityCount
+        )
+    }
+
+    var summary: CommunityRatingSummary {
+        CommunityRatingSummary(ratingCount: ratingCount, overallAverage: overallAverage)
+    }
+}
+
+/// `GET /api/festival-ratings/{festivalId}/` — every item is present.
+struct FestivalRatingAggregatesResponse: Codable, Equatable, Sendable {
+    let festivalId: String?
+    let ratings: [String: FestivalRatingAggregate]
+}
+
+/// `GET /api/festival-ratings/{festivalId}/me/` — only the items this guest rated.
+struct FestivalMyRatingsResponse: Codable, Equatable, Sendable {
+    let festivalId: String?
+    let ratings: [String: PersonalDiningRating]
+}
+
+/// One festival rating going out. `overall == nil` takes the guest's rating back
+/// (and must carry no dimensions).
+struct FestivalRatingSubmission: Equatable, Sendable {
+    let itemID: String
+    let overall: Double?
+    let taste: Double?
+    let value: Double?
+    let quality: Double?
+
+    init(itemID: String, overall: Double?, taste: Double? = nil, value: Double? = nil, quality: Double? = nil) {
+        self.itemID = itemID
+        self.overall = overall
+        self.taste = taste
+        self.value = value
+        self.quality = quality
+    }
+
+    /// Withdraws this guest's rating for the item.
+    static func clear(itemID: String) -> FestivalRatingSubmission {
+        FestivalRatingSubmission(itemID: itemID, overall: nil)
+    }
+
+    var isValid: Bool {
+        guard !itemID.isEmpty else { return false }
+        guard let overall else { return taste == nil && value == nil && quality == nil }
+        guard DiningRatingSubmission.isValidStep(overall) else { return false }
+        return [taste, value, quality].allSatisfy { $0.map(DiningRatingSubmission.isValidStep) ?? true }
+    }
+}
+
+extension FestivalRatingSubmission: Encodable {
+    enum CodingKeys: String, CodingKey { case itemId, overall, taste, value, quality }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(itemID, forKey: .itemId)
+        if let overall {
+            try container.encode(overall, forKey: .overall)
+            // Unanswered dimensions are left out, never sent as null.
+            try container.encodeIfPresent(taste, forKey: .taste)
+            try container.encodeIfPresent(value, forKey: .value)
+            try container.encodeIfPresent(quality, forKey: .quality)
+        } else {
+            // The one place null is sent on purpose: it withdraws the rating.
+            try container.encodeNil(forKey: .overall)
+        }
+    }
+}
+
+/// `POST /api/festival-ratings/{festivalId}/` response, for the items sent.
+/// A rating that was withdrawn comes back as null.
+struct FestivalRatingsWriteResponse: Decodable, Equatable, Sendable {
+    let festivalId: String?
+    let ratings: [String: PersonalDiningRating?]
+    let aggregates: [String: FestivalRatingAggregate]?
+}
+
+struct FestivalRatingWriteResult: Equatable, Sendable {
+    let outcome: DiningRatingWriteOutcome
+    let ratings: [String: PersonalDiningRating?]
+    /// Authoritative: replace what was showing, never add to a count locally.
+    let aggregates: [String: FestivalRatingAggregate]
+}
+
+// MARK: - What is being rated
+
+/// The thing a Community rating is about, so the restaurant views and view model
+/// serve festival items too.
+enum RatingTarget: Equatable, Sendable {
+    case venue(String)
+    case festivalItem(String)
+
+    /// The venueKey or item id.
+    var key: String {
+        switch self {
+        case .venue(let key), .festivalItem(let key): return key
+        }
+    }
+
+    var isFestivalItem: Bool {
+        if case .festivalItem = self { return true }
+        return false
+    }
+}
+
+// MARK: - Rating text
+
+enum RatingText {
+    /// "4" for a whole rating, "4.5" for a half step.
+    static func stars(_ value: Double) -> String {
+        value == value.rounded() ? String(Int(value)) : String(format: "%.1f", value)
+    }
+
+    /// Snaps to the nearest half step and keeps it inside 1…5.
+    static func clampedHalfStep(_ value: Double) -> Double {
+        max(1, min(5, (value * 2).rounded() / 2))
+    }
 }
