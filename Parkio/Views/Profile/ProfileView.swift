@@ -243,13 +243,29 @@ private struct OverallStatsCard: View {
             HStack {
                 MiniStat(value: "\(ridden)", label: "Unique Rides")
                 Divider().frame(height: 28)
-                MiniStat(value: "\(restaurantsVisited)", label: "Restaurants Visited")
-                    .accessibilityIdentifier("parkio.profile.restaurantsVisited")
-                Divider().frame(height: 28)
                 MiniStat(value: "\(total - ridden)", label: "To Go")
                 Divider().frame(height: 28)
                 MiniStat(value: "\(Int(completion * 100))%", label: "Complete")
             }
+
+            // Restaurants sit beside the ride figures on their own line: a fourth
+            // column was too narrow for "Restaurants Visited" at the default text size.
+            HStack(spacing: AppSpacing.xs) {
+                Image(systemName: "fork.knife")
+                    .font(.caption)
+                    .foregroundStyle(AppColor.brandGoldDeep)
+                    .accessibilityHidden(true)
+                Text("\(restaurantsVisited)")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(AppColor.textPrimary)
+                Text("Restaurants Visited")
+                    .font(.caption)
+                    .foregroundStyle(AppColor.textSecondary)
+            }
+            .frame(maxWidth: .infinity)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Restaurants visited, \(restaurantsVisited)")
+            .accessibilityIdentifier("parkio.profile.restaurantsVisited")
 
             // Progress bar
             GeometryReader { geo in
