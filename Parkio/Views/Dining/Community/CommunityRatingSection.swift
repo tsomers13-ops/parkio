@@ -62,6 +62,19 @@ struct CommunityRatingSection: View {
         ))
     }
 
+    /// A ride: shared Overall rating, half stars, no Taste, Value or Quality.
+    init(rideKey: String, rideName: String, accentColor: Color) {
+        self.target = .ride(rideKey)
+        self.venueName = rideName
+        self.accentColor = accentColor
+        self.ride = nil
+        self.formFooter = "Your rating helps other Parkio guests decide what to ride."
+        _model = State(wrappedValue: CommunityRatingViewModel(
+            target: .ride(rideKey),
+            service: CommunityRatingService.shared
+        ))
+    }
+
     /// A Festival of the Holidays item. `prefillOverall` supplies the guest's own
     /// private rating, so the form starts with it the first time they rate.
     init(festivalItemID: String, itemName: String, accentColor: Color,
@@ -80,6 +93,16 @@ struct CommunityRatingSection: View {
     var body: some View {
         Group {
             switch model.load {
+            case .unavailable where target.isRide:
+                // The route is down or not deployed. Say so and offer nothing
+                // else: no stars, no zero, no button that cannot work.
+                container {
+                    Text("Ratings aren't available right now.")
+                        .font(.subheadline)
+                        .foregroundStyle(AppColor.textSecondary)
+                        .accessibilityIdentifier("parkio.ride.rating.unavailable")
+                }
+
             case .unavailable:
                 // The public read failed. Keep the rate action; do not claim
                 // the restaurant has no ratings.
@@ -122,7 +145,20 @@ struct CommunityRatingSection: View {
         // top of CommunityRatingForm.swift for why.
         .navigationDestination(isPresented: $isPresentingForm) {
             CommunityRatingForm(model: model, venueName: venueName, accentColor: accentColor,
-                                footer: formFooter, identifierPrefix: target.isFestivalItem ? "parkio.festival.community." : nil)
+                                footer: formFooter, identifierPrefix: identifierPrefix,
+                                showsDimensions: !target.isRide)
+        }
+        // Read aloud as it appears, since it is not tied to anything the guest touched.
+        .onChange(of: model.confirmation) { _, new in
+            if let new { AccessibilityNotification.Announcement(new.text).post() }
+        }
+    }
+
+    private var identifierPrefix: String? {
+        switch target {
+        case .festivalItem: return "parkio.festival.community."
+        case .ride:         return "parkio.ride.community."
+        case .venue:        return nil
         }
     }
 
@@ -131,7 +167,7 @@ struct CommunityRatingSection: View {
     private func container<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         switch style {
         case .listSection:
-            Section("Parkio Community") { content() }
+            Section(target.isRide ? "Rating" : "Parkio Community") { content() }
                 .listRowBackground(AppColor.card)
         case .card:
             VStack(alignment: .leading, spacing: AppSpacing.md) {
@@ -160,6 +196,7 @@ struct CommunityRatingSection: View {
                 .font(.caption)
                 .foregroundStyle(AppColor.textSecondary)
 
+            confirmationNote
             rateButton
             sharedCaption
         }
@@ -220,13 +257,7 @@ struct CommunityRatingSection: View {
                     .foregroundStyle(AppColor.textTertiary)
             }
 
-            if case .success(let outcome) = model.form {
-                Text(outcome == .created
-                     ? "Thanks — your rating helps other Parkio guests."
-                     : "Your rating has been updated.")
-                    .font(.caption)
-                    .foregroundStyle(accentColor)
-            }
+            confirmationNote
 
             rateButton
             sharedCaption
@@ -235,6 +266,18 @@ struct CommunityRatingSection: View {
     }
 
     // MARK: - Shared pieces
+
+    /// "Thanks, your rating is saved." / "Rating updated." — driven by the model's
+    /// own `confirmation`, which outlives the form that set it.
+    @ViewBuilder
+    private var confirmationNote: some View {
+        if let confirmation = model.confirmation {
+            Text(confirmation.text)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(accentColor)
+                .accessibilityIdentifier("parkio.community.confirmation")
+        }
+    }
 
     private var rateButton: some View {
         Button {

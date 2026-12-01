@@ -267,11 +267,13 @@ struct FestivalRatingWriteResult: Equatable, Sendable {
 enum RatingTarget: Equatable, Sendable {
     case venue(String)
     case festivalItem(String)
+    /// A ride, by its rideKey. Overall only.
+    case ride(String)
 
-    /// The venueKey or item id.
+    /// The venueKey, item id or rideKey.
     var key: String {
         switch self {
-        case .venue(let key), .festivalItem(let key): return key
+        case .venue(let key), .festivalItem(let key), .ride(let key): return key
         }
     }
 
@@ -279,6 +281,106 @@ enum RatingTarget: Equatable, Sendable {
         if case .festivalItem = self { return true }
         return false
     }
+
+    var isRide: Bool {
+        if case .ride = self { return true }
+        return false
+    }
+}
+
+// MARK: - Ride ratings
+//
+// Shared ride ratings carry Overall only (half stars). The wire shapes differ a
+// little from restaurants: a write is always a 200 (the response cannot tell a
+// first rating from a revision), and a withdrawn rating comes back as null.
+
+/// One ride's public aggregate. Unrated is a count of 0 and a nil average — never 0.0.
+struct RideRatingAggregate: Codable, Equatable, Sendable {
+    let ratingCount: Int
+    let overallAverage: Double?
+
+    /// The same aggregate in the shape the Community views already show.
+    func community(rideKey: String) -> CommunityRatingAggregate {
+        CommunityRatingAggregate(
+            venueKey: rideKey, ratingCount: ratingCount, overallAverage: overallAverage,
+            tasteAverage: nil, tasteCount: 0, valueAverage: nil, valueCount: 0,
+            qualityAverage: nil, qualityCount: 0
+        )
+    }
+}
+
+/// `GET /api/ride-ratings/` — every ride in the registry is present.
+struct RideRatingAggregatesResponse: Decodable, Equatable, Sendable {
+    let ratings: [String: RideRatingAggregate]
+}
+
+/// This guest's own rating of one ride.
+struct MyRideRating: Codable, Equatable, Sendable {
+    let overall: Double
+    /// ISO-8601, as the server stored it.
+    let updatedAt: String?
+
+    var updatedDate: Date? { updatedAt.flatMap(RideRatingDates.parse) }
+}
+
+/// `GET /api/ride-ratings/me/` — only the rides this guest rated.
+struct MyRideRatingsResponse: Decodable, Equatable, Sendable {
+    let ratings: [String: MyRideRating]
+}
+
+enum RideRatingDates {
+    /// With or without fractional seconds.
+    static func parse(_ text: String) -> Date? {
+        let plain = ISO8601DateFormatter()
+        if let date = plain.date(from: text) { return date }
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return fractional.date(from: text)
+    }
+}
+
+/// One ride rating going out. `overall == nil` takes the guest's rating back.
+struct RideRatingSubmission: Equatable, Sendable {
+    let rideKey: String
+    let overall: Double?
+
+    static func clear(rideKey: String) -> RideRatingSubmission {
+        RideRatingSubmission(rideKey: rideKey, overall: nil)
+    }
+
+    var isValid: Bool {
+        guard !rideKey.isEmpty else { return false }
+        guard let overall else { return true }
+        return DiningRatingSubmission.isValidStep(overall)
+    }
+}
+
+extension RideRatingSubmission: Encodable {
+    enum CodingKeys: String, CodingKey { case rideKey, overall }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(rideKey, forKey: .rideKey)
+        if let overall {
+            try container.encode(overall, forKey: .overall)
+        } else {
+            // The one place null is sent on purpose: it withdraws the rating.
+            try container.encodeNil(forKey: .overall)
+        }
+    }
+}
+
+/// `POST /api/ride-ratings/` response, for the rides sent. A withdrawn rating is null,
+/// and `aggregates` is null when the server could not re-read them.
+struct RideRatingsWriteResponse: Decodable, Equatable, Sendable {
+    let ratings: [String: MyRideRating?]
+    let aggregates: [String: RideRatingAggregate]?
+}
+
+struct RideRatingWriteResult: Equatable, Sendable {
+    let ratings: [String: MyRideRating?]
+    /// Authoritative when present: replace what was showing, never add to a count locally.
+    let aggregates: [String: RideRatingAggregate]
 }
 
 // MARK: - Rating text

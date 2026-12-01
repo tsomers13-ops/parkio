@@ -48,6 +48,30 @@ final class CommunityRatingViewModel {
     private(set) var load: LoadState = .idle
     private(set) var form: FormState = .closed
 
+    /// The short note shown on the screen the form returns to.
+    ///
+    /// Not part of `FormState`: the form pops and its `onDisappear` resets `form`
+    /// to `.closed` before the screen behind it is visible again, so a message
+    /// keyed on `form == .success` was cleared before anyone could read it.
+    enum Confirmation: Equatable {
+        case saved
+        case updated
+        case removed
+
+        var text: String {
+            switch self {
+            case .saved:   return "Thanks, your rating is saved."
+            case .updated: return "Rating updated."
+            case .removed: return "Rating removed."
+            }
+        }
+    }
+
+    private(set) var confirmation: Confirmation?
+    private var confirmationTask: Task<Void, Never>?
+    /// How long the note stays up.
+    static let confirmationDuration: Duration = .seconds(6)
+
     /// Why the last submission failed, in words a guest can act on.
     ///
     /// Kept beside `FormState` rather than inside it so the state machine stays
@@ -157,6 +181,7 @@ final class CommunityRatingViewModel {
     // MARK: - Form
 
     func openForm() {
+        clearConfirmation()
         draftOverall = myRating?.overall ?? prefillOverall?()
         draftTaste = myRating?.taste
         draftValue = myRating?.value
@@ -167,10 +192,61 @@ final class CommunityRatingViewModel {
 
     func closeForm() { form = .closed }
 
+    private func show(_ confirmation: Confirmation) {
+        confirmationTask?.cancel()
+        self.confirmation = confirmation
+        confirmationTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.confirmationDuration)
+            guard !Task.isCancelled else { return }
+            self?.confirmation = nil
+        }
+    }
+
+    private func clearConfirmation() {
+        confirmationTask?.cancel()
+        confirmationTask = nil
+        confirmation = nil
+    }
+
+    /// Takes this guest's rating back (rides). The server's aggregate replaces what
+    /// was showing; the rating is only considered gone once the server says so.
+    func withdraw() async {
+        guard target.isRide else { return }
+        formErrorMessage = nil
+        form = .submitting
+        do {
+            let aggregate = try await service.withdraw(for: target)
+            if let aggregate { load = aggregate.hasRatings ? .rated(aggregate) : .zero }
+            myRating = nil
+            draftOverall = nil
+            form = .success(.updated)
+            show(.removed)
+        } catch {
+            let known = error as? CommunityRatingError
+            formErrorMessage = failureMessage(for: known)
+            form = .failure
+        }
+    }
+
+    private func failureMessage(for known: CommunityRatingError?) -> String {
+        // A festival item or ride whose route is down (or not deployed yet) says so
+        // plainly rather than offering a retry that cannot work.
+        if target.isFestivalItem, known == .serviceUnavailable {
+            return "Ratings aren't available right now."
+        }
+        if target.isRide, known == .serviceUnavailable || known?.isUnknownVenue == true {
+            return "Ratings aren't available right now."
+        }
+        return known?.userMessage ?? CommunityRatingError.writeFailed.userMessage
+    }
+
     func submit() async {
         guard let overall = draftOverall else { return }
         formErrorMessage = nil
         form = .submitting
+        // Whether this is a first rating, known before anything is sent. The ride
+        // route answers 200 either way, so it cannot say.
+        let hadRating = myRating != nil
 
         let submission = DiningRatingSubmission(
             overall: overall,
@@ -191,7 +267,11 @@ final class CommunityRatingViewModel {
             myRating = result.rating
             // Captured from the response before any state is replaced, so a
             // first rating can never be announced as an update.
-            form = .success(result.outcome)
+            let outcome: DiningRatingWriteOutcome = target.isRide
+                ? (hadRating ? .updated : .created)
+                : result.outcome
+            form = .success(outcome)
+            show(outcome == .created ? .saved : .updated)
             // Only on confirmed success — never on a failed or in-flight
             // submission. logVisitIfNeeded's own idempotent guard (not this
             // closure) is what keeps an update from inflating the visit count.
@@ -202,12 +282,7 @@ final class CommunityRatingViewModel {
             // A rate limit is reported as itself: "try again" with no waiting
             // advice would invite the guest to tap straight back into the same
             // limit. Nothing is retried here automatically.
-            let known = error as? CommunityRatingError
-            if target.isFestivalItem, known == .serviceUnavailable {
-                formErrorMessage = "Ratings aren't available right now."
-            } else {
-                formErrorMessage = known?.userMessage ?? CommunityRatingError.writeFailed.userMessage
-            }
+            formErrorMessage = failureMessage(for: error as? CommunityRatingError)
             form = .failure
         }
     }

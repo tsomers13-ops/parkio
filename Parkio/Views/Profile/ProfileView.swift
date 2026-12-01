@@ -74,6 +74,21 @@ struct ProfileView: View {
                         .listRowInsets(EdgeInsets())
                     }
 
+                    // ── Shared ratings ────────────────────────────
+                    Section {
+                        NavigationLink {
+                            MyRideRatingsView()
+                        } label: {
+                            ProfileInfoRow(
+                                icon: "star.leadinghalf.filled",
+                                label: "My ride ratings",
+                                value: ""
+                            )
+                        }
+                        .accessibilityIdentifier("parkio.profile.myRideRatings")
+                    }
+                    .listRowBackground(AppColor.card)
+
                     // ── Per-park progress ─────────────────────────
                     Section(header:
                         Text("By Park")

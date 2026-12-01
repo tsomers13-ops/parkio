@@ -22,6 +22,12 @@ enum UITestConfiguration {
         #endif
     }
 
+    /// Answer every ratings request from an in-memory stub instead of parkio.info.
+    static var stubsRatings: Bool {
+        isRunningUITests
+            && ProcessInfo.processInfo.arguments.contains("-parkio-stub-ratings")
+    }
+
     /// Open EPCOT's dining list on launch — the surface the Community
     /// regression test starts from. EPCOT because its venues are inside the
     /// 62-venue Community pilot; the other parks' dining is deliberately not.

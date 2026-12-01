@@ -58,6 +58,12 @@ enum CommunityRatingError: Error, Equatable {
         self == .invalidCredential
     }
 
+    /// A 404 — for rides this also means the ratings route is not deployed yet.
+    var isUnknownVenue: Bool {
+        if case .unknownVenue = self { return true }
+        return false
+    }
+
     /// One calm sentence a guest can act on.
     ///
     /// Deliberately says nothing about status codes, Cloudflare, IP addresses,

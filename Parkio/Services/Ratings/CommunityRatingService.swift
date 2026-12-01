@@ -56,15 +56,33 @@ actor CommunityRatingService {
     /// them too), so the item screen and the booth list don't each re-ask.
     static let festivalCacheLifetime: TimeInterval = 60
     private var festivalCache: (fetched: Date, ratings: [String: FestivalRatingAggregate])?
+    /// Same one-minute cache for the ride aggregates, which arrive for every ride at once.
+    private var rideCache: (fetched: Date, ratings: [String: RideRatingAggregate])?
 
     init(
-        transport: RatingHTTPTransport = URLSession.shared,
-        credentials: RatingCredentialStore = KeychainRatingCredentialStore(),
+        transport: RatingHTTPTransport = CommunityRatingService.defaultTransport(),
+        credentials: RatingCredentialStore = CommunityRatingService.defaultCredentials(),
         baseURL: URL = ParkioAPI.baseURL
     ) {
         self.transport = transport
         self.credentials = credentials
         self.baseURL = baseURL
+    }
+
+    /// URLSession in production. A UI-test launch (`-parkio-stub-ratings`, DEBUG only)
+    /// swaps in an in-memory stand-in so tests never reach the real server.
+    nonisolated static func defaultTransport() -> RatingHTTPTransport {
+        #if DEBUG
+        if UITestConfiguration.stubsRatings { return UITestRatingsTransport.shared }
+        #endif
+        return URLSession.shared
+    }
+
+    nonisolated static func defaultCredentials() -> RatingCredentialStore {
+        #if DEBUG
+        if UITestConfiguration.stubsRatings { return UITestRatingsTransport.credentials }
+        #endif
+        return KeychainRatingCredentialStore()
     }
 
     // MARK: - Public reads (no identity)
@@ -249,6 +267,86 @@ actor CommunityRatingService {
         )
     }
 
+    // MARK: - Ride ratings
+
+    /// Aggregates for every ride in ONE request. Public: sends no credential and
+    /// provisions none. A 404 (route not deployed) or 503 throws; callers show
+    /// "not available", never zero stars.
+    func rideAggregates(now: Date = Date()) async throws -> [String: RideRatingAggregate] {
+        if let cache = rideCache, now.timeIntervalSince(cache.fetched) < Self.festivalCacheLifetime {
+            return cache.ratings
+        }
+        let request = try makeRequest(path: ParkioAPI.rideRatingsPath, method: "GET")
+        let (data, http) = try await perform(request)
+        try check(http, data: data, venueKey: nil)
+        let ratings = try decode(RideRatingAggregatesResponse.self, from: data).ratings
+        rideCache = (now, ratings)
+        return ratings
+    }
+
+    /// This guest's ride ratings (only rides they rated). Empty without any network
+    /// call when the device has no credential; never creates one.
+    func myRideRatings() async throws -> [String: MyRideRating] {
+        guard let credential = try? credentials.load(), !credential.isEmpty else { return [:] }
+        var request = try makeRequest(path: ParkioAPI.myRideRatingsPath, method: "GET")
+        authorize(&request, credential: credential)
+        let (data, http) = try await perform(request)
+        if http.statusCode == 401 {
+            try? credentials.delete()
+            return [:]
+        }
+        try check(http, data: data, venueKey: nil)
+        return try decode(MyRideRatingsResponse.self, from: data).ratings
+    }
+
+    /// Rate, revise or take back ride ratings (up to 20). Provisions an identity on
+    /// demand; retries once, and only after a 401 (nothing was written).
+    func submitRides(_ submissions: [RideRatingSubmission]) async throws -> RideRatingWriteResult {
+        guard !submissions.isEmpty,
+              submissions.count <= Self.festivalBatchLimit,
+              submissions.allSatisfy(\.isValid)
+        else { throw CommunityRatingError.notRateable }
+
+        let credential = try await currentOrNewCredential()
+        do {
+            return try await sendRides(submissions, credential: credential)
+        } catch CommunityRatingError.invalidCredential {
+            try? credentials.delete()
+            let fresh = try await provisionCredential()
+            return try await sendRides(submissions, credential: fresh)
+        }
+    }
+
+    private struct RideBatchBody: Encodable { let ratings: [RideRatingSubmission] }
+
+    private func sendRides(
+        _ submissions: [RideRatingSubmission],
+        credential: String
+    ) async throws -> RideRatingWriteResult {
+        var request = try makeRequest(path: ParkioAPI.rideRatingsPath, method: "POST")
+        authorize(&request, credential: credential)
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        // One rating is sent as itself; more than one as a batch.
+        request.httpBody = submissions.count == 1
+            ? try encoder.encode(submissions[0])
+            : try encoder.encode(RideBatchBody(ratings: submissions))
+
+        let (data, http) = try await perform(request)
+        try check(http, data: data, venueKey: nil)
+
+        let body = try decode(RideRatingsWriteResponse.self, from: data)
+        let aggregates = body.aggregates ?? [:]
+        // Fold the authoritative aggregates into the cached list; with none, drop it
+        // so the next read asks again rather than showing a stale count.
+        if body.aggregates == nil {
+            rideCache = nil
+        } else if var cache = rideCache {
+            for (key, aggregate) in aggregates { cache.ratings[key] = aggregate }
+            rideCache = cache
+        }
+        return RideRatingWriteResult(ratings: body.ratings, aggregates: aggregates)
+    }
+
     // MARK: - Identity
 
     /// The stored credential, provisioning one if this device has none.
@@ -393,6 +491,10 @@ extension CommunityRatingService {
                 ratingCount: 0, overallAverage: nil, tasteAverage: nil, tasteCount: 0,
                 valueAverage: nil, valueCount: 0, qualityAverage: nil, qualityCount: 0
             )).community(itemID: id)
+        case .ride(let rideKey):
+            let all = try await rideAggregates()
+            return (all[rideKey] ?? RideRatingAggregate(ratingCount: 0, overallAverage: nil))
+                .community(rideKey: rideKey)
         }
     }
 
@@ -400,7 +502,19 @@ extension CommunityRatingService {
         switch target {
         case .venue(let venueKey):     return try await myRating(venueKey: venueKey)
         case .festivalItem(let id):    return try await myFestivalRatings()[id]
+        case .ride(let rideKey):
+            guard let mine = try await myRideRatings()[rideKey] else { return nil }
+            return PersonalDiningRating(overall: mine.overall, taste: nil, value: nil, quality: nil)
         }
+    }
+
+    /// Takes this guest's rating back (rides only — restaurants and festival items
+    /// are revised, not withdrawn, from the Community form).
+    @discardableResult
+    func withdraw(for target: RatingTarget) async throws -> CommunityRatingAggregate? {
+        guard case .ride(let rideKey) = target else { throw CommunityRatingError.notRateable }
+        let result = try await submitRides([.clear(rideKey: rideKey)])
+        return result.aggregates[rideKey]?.community(rideKey: rideKey)
     }
 
     func submit(_ submission: DiningRatingSubmission, for target: RatingTarget) async throws -> DiningRatingSubmissionResult {
@@ -422,6 +536,31 @@ extension CommunityRatingService {
                 rating: confirmed,
                 aggregate: result.aggregates[id]?.community(itemID: id)
             )
+        case .ride(let rideKey):
+            guard submission.isValid else { throw CommunityRatingError.notRateable }
+            let result = try await submitRides([RideRatingSubmission(rideKey: rideKey, overall: submission.overall)])
+            let confirmed = (result.ratings[rideKey] ?? nil).map {
+                PersonalDiningRating(overall: $0.overall, taste: nil, value: nil, quality: nil)
+            } ?? PersonalDiningRating(overall: submission.overall, taste: nil, value: nil, quality: nil)
+            // The ride route always answers 200, so created vs revised is decided
+            // by the caller from what it knew before sending.
+            return DiningRatingSubmissionResult(
+                outcome: .updated,
+                rating: confirmed,
+                aggregate: result.aggregates[rideKey]?.community(rideKey: rideKey)
+            )
         }
+    }
+}
+
+
+// MARK: - Ride eligibility
+
+extension CommunityRatingService {
+
+    /// The rideKey for a ride's stableID, or nil when it is not rateable. No name
+    /// matching and no guessing — an unmapped attraction is simply not rateable.
+    nonisolated static func rideKey(forStableID stableID: String) -> String? {
+        RideRatingKeys.rideKey(forStableID: stableID)
     }
 }

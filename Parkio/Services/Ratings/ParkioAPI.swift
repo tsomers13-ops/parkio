@@ -78,6 +78,17 @@ enum ParkioAPI {
         "/api/festival-ratings/\(escape(festivalID))/me/"
     }
 
+    // MARK: Ride ratings
+    //
+    // Overall only, keyed by the ride's immutable rideKey (RideRatingKeys). Keys
+    // travel in JSON bodies and responses, never in a path.
+
+    /// `GET` (public aggregates for every ride) and `POST` (rate, revise or take back).
+    static let rideRatingsPath = "/api/ride-ratings/"
+
+    /// `GET` this guest's own ride ratings (bearer).
+    static let myRideRatingsPath = "/api/ride-ratings/me/"
+
     // MARK: - URL building
 
     static func url(path: String, base: URL? = nil) -> URL? {

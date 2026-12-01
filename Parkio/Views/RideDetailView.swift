@@ -205,6 +205,19 @@ struct RideDetailView: View {
                         DiningRatingSection(ride: ride, accentColor: accentColor)
                     }
 
+                    // ── Shared ride rating (rides, shows, walkthroughs; not dining) ─
+                    // Overall only, half stars, shared with every Parkio guest. It is
+                    // separate from logging: rating a ride never logs it. Attractions
+                    // without a rideKey simply have no card.
+                    if !attractionType.isDining,
+                       let rideKey = CommunityRatingService.rideKey(forStableID: ride.id) {
+                        CommunityRatingSection(
+                            rideKey:     rideKey,
+                            rideName:    ride.name,
+                            accentColor: accentColor
+                        )
+                    }
+
                     // ── Log a visit ──────────────────────────────
                     Section(logSectionTitle) {
                         if attractionType.isDining {

@@ -28,6 +28,8 @@ struct CommunityRatingForm: View {
     var footer: String = "Your rating helps other Parkio guests decide where to eat."
     /// When set (festival items), each star value gets an identifier for UI tests.
     var identifierPrefix: String? = nil
+    /// Rides carry Overall only; restaurants and festival items add Taste, Value and Quality.
+    var showsDimensions: Bool = true
 
     @Environment(\.dismiss) private var dismiss
 
@@ -46,6 +48,7 @@ struct CommunityRatingForm: View {
                     Text(footer)
                 }
 
+                if showsDimensions {
                 Section {
                     CommunityStarRatingInput(
                         dimension: "Taste",
@@ -68,6 +71,23 @@ struct CommunityRatingForm: View {
                         accentColor: accentColor,
                         identifierPrefix: identifierPrefix.map { $0 + "quality." }
                     )
+                }
+                }
+
+                // Rides can take a rating back. (Restaurant and festival ratings are revised, not withdrawn.)
+                if model.target.isRide, model.hasPersonalRating {
+                    Section {
+                        Button(role: .destructive) {
+                            Task {
+                                await model.withdraw()
+                                if case .success = model.form { dismiss() }
+                            }
+                        } label: {
+                            Text("Remove my rating")
+                        }
+                        .disabled(model.form == .submitting)
+                        .accessibilityIdentifier("parkio.community.removeRating")
+                    }
                 }
 
                 if model.form == .failure {
