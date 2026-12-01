@@ -1,0 +1,147 @@
+// ShowtimesTodayViews.swift — "Showtimes today" on the home screen, the full list
+// it links to, and the ThemeParks.wiki attribution that goes under every live list.
+
+import SwiftUI
+
+// MARK: - Attribution
+
+/// "Powered by ThemeParks.wiki", the same link the About screen has.
+struct ThemeParksAttribution: View {
+    var body: some View {
+        if let url = URL(string: "https://www.themeparks.wiki") {
+            Link(destination: url) {
+                Label("Powered by ThemeParks.wiki", systemImage: "link")
+                    .font(.caption2)
+                    .foregroundStyle(AppColor.textTertiary)
+            }
+            .accessibilityIdentifier("parkio.showtimes.attribution")
+        }
+    }
+}
+
+// MARK: - Time capsules
+
+private struct ShowTimeCapsules: View {
+    let labels: [String]
+    let accent: Color
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(Array(labels.enumerated()), id: \.offset) { _, label in
+                    Text(label)
+                        .font(.caption.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(accent)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(accent.opacity(0.12), in: Capsule())
+                }
+            }
+        }
+    }
+}
+
+private struct ShowEntryRow: View {
+    let entry: LiveShowEntry
+    let accent: Color
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Text(entry.mark)
+                Text(entry.name)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppColor.textPrimary)
+                    .lineLimit(2)
+            }
+            ShowTimeCapsules(labels: entry.labels, accent: accent)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(entry.name), \(entry.labels.joined(separator: ", "))")
+    }
+}
+
+// MARK: - Home section
+
+/// The next four shows at the selected park, with the times still to come today.
+/// Renders nothing when there is nothing left today or the request failed.
+struct ShowtimesTodaySection: View {
+    let park: Park
+    var now: Date? = nil
+
+    @Environment(LiveShowtimesModel.self) private var live: LiveShowtimesModel?
+
+    var body: some View {
+        if let live {
+            // Re-evaluated every minute so a time disappears once it has passed.
+            TimelineView(.everyMinute) { context in
+                let entries = LiveShowtimes.entries(from: live.events(for: park), park: park, now: now ?? context.date)
+                if !entries.isEmpty {
+                    VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                        HStack {
+                            Text("Showtimes today")
+                                .font(.headline)
+                                .foregroundStyle(AppColor.textPrimary)
+                            Spacer()
+                            NavigationLink {
+                                ShowtimesTodayListView(park: park)
+                            } label: {
+                                Text("See all")
+                                    .font(.subheadline.weight(.semibold))
+                            }
+                            .accessibilityIdentifier("parkio.showtimes.seeAll")
+                        }
+                        ForEach(entries.prefix(4)) { entry in
+                            ShowEntryRow(entry: entry, accent: park.accentColor)
+                            if entry.id != entries.prefix(4).last?.id { Divider() }
+                        }
+                        ThemeParksAttribution()
+                    }
+                    .padding(AppSpacing.md)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(AppColor.card, in: RoundedRectangle(cornerRadius: AppRadius.lg))
+                    .shadow(color: .black.opacity(0.05), radius: 6, x: 0, y: 2)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("parkio.showtimes.today")
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Full list
+
+struct ShowtimesTodayListView: View {
+    let park: Park
+    var now: Date? = nil
+
+    @Environment(LiveShowtimesModel.self) private var live: LiveShowtimesModel?
+
+    var body: some View {
+        TimelineView(.everyMinute) { context in
+            let entries = LiveShowtimes.entries(from: live?.events(for: park) ?? [], park: park, now: now ?? context.date)
+            ScrollView {
+                VStack(alignment: .leading, spacing: AppSpacing.md) {
+                    if entries.isEmpty {
+                        Text("No more showtimes today.")
+                            .font(.subheadline)
+                            .foregroundStyle(AppColor.textSecondary)
+                    }
+                    ForEach(entries) { entry in
+                        ShowEntryRow(entry: entry, accent: park.accentColor)
+                            .padding(AppSpacing.md)
+                            .background(AppColor.card, in: RoundedRectangle(cornerRadius: AppRadius.lg))
+                    }
+                    ThemeParksAttribution()
+                }
+                .padding(AppSpacing.screenEdge)
+            }
+        }
+        .background(AppColor.background.ignoresSafeArea())
+        .navigationTitle("Showtimes today")
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await live?.refresh(park) }
+        .accessibilityIdentifier("parkio.showtimes.list")
+    }
+}

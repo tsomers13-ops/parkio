@@ -142,6 +142,40 @@ enum HolidayFestivalTracker {
         }
     }
 
+    // MARK: Wish list
+
+    /// The wished items, grouped by booth in the festival's area and booth order.
+    /// With `hideTasted`, items already tasted are left out; booths with nothing
+    /// left are dropped.
+    static func wishList(
+        booths: [HolidayFestivalBooth] = EpcotHolidayFestival.booths,
+        entries: [String: FestivalItemJournalEntry],
+        hideTasted: Bool = false
+    ) -> [HolidayFestivalBooth] {
+        let areaOrder = Dictionary(uniqueKeysWithValues: EpcotHolidayFestival.areas.enumerated().map { ($1, $0) })
+        let ordered = booths.enumerated().sorted {
+            let a = areaOrder[$0.element.area] ?? .max, b = areaOrder[$1.element.area] ?? .max
+            return (a, $0.offset) < (b, $1.offset)
+        }.map(\.element)
+        return ordered.compactMap { booth in
+            let kept = booth.items.filter { item in
+                let entry = entries[item.id] ?? FestivalItemJournalEntry()
+                return entry.wished && !(hideTasted && entry.tasted)
+            }
+            return kept.isEmpty ? nil : booth.with(items: kept)
+        }
+    }
+
+    /// "6 wished · 2 tasted · $38.50 to go": how many items are wished, how many
+    /// of those are tasted, and what the ones not yet tasted cost (lower prices).
+    static func wishSummary(
+        booths: [HolidayFestivalBooth] = EpcotHolidayFestival.booths,
+        entries: [String: FestivalItemJournalEntry]
+    ) -> (wished: Int, tasted: Int, toGo: Double) {
+        let s = summary(of: allItems(booths: booths), entries: entries)
+        return (s.wished.count, s.wished.count - s.wishesRemaining.count, s.wishesRemaining.total)
+    }
+
     // MARK: Budget
 
     static func summary(

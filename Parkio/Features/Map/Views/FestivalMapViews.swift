@@ -145,13 +145,19 @@ private struct FestivalBoothSheetContent: View {
         addToMyDay
 
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(booth.items.enumerated()), id: \.offset) { index, item in
-                if index > 0 { Divider() }
-                FestivalSheetItemRow(item: item, entry: journal.entry(for: item.id), accent: accent,
-                                     onWished: { journal.toggleWished(item.id) },
-                                     onTasted: { journal.toggleTasted(item.id) },
-                                     onFavorite: { journal.toggleFavorite(item.id) })
-                    .padding(.vertical, AppSpacing.sm)
+            // The same Food / Drinks / Drinks with alcohol grouping as the festival list.
+            ForEach(Array(booth.itemsByType.enumerated()), id: \.element.id) { groupIndex, group in
+                if groupIndex > 0 { Divider().padding(.vertical, AppSpacing.xs) }
+                HolidayItemGroupHeading(type: group.type)
+                    .padding(.top, AppSpacing.sm)
+                ForEach(Array(group.items.enumerated()), id: \.element.id) { index, item in
+                    if index > 0 { Divider() }
+                    FestivalSheetItemRow(item: item, entry: journal.entry(for: item.id), accent: accent,
+                                         onWished: { journal.toggleWished(item.id) },
+                                         onTasted: { journal.toggleTasted(item.id) },
+                                         onFavorite: { journal.toggleFavorite(item.id) })
+                        .padding(.vertical, AppSpacing.sm)
+                }
             }
         }
         .padding(.horizontal, AppSpacing.md)
@@ -237,11 +243,8 @@ private struct FestivalSheetItemRow: View {
             }
 
             HStack(spacing: 6) {
-                Text(item.isDrink ? "Drink" : "Food")
-                    .font(.caption2)
-                    .foregroundStyle(AppColor.textTertiary)
                 if let servedAt = item.servedAt {
-                    Text("· \(servedAt)").font(.caption2).foregroundStyle(AppColor.textTertiary)
+                    Text(servedAt).font(.caption2).foregroundStyle(AppColor.textTertiary)
                 }
                 if item.plantBased { tag("Plant-based", .green) }
                 if item.cookieStroll { tag("🍪", .brown) }

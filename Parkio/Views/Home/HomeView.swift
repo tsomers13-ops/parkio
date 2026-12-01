@@ -68,6 +68,8 @@ struct HomeView: View {
     @Environment(MyDayStore.self)               private var myDayStore
     @Environment(AppNavigationCoordinator.self) private var coordinator
     @Environment(LocationService.self)          private var locationService
+    @Environment(LiveShowtimesModel.self)       private var liveShowtimes: LiveShowtimesModel?
+    @Environment(\.scenePhase)                  private var scenePhase
     @Environment(DiningRatingStore.self)        private var diningRatingStore
 
     @State private var weatherService      = WeatherService()
@@ -531,6 +533,9 @@ struct HomeView: View {
                         if selectedPark == .epcot, EpcotHolidayFestival.isActive() {
                             HolidayFestivalHomeCard(park: selectedPark)
                                 .padding(.horizontal, AppSpacing.screenEdge)
+                            // Only when something is wished; sits under the card, which is unchanged.
+                            HolidayFestivalWishListLink(park: selectedPark)
+                                .padding(.horizontal, AppSpacing.screenEdge)
                         }
 
                         // ── Log Park Day button ────────────────────────────────
@@ -542,6 +547,11 @@ struct HomeView: View {
                         }
                         .padding(.horizontal, AppSpacing.screenEdge)
                         .accessibilityIdentifier("parkio.home.logParkDayButton")
+
+                        // ── Showtimes today (live, from Parkio's API) ──────────
+                        // Hidden when nothing is left today or the request failed.
+                        ShowtimesTodaySection(park: selectedPark)
+                            .padding(.horizontal, AppSpacing.screenEdge)
 
                         // ── First-launch guidance card ─────────────────────────
                         // Visible immediately when the user has zero ride logs and
@@ -835,6 +845,11 @@ struct HomeView: View {
                 // Cancel any pending streak auto-dismiss to avoid a dangling
                 // task mutating state after the view leaves the hierarchy.
                 streakDismissTask?.cancel()
+            }
+            // Live showtimes: when the park changes and when the app returns to the foreground.
+            .task(id: selectedPark) { await liveShowtimes?.refresh(selectedPark) }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { Task { await liveShowtimes?.refresh(selectedPark) } }
             }
             .onChange(of: selectedPark) { _, newPark in
                 waitTimeVM.activeParkId = newPark.backendId

@@ -183,4 +183,85 @@ final class HolidayFestivalEntryUITests: XCTestCase {
         let closedAgain = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: app.keyboards.firstMatch)
         wait(for: [closedAgain], timeout: 5)
     }
+
+    // MARK: Wish list and menu groups
+
+    /// The wish list toolbar button opens "My wish list"; a wished item appears
+    /// there and its Tasted check toggles.
+    func testWishListButtonOpensTheListAndTastedToggles() {
+        app.launchArguments += ["-parkio-uitests", "-parkio-select-epcot", "-parkio-suppress-location"]
+        app.launch()
+        let card = element("parkio.festival.holidays.homeCard")
+        XCTAssertTrue(card.waitForExistence(timeout: timeout))
+        card.tap()
+
+        // Wish one item from its screen.
+        let search = app.textFields["parkio.festival.holidays.search"]
+        XCTAssertTrue(element("parkio.festival.holidays.entertainment").waitForExistence(timeout: timeout))
+        for _ in 0..<15 where !(search.exists && search.isHittable) { app.swipeUp() }
+        search.tap()
+        search.typeText("Cheese Fondue\n")
+        let row = element("parkio.festival.holidays.item")
+        XCTAssertTrue(row.waitForExistence(timeout: timeout))
+        row.tap()
+        let wished = element("parkio.festival.item.wished")
+        XCTAssertTrue(wished.waitForExistence(timeout: timeout))
+        if (wished.value as? String) != "on" { wished.tap() }
+        app.navigationBars.buttons.firstMatch.tap()
+
+        // The toolbar button is visible without scrolling and opens the list.
+        let button = element("parkio.festival.holidays.wishListButton")
+        XCTAssertTrue(button.waitForExistence(timeout: timeout), "wish list button missing")
+        button.tap()
+        XCTAssertTrue(element("parkio.festival.wishlist.screen").waitForExistence(timeout: timeout))
+        let tasted = app.descendants(matching: .any).matching(NSPredicate(
+            format: "label BEGINSWITH 'Tasted, ' AND label CONTAINS 'Cheese Fondue'")).firstMatch
+        XCTAssertTrue(tasted.waitForExistence(timeout: timeout), "the wished item is not on the wish list")
+        let before = tasted.value as? String
+        tasted.tap()
+        XCTAssertNotEqual(tasted.value as? String, before, "Tasted did not toggle")
+        tasted.tap()
+        XCTAssertEqual(tasted.value as? String, before)
+
+        // Leave things as found: take it off the wish list again.
+        app.descendants(matching: .any).matching(identifier: "parkio.festival.wishlist.row").firstMatch.tap()
+        let wishedAgain = element("parkio.festival.item.wished")
+        XCTAssertTrue(wishedAgain.waitForExistence(timeout: timeout))
+        if (wishedAgain.value as? String) == "on" { wishedAgain.tap() }
+    }
+
+    /// A booth's menu is grouped under Food, Drinks and Drinks with alcohol, with
+    /// Frozen Joffrey's Coffee under Drinks.
+    func testYukonBoothShowsThreeGroupsWithFrozenJoffreysCoffeeUnderDrinks() {
+        app.launchArguments += ["-parkio-uitests", "-parkio-select-epcot", "-parkio-suppress-location"]
+        app.launch()
+        let card = element("parkio.festival.holidays.homeCard")
+        XCTAssertTrue(card.waitForExistence(timeout: timeout))
+        card.tap()
+        let search = app.textFields["parkio.festival.holidays.search"]
+        XCTAssertTrue(element("parkio.festival.holidays.entertainment").waitForExistence(timeout: timeout))
+        for _ in 0..<15 where !(search.exists && search.isHittable) { app.swipeUp() }
+        search.tap()
+        search.typeText("Yukon Holiday\n")
+
+        let food = element("parkio.festival.group.food")
+        let drinks = element("parkio.festival.group.drinks")
+        let alcohol = element("parkio.festival.group.alcohol")
+        let coffee = app.descendants(matching: .any).matching(NSPredicate(
+            format: "label BEGINSWITH \"Frozen Joffrey's Coffee\"")).firstMatch
+
+        var seen: Set<String> = []
+        for _ in 0..<10 {
+            if food.exists { seen.insert("food") }
+            if drinks.exists { seen.insert("drinks") }
+            if alcohol.exists { seen.insert("alcohol") }
+            if coffee.exists, drinks.exists { XCTAssertGreaterThan(coffee.frame.minY, drinks.frame.minY, "coffee is above the Drinks heading") }
+            if coffee.exists, alcohol.exists { XCTAssertLessThan(coffee.frame.minY, alcohol.frame.minY, "coffee is below the alcohol heading") }
+            if seen.count == 3, coffee.exists { break }
+            app.swipeUp()
+        }
+        XCTAssertEqual(seen, ["food", "drinks", "alcohol"], "Yukon should show all three headings")
+        XCTAssertTrue(coffee.exists, "Frozen Joffrey's Coffee is missing")
+        XCTAssertTrue(alcohol.label.contains("Drinks with alcohol"))
+    }
 }

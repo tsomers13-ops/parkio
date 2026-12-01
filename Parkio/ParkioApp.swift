@@ -40,6 +40,8 @@ struct ParkioApp: App {
     @State private var diningRatingStore = DiningRatingStore()
     // Private festival food journal (Wished / Tasted / rating / notes / photos).
     @State private var festivalJournal = FestivalItemJournalStore()
+    // Today's live showtimes from Parkio's API (home section, festival screen).
+    @State private var liveShowtimes = LiveShowtimesModel()
 
     // ── Navigation coordinator ────────────────────────────────────────────────
     // Single source of truth for root tab selection + cross-tab navigation state
@@ -104,6 +106,7 @@ struct ParkioApp: App {
                 .environment(myDayStore)
                 .environment(diningRatingStore)
                 .environment(festivalJournal)
+                .environment(liveShowtimes)
                 .environment(navigationCoordinator)
                 .environment(appearanceManager)
                 // Apply the user's appearance preference to the entire window.
