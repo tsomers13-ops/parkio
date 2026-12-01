@@ -285,10 +285,20 @@ private extension RideMasterData {
            type: .ride, outdoor: true, map: 3, seed: true,
            aliases: ["The Magic Carpets of Aladdin"]),
 
-        // Show — not seeded; map: 3 so guests can locate the theatre entrance.
+        // Show — seeded so guests can log it; map: 3 so guests can locate the
+        // theatre entrance. Posts a standby wait on ThemeParks.wiki.
         MA("Walt Disney's Enchanted Tiki Room",
            park: .magicKingdom, land: "Adventureland",
-           type: .show, outdoor: false, map: 3, seed: false),
+           type: .show, outdoor: false, map: 3, seed: true,
+           entityId: "6fd1e225-53a0-4a80-a577-4bbc9a471075",
+           hasLiveWaitTime: true),
+
+        // Walkthrough — new in the Dec 1 2026 show audit. No map pin until
+        // coordinates are added to MapCoordinates.json.
+        MA("Swiss Family Treehouse",
+           park: .magicKingdom, land: "Adventureland",
+           type: .walkthrough, outdoor: true, map: nil, seed: true,
+           entityId: "30fe3c64-af71-4c66-a54b-aa61fd7af177"),
 
         // ── Frontierland ──────────────────────────────────────────────────────
         MA("Big Thunder Mountain Railroad",
@@ -307,7 +317,7 @@ private extension RideMasterData {
 
         MA("Liberty Belle Riverboat",
            park: .magicKingdom, land: "Liberty Square",
-           type: .transport, outdoor: true, map: 3, seed: false),
+           type: .transport, outdoor: true, map: 3, seed: true),
 
         // ── Fantasyland ───────────────────────────────────────────────────────
         MA("Seven Dwarfs Mine Train",
@@ -355,9 +365,19 @@ private extension RideMasterData {
            aliases: ["The Barnstormer", "The Barnstormer Featuring The Great Goofini"]),
 
         // map: 3 — large theatre; guests benefit from a pin to locate the entrance.
+        // Posts a live standby wait on ThemeParks.wiki.
         MA("Mickey's PhilharMagic",
            park: .magicKingdom, land: "Fantasyland",
-           type: .show, outdoor: false, map: 3, seed: false),
+           type: .show, outdoor: false, map: 3, seed: true,
+           entityId: "7c5e1e02-3a44-4151-9005-44066d5ba1da",
+           hasLiveWaitTime: true),
+
+        // Enchanted Tales with Belle — walk-in storytelling show. New in the
+        // Dec 1 2026 show audit. No map pin yet.
+        MA("Enchanted Tales with Belle",
+           park: .magicKingdom, land: "Fantasyland",
+           type: .show, outdoor: false, map: nil, seed: true,
+           entityId: "e76c93df-31af-49a5-8e2f-752c76c937c9"),
 
         // ── Tomorrowland ──────────────────────────────────────────────────────
         MA("Space Mountain",
@@ -397,23 +417,50 @@ private extension RideMasterData {
 
         // Carousel of Progress — rotating theatre; posts a live wait time.
         // Seeded so guests can add it to their day and see current queue length.
+        // A theatre show, not a ride (changed from .ride Dec 1 2026; stableID is
+        // unchanged). Still posts a live standby wait, so live waits stay on.
         MA("Carousel of Progress",
            park: .magicKingdom, land: "Tomorrowland",
-           type: .ride, outdoor: false, map: 3, seed: true,
-           aliases: ["Walt Disney's Carousel of Progress"]),
+           type: .show, outdoor: false, map: 3, seed: true,
+           aliases: ["Walt Disney's Carousel of Progress"],
+           entityId: "8183f3f2-1b59-4b9c-b634-6a863bdf8d84",
+           hasLiveWaitTime: true),
 
-        // Hall of Presidents — large indoor theatre in Liberty Square; no live
-        // wait time, but map: 3 pin helps guests locate it between show starts.
+        // Hall of Presidents — large indoor theatre in Liberty Square; posts a
+        // standby wait on ThemeParks.wiki (as "The Hall of Presidents"). map: 3
+        // pin helps guests locate it between show starts.
         MA("Hall of Presidents",
            park: .magicKingdom, land: "Liberty Square",
-           type: .show, outdoor: false, map: 3, seed: false),
+           type: .show, outdoor: false, map: 3, seed: true,
+           aliases: ["The Hall of Presidents"],
+           entityId: "2ebfb38c-5cb5-4de1-86c0-f7af14188022",
+           hasLiveWaitTime: true),
 
         // Country Bear Jamboree — Frontierland indoor show; seed: true so guests
-        // can block it in My Day. No live wait time posted via ThemeParks.wiki.
-        // [VERIFY] Confirm operating status and current show format.
+        // can block it in My Day. ThemeParks.wiki lists it as
+        // "Country Bear Musical Jamboree" and posts a standby wait.
         MA("Country Bear Jamboree",
            park: .magicKingdom, land: "Frontierland",
-           type: .show, outdoor: false, map: 3, seed: true),
+           type: .show, outdoor: false, map: 3, seed: true,
+           aliases: ["Country Bear Musical Jamboree"],
+           entityId: "0f57cecf-5502-4503-8bc3-ba84d3708ace",
+           hasLiveWaitTime: true),
+
+        // ── Main Street, U.S.A. shows (Dec 1 2026 show audit) ─────────────────
+        // Parade and nighttime/daytime stage shows. Exact names and lands are the
+        // keys the Parkio website uses for ride ratings — do not rename.
+        // Ticketed party shows are intentionally not listed.
+        MA("Festival of Fantasy Parade",
+           park: .magicKingdom, land: "Main Street, U.S.A.",
+           type: .show, outdoor: true, map: nil, seed: true),
+
+        MA("Happily Ever After",
+           park: .magicKingdom, land: "Main Street, U.S.A.",
+           type: .show, outdoor: true, map: nil, seed: true),
+
+        MA("Mickey's Magical Friendship Faire",
+           park: .magicKingdom, land: "Main Street, U.S.A.",
+           type: .show, outdoor: true, map: nil, seed: true),
 
         // ── Character Meet & Greets ───────────────────────────────────────────
         // map: nil until GPS coordinates are added to MapCoordinates.json.
@@ -494,7 +541,7 @@ private extension RideMasterData {
         // map: 3 — show theatre inside The Seas pavilion; pin helps guests locate entry.
         MA("Turtle Talk with Crush",
            park: .epcot, land: "World Nature",
-           type: .show, outdoor: false, map: 3, seed: false),
+           type: .show, outdoor: false, map: 3, seed: true),
 
         // Journey of Water, Inspired by Moana — self-guided outdoor walkthrough;
         // no queue, no posted wait time.
@@ -569,7 +616,7 @@ private extension RideMasterData {
         // map: 3 — large outdoor amphitheatre; guests time their route to catch shows.
         MA("Indiana Jones Epic Stunt Spectacular!",
            park: .hollywoodStudios, land: "Echo Lake",
-           type: .show, outdoor: true, map: 3, seed: false),
+           type: .show, outdoor: true, map: 3, seed: true),
 
         // For the First Time in Forever: A Frozen Sing-Along Celebration — Echo Lake
         // indoor theatre; seeded so guests can schedule the show in My Day.
@@ -696,12 +743,12 @@ private extension RideMasterData {
 
         MA("Gorilla Falls Exploration Trail",
            park: .animalKingdom, land: "Africa",
-           type: .walkthrough, outdoor: true, map: nil, seed: false),
+           type: .walkthrough, outdoor: true, map: nil, seed: true),
 
         // Wildlife Express Train connects Africa to Rafiki's Planet Watch.
         MA("Wildlife Express Train",
            park: .animalKingdom, land: "Africa",
-           type: .transport, outdoor: true, map: nil, seed: false),
+           type: .transport, outdoor: true, map: nil, seed: true),
 
         // ── Asia ──────────────────────────────────────────────────────────────
         // Seeder name is the short-form; JSON rideName and API use the full subtitle.
@@ -719,7 +766,7 @@ private extension RideMasterData {
 
         MA("Maharajah Jungle Trek",
            park: .animalKingdom, land: "Asia",
-           type: .walkthrough, outdoor: true, map: nil, seed: false),
+           type: .walkthrough, outdoor: true, map: nil, seed: true),
 
         // ── Pandora – The World of Avatar ─────────────────────────────────────
         MA("Avatar Flight of Passage",
