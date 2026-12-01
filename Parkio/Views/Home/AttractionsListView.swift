@@ -1423,10 +1423,17 @@ private struct AttractionRow: View {
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
 
-                        if liveState?.lightningLaneAvailable == true {
-                            Image(systemName: "bolt.fill")
-                                .font(.caption2)
-                                .foregroundStyle(AppColor.brandGold)
+                        // Static Lightning Lane tier — never live availability.
+                        if let label = RideMasterData.lightningLaneByStableID[ride.id]?.rowLabel {
+                            Text(label)
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(AppColor.brandGoldDeep)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(AppColor.brandGold.opacity(0.16), in: Capsule())
+                                .fixedSize()
+                                .accessibilityLabel("Lightning Lane \(label)")
+                                .accessibilityIdentifier("parkio.attraction.lightningLane")
                         }
                     }
 

@@ -139,6 +139,9 @@ struct MasterAttraction: Sendable {
     /// Presentation/prioritization signal for entertainment content. Display-only —
     /// see `EntertainmentTier` doc comment. Defaults to `.standard` for all content.
     let entertainmentTier: EntertainmentTier
+    /// Static Lightning Lane participation (Multi Pass / Single Pass / none). Editorial
+    /// data from `LightningLaneTable`; says nothing about today's availability.
+    let lightningLane: LightningLaneTier
 
     // MARK: Designated init
 
@@ -154,7 +157,8 @@ struct MasterAttraction: Sendable {
         entityId: String?        = nil,
         hasLiveWaitTime: Bool?   = nil,   // nil → infer: true for .ride, false otherwise
         dining: DiningMetadata?  = nil,   // non-nil only for dining venue types
-        entertainmentTier: EntertainmentTier = .standard  // display-only; see EntertainmentTier doc comment
+        entertainmentTier: EntertainmentTier = .standard,  // display-only; see EntertainmentTier doc comment
+        lightningLane: LightningLaneTier = .none           // assigned from LightningLaneTable in RideMasterData.all
     ) {
         self.name                = name
         self.park                = park
@@ -168,6 +172,17 @@ struct MasterAttraction: Sendable {
         self.hasLiveWaitTime     = hasLiveWaitTime ?? (type == .ride)
         self.dining              = dining
         self.entertainmentTier   = entertainmentTier
+        self.lightningLane       = lightningLane
+    }
+
+    /// Copy with the Lightning Lane tier set.
+    func withLightningLane(_ tier: LightningLaneTier) -> MasterAttraction {
+        MasterAttraction(
+            name, park: park, land: land, type: type, outdoor: isOutdoor, map: mapPriority,
+            seed: shouldSeed, aliases: aliases, entityId: themeparksEntityId,
+            hasLiveWaitTime: hasLiveWaitTime, dining: dining,
+            entertainmentTier: entertainmentTier, lightningLane: tier
+        )
     }
 
     // MARK: Derived
@@ -204,13 +219,14 @@ enum RideMasterData {
 
     // ── Master list ───────────────────────────────────────────────────────────
 
-    static let all: [MasterAttraction] =
+    static let all: [MasterAttraction] = (
         mkAttractions        + mkDining        +
         epcotAttractions     + epcotDining     +
         dhsAttractions       + dhsDining       +
         akAttractions        + akDining        +
         disneylandAttractions + disneylandDining +
         dcaAttractions       + dcaDining
+    ).map { $0.withLightningLane(LightningLaneTable.tier(for: $0)) }
 
     // ── Seeder bridge ─────────────────────────────────────────────────────────
 
@@ -233,6 +249,15 @@ enum RideMasterData {
     static let typeByStableID: [String: AttractionType] = {
         var map = [String: AttractionType](minimumCapacity: all.count)
         for a in all { map[a.stableID] = a.type }
+        return map
+    }()
+
+    // ── Lightning Lane lookup ─────────────────────────────────────────────────
+
+    /// O(1) static Lightning Lane tier by stableID. Absent / `.none` means no label.
+    static let lightningLaneByStableID: [String: LightningLaneTier] = {
+        var map = [String: LightningLaneTier]()
+        for a in all where a.lightningLane != .none { map[a.stableID] = a.lightningLane }
         return map
     }()
 
@@ -537,6 +562,15 @@ private extension RideMasterData {
         MA("The Seas with Nemo & Friends",
            park: .epcot, land: "World Nature",
            type: .ride, outdoor: false, map: 2, seed: true),
+
+        // Not seeded and no map pin: it has no ride-rating key and is not in the
+        // guest-facing list. Listed so the Lightning Lane table (which names it)
+        // matches a real attraction. ThemeParks.wiki entity id from the live feed.
+        MA("Disney and Pixar Short Film Festival",
+           park: .epcot, land: "World Celebration",
+           type: .show, outdoor: false, map: nil, seed: false,
+           entityId: "35ed719b-f7f0-488f-8346-4fbf8055d373",
+           hasLiveWaitTime: true),
 
         // map: 3 — show theatre inside The Seas pavilion; pin helps guests locate entry.
         MA("Turtle Talk with Crush",

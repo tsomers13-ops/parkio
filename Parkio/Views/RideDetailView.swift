@@ -32,6 +32,11 @@ struct RideDetailView: View {
         RideMasterData.typeByStableID[ride.id] ?? .ride
     }
 
+    /// Static Lightning Lane tier for this attraction (`.none` for most).
+    private var lightningLaneTier: LightningLaneTier {
+        RideMasterData.lightningLaneByStableID[ride.id] ?? .none
+    }
+
     /// Navigation bar title — reflects the kind of attraction.
     private var detailTitle: String {
         switch attractionType {
@@ -119,6 +124,24 @@ struct RideDetailView: View {
                                     .foregroundStyle(AppColor.textSecondary)
                             }
                             .padding(.top, 2)
+
+                            // ── Lightning Lane (static, per ride) ───────────────
+                            // Says only that the ride takes part; never today's
+                            // availability, return time or price.
+                            if let line = lightningLaneTier.detailLine {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Label(line, systemImage: "bolt.fill")
+                                        .font(.footnote)
+                                        .foregroundStyle(AppColor.textSecondary)
+                                        .labelStyle(LightningLaneLabelStyle())
+                                        .accessibilityIdentifier("parkio.detail.lightningLane")
+                                    Link("Powered by ThemeParks.wiki",
+                                         destination: URL(string: "https://www.themeparks.wiki")!)
+                                        .font(.caption2)
+                                        .foregroundStyle(AppColor.textTertiary)
+                                }
+                                .padding(.top, AppSpacing.xs)
+                            }
 
                             // ── Live wait time badge (rides/shows only) ────────
                             // Hidden for dining — wait times are not applicable.
@@ -340,5 +363,17 @@ struct RideDetailView: View {
         }
         ride.logs.removeAll()
         try? context.save()
+    }
+}
+
+/// Icon beside wrapping text, top-aligned — Label's default style centres the icon.
+private struct LightningLaneLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: AppSpacing.xs) {
+            configuration.icon
+                .foregroundStyle(AppColor.brandGoldDeep)
+            configuration.title
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }

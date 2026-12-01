@@ -94,12 +94,26 @@ private struct TPWLiveEntry: Decodable {
 private struct TPWQueue: Decodable {
     let standby: TPWWaitSlot?
     let singleRider: TPWWaitSlot?
+    /// Lightning Lane Single Pass (paid) return slot.
     let paidReturnTime: TPWSlotState?
+    /// Lightning Lane Multi Pass return slot. ThemeParks.wiki reports Multi Pass
+    /// as RETURN_TIME; only Single Pass uses PAID_RETURN_TIME, so reading the
+    /// paid key alone left every Multi Pass ride without a Lightning Lane flag.
+    let returnTime: TPWSlotState?
 
     enum CodingKeys: String, CodingKey {
         case standby      = "STANDBY"
         case singleRider  = "SINGLE_RIDER"
         case paidReturnTime = "PAID_RETURN_TIME"
+        case returnTime   = "RETURN_TIME"
+    }
+
+    /// True when a Lightning Lane return slot is on offer right now. A slot in
+    /// the FINISHED state (sold out) is not available. This is live data only;
+    /// the "Multi Pass" / "Single Pass" label in the UI comes from the static
+    /// per-ride field, never from this.
+    var hasAvailableReturnSlot: Bool {
+        [paidReturnTime, returnTime].contains { $0?.state?.uppercased() == "AVAILABLE" }
     }
 }
 
@@ -261,6 +275,18 @@ actor WaitTimeService {
             throw WaitTimeError.decodingFailed(error.localizedDescription)
         }
 
+        return Self.buildParkLiveDTO(parkId: parkId, tpw: tpw)
+    }
+
+    /// Decodes a ThemeParks.wiki `/entity/{id}/live` body into the app's DTO.
+    /// Static and pure so the decoding can be tested without the network.
+    static func parkLive(parkId: String, themeParksJSON data: Data) throws -> ParkLiveDTO {
+        let tpw: TPWLiveResponse
+        do {
+            tpw = try JSONDecoder().decode(TPWLiveResponse.self, from: data)
+        } catch {
+            throw WaitTimeError.decodingFailed(error.localizedDescription)
+        }
         return buildParkLiveDTO(parkId: parkId, tpw: tpw)
     }
 
@@ -334,7 +360,7 @@ actor WaitTimeService {
     }
 
     /// Map ThemeParks.wiki response → ParkLiveDTO (our internal contract).
-    private func buildParkLiveDTO(parkId: String, tpw: TPWLiveResponse) -> ParkLiveDTO {
+    private static func buildParkLiveDTO(parkId: String, tpw: TPWLiveResponse) -> ParkLiveDTO {
         let formatter = ISO8601DateFormatter()
         let nowString = formatter.string(from: Date())
 
@@ -345,10 +371,10 @@ actor WaitTimeService {
                     rideId:                 entry.id,
                     name:                   entry.name,
                     land:                   "",        // not in TPW live response
-                    status:                 mapStatus(entry.status),
+                    status:                 Self.mapStatus(entry.status),
                     waitMinutes:            entry.queue?.standby?.waitTime,
                     singleRiderWaitMinutes: entry.queue?.singleRider?.waitTime,
-                    lightningLaneAvailable: entry.queue?.paidReturnTime != nil,
+                    lightningLaneAvailable: entry.queue?.hasAvailableReturnSlot ?? false,
                     trend:                  "STABLE",
                     trendDeltaMinutes:      0,
                     lastUpdatedAt:          entry.lastUpdated ?? nowString
@@ -366,7 +392,7 @@ actor WaitTimeService {
         )
     }
 
-    private func mapStatus(_ raw: String?) -> String {
+    private static func mapStatus(_ raw: String?) -> String {
         switch raw?.uppercased() {
         case "OPERATING":     return "OPERATING"
         case "DOWN":          return "DOWN"
