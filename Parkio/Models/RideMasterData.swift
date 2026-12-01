@@ -271,8 +271,12 @@ enum RideMasterData {
 
     private static let aliasByName: [String: [String]] = {
         var map: [String: [String]] = [:]
+        // Two parks can share a name (Haunted Mansion, it's a small world); merge so
+        // neither park's aliases are dropped.
         for a in all where !a.aliases.isEmpty {
-            map[a.name] = a.aliases
+            for alias in a.aliases where !(map[a.name]?.contains(alias) ?? false) {
+                map[a.name, default: []].append(alias)
+            }
         }
         return map
     }()
@@ -301,9 +305,11 @@ private extension RideMasterData {
            park: .magicKingdom, land: "Adventureland",
            type: .ride, outdoor: false, map: 2, seed: true),
 
+        // Holiday overlay: ThemeParks.wiki lists it as "Jingle Cruise" in the season.
         MA("Jungle Cruise",
            park: .magicKingdom, land: "Adventureland",
-           type: .ride, outdoor: true, map: 2, seed: true),
+           type: .ride, outdoor: true, map: 2, seed: true,
+           aliases: ["Jingle Cruise"]),
 
         MA("Magic Carpets of Aladdin",
            park: .magicKingdom, land: "Adventureland",
@@ -876,10 +882,11 @@ private extension RideMasterData {
            park: .disneyland, land: "New Orleans Square",
            type: .ride, outdoor: false, map: 2, seed: true),
 
+        // Holiday overlay: "Haunted Mansion Holiday" in the feed during the season.
         MA("Haunted Mansion",
            park: .disneyland, land: "New Orleans Square",
            type: .ride, outdoor: false, map: 1, seed: true,
-           aliases: ["The Haunted Mansion"]),
+           aliases: ["The Haunted Mansion", "Haunted Mansion Holiday"]),
 
         // ── Critter Country ───────────────────────────────────────────────────
         MA("The Many Adventures of Winnie the Pooh",
@@ -912,10 +919,12 @@ private extension RideMasterData {
            park: .disneyland, land: "Fantasyland",
            type: .ride, outdoor: true, map: 1, seed: true),
 
+        // Holiday overlay: the feed's name is literally "it's a small world" Holiday,
+        // straight double quotes included.
         MA("It's a Small World",
            park: .disneyland, land: "Fantasyland",
            type: .ride, outdoor: false, map: 3, seed: true,
-           aliases: ["it's a small world"]),
+           aliases: ["it's a small world", "\"it's a small world\" Holiday"]),
 
         MA("Peter Pan's Flight",
            park: .disneyland, land: "Fantasyland",
@@ -1050,13 +1059,17 @@ private extension RideMasterData {
            park: .californiaAdventure, land: "Cars Land",
            type: .ride, outdoor: true, map: 1, seed: true),
 
+        // Holiday overlay: "Luigi's Joy to the Whirl" in the feed during the season.
         MA("Luigi's Rollickin' Roadsters",
            park: .californiaAdventure, land: "Cars Land",
-           type: .ride, outdoor: true, map: 3, seed: true),
+           type: .ride, outdoor: true, map: 3, seed: true,
+           aliases: ["Luigi's Joy to the Whirl"]),
 
+        // Holiday overlay: "Mater's Jingle Jamboree" in the feed during the season.
         MA("Mater's Junkyard Jamboree",
            park: .californiaAdventure, land: "Cars Land",
-           type: .ride, outdoor: true, map: 3, seed: true),
+           type: .ride, outdoor: true, map: 3, seed: true,
+           aliases: ["Mater's Jingle Jamboree"]),
 
         // ── Pixar Pier ────────────────────────────────────────────────────────
         MA("Incredicoaster",
