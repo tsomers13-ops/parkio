@@ -569,12 +569,11 @@ private extension RideMasterData {
            park: .epcot, land: "World Nature",
            type: .ride, outdoor: false, map: 2, seed: true),
 
-        // Not seeded and no map pin: it has no ride-rating key and is not in the
-        // guest-facing list. Listed so the Lightning Lane table (which names it)
-        // matches a real attraction. ThemeParks.wiki entity id from the live feed.
+        // Seeded (Dec 1 2026 follow-up) so it appears in EPCOT's Shows filter and can be
+        // rated (ep-short-film-festival). No map pin yet. ThemeParks.wiki entity id from the feed.
         MA("Disney and Pixar Short Film Festival",
            park: .epcot, land: "World Celebration",
-           type: .show, outdoor: false, map: nil, seed: false,
+           type: .show, outdoor: false, map: nil, seed: true,
            entityId: "35ed719b-f7f0-488f-8346-4fbf8055d373",
            hasLiveWaitTime: true),
 

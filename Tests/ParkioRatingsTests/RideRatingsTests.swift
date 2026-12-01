@@ -19,7 +19,7 @@ final class RideRatingsTests: XCTestCase {
     // MARK: - Key mapping (like VenueKeyMappingTests)
 
     func testTheGeneratedMappingHasTheExpectedEntries() {
-        XCTAssertEqual(RideRatingKeys.expectedCount, 146)
+        XCTAssertEqual(RideRatingKeys.expectedCount, 147)
         XCTAssertEqual(RideRatingKeys.byStableID.count, RideRatingKeys.expectedCount)
     }
 
@@ -62,6 +62,12 @@ final class RideRatingsTests: XCTestCase {
             XCTAssertEqual(stableID.components(separatedBy: "|").count, 3, stableID)
             XCTAssertTrue(known.contains(stableID), "\(stableID) is not in RideMasterData")
         }
+    }
+
+    func testTheShortFilmFestivalIsRateable() {
+        let id = "EPCOT|World Celebration|Disney and Pixar Short Film Festival"
+        XCTAssertEqual(CommunityRatingService.rideKey(forStableID: id), "ep-short-film-festival")
+        XCTAssertEqual(RideRatingKeys.stableID(forRideKey: "ep-short-film-festival"), id)
     }
 
     func testNoFuzzyMatchingAndReverseLookup() {

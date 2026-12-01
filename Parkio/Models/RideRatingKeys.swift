@@ -5,8 +5,8 @@
 //   npm run ride:keys:swift -- --output <iOS>/Parkio/Models/RideRatingKeys.swift \
 //                              --sidecar <iOS>/Tools/RideKeys/RideRatingKeys.json
 //
-// sourceSha256: 91a19470d86e93cf26323f0b2340ce901a14f6b6b36b88e4e2771de89376d3f9
-// entries: 146
+// sourceSha256: c9d8f67ef3b5423e46d1edcd97d18e3baa344ac066a061993cbc7dd116d118aa
+// entries: 147
 //
 // rideKey is the Website-owned immutable identity a shared ride rating is
 // filed against. It is NOT a slug, NOT a stableID and NOT a display name, and
@@ -92,6 +92,7 @@ enum RideRatingKeys {
         "Disneyland|Tomorrowland|Space Mountain": "dl-space-mountain",
         "Disneyland|Tomorrowland|Star Tours – The Adventures Continue": "dl-star-tours-the-adventures-continue",
         "EPCOT|World Celebration|Disney Character Spot": "ep-disney-character-spot",
+        "EPCOT|World Celebration|Disney and Pixar Short Film Festival": "ep-short-film-festival",
         "EPCOT|World Celebration|Figment at ImageWorks": "ep-figment-at-imageworks",
         "EPCOT|World Celebration|Journey Into Imagination With Figment": "ep-figment",
         "EPCOT|World Celebration|Spaceship Earth": "ep-spaceship-earth",
@@ -168,7 +169,7 @@ enum RideRatingKeys {
     ]
 
     /// Guards against a silent partial regeneration.
-    static let expectedCount = 146
+    static let expectedCount = 147
 
     /// The rideKey for an attraction, or nil when it is not rateable yet.
     static func rideKey(forStableID stableID: String) -> String? {

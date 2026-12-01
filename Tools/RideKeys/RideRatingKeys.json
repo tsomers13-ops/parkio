@@ -1,6 +1,6 @@
 {
-  "sourceSha256": "91a19470d86e93cf26323f0b2340ce901a14f6b6b36b88e4e2771de89376d3f9",
-  "count": 146,
+  "sourceSha256": "c9d8f67ef3b5423e46d1edcd97d18e3baa344ac066a061993cbc7dd116d118aa",
+  "count": 147,
   "byStableID": {
     "Animal Kingdom|Africa|Festival of the Lion King": "ak-festival-of-the-lion-king",
     "Animal Kingdom|Africa|Gorilla Falls Exploration Trail": "ak-gorilla-falls-exploration-trail",
@@ -75,6 +75,7 @@
     "Disneyland|Tomorrowland|Space Mountain": "dl-space-mountain",
     "Disneyland|Tomorrowland|Star Tours – The Adventures Continue": "dl-star-tours-the-adventures-continue",
     "EPCOT|World Celebration|Disney Character Spot": "ep-disney-character-spot",
+    "EPCOT|World Celebration|Disney and Pixar Short Film Festival": "ep-short-film-festival",
     "EPCOT|World Celebration|Figment at ImageWorks": "ep-figment-at-imageworks",
     "EPCOT|World Celebration|Journey Into Imagination With Figment": "ep-figment",
     "EPCOT|World Celebration|Spaceship Earth": "ep-spaceship-earth",

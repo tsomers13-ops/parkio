@@ -72,6 +72,7 @@ final class ShowAuditTests: XCTestCase {
             (.magicKingdom, "Hall of Presidents"),
             (.magicKingdom, "Liberty Belle Riverboat"),
             (.epcot, "Turtle Talk with Crush"),
+            (.epcot, "Disney and Pixar Short Film Festival"),
             (.hollywoodStudios, "Indiana Jones Epic Stunt Spectacular!"),
             (.animalKingdom, "Gorilla Falls Exploration Trail"),
             (.animalKingdom, "Maharajah Jungle Trek"),
@@ -97,6 +98,18 @@ final class ShowAuditTests: XCTestCase {
             XCTAssertTrue(a.shouldSeed, name)
             XCTAssertTrue(Park.magicKingdom.lands.contains(land), "\(land) is not a Magic Kingdom land")
         }
+    }
+
+    func testTheShortFilmFestivalIsAnEpcotShowInTheShowsFilter() throws {
+        let a = try XCTUnwrap(master(.epcot, "Disney and Pixar Short Film Festival"))
+        XCTAssertTrue(a.shouldSeed)
+        XCTAssertEqual(a.type, .show)
+        XCTAssertEqual(a.land, "World Celebration")
+        XCTAssertTrue(a.hasLiveWaitTime)
+        XCTAssertEqual(a.themeparksEntityId, "35ed719b-f7f0-488f-8346-4fbf8055d373")
+        XCTAssertTrue(AttractionCategoryFilter.shows.allowedTypes?.contains(a.type) == true)
+        XCTAssertTrue(RideSeeder.canonicalRideIDs.contains(a.stableID))
+        XCTAssertEqual(a.lightningLane, .multiPass)
     }
 
     func testCarouselOfProgressBecomesAShowWithoutChangingItsStableID() throws {
@@ -136,6 +149,7 @@ final class ShowAuditTests: XCTestCase {
             "Gorilla Falls Exploration Trail", "Maharajah Jungle Trek", "Wildlife Express Train",
             "Swiss Family Treehouse", "Enchanted Tales with Belle", "Festival of Fantasy Parade",
             "Happily Ever After", "Mickey's Magical Friendship Faire",
+            "Disney and Pixar Short Film Festival",
         ]
 
         // An install from before the audit: every other seed is present.
