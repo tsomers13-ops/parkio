@@ -41,24 +41,73 @@ private struct ShowTimeCapsules: View {
     }
 }
 
-private struct ShowEntryRow: View {
+/// Calendar button that puts one of the show's remaining times today on My Day.
+/// Same pattern as HolidayAddShowMenu: a time already on My Day shows a check mark and
+/// taps off again; the icon is a checkmark badge when any time is on the list.
+private struct ShowAddToMyDayMenu: View {
     let entry: LiveShowEntry
-    let accent: Color
+    let park: Park
+
+    @Environment(MyDayStore.self) private var myDay
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Text(entry.mark)
-                Text(entry.name)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(AppColor.textPrimary)
-                    .lineLimit(2)
-            }
-            ShowTimeCapsules(labels: entry.labels, accent: accent)
+        let candidates = zip(entry.times, entry.labels).map { time, label in
+            (label: label, item: ShowtimeMyDay.item(for: entry, at: time, park: park))
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(entry.name), \(entry.labels.joined(separator: ", "))")
+        Menu {
+            ForEach(Array(candidates.enumerated()), id: \.offset) { _, candidate in
+                if myDay.containsShowtime(candidate.item) {
+                    Button {
+                        myDay.removeShowtime(candidate.item)
+                        AppHaptic.light()
+                    } label: {
+                        Label("\(candidate.label) · on My Day", systemImage: "checkmark")
+                    }
+                } else {
+                    Button(candidate.label) {
+                        myDay.addShowtime(candidate.item)
+                        AppHaptic.light()
+                    }
+                }
+            }
+        } label: {
+            let added = candidates.contains { myDay.containsShowtime($0.item) }
+            Image(systemName: added ? "calendar.badge.checkmark" : "calendar.badge.plus")
+                .font(.body.weight(.semibold))
+                .frame(width: 32, height: 32)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Add \(entry.name) to My Day")
+        .accessibilityHint("Choose a showtime")
+        .accessibilityIdentifier("parkio.showtimes.addToMyDay")
+    }
+}
+
+private struct ShowEntryRow: View {
+    let entry: LiveShowEntry
+    let park: Park
+
+    private var accent: Color { park.accentColor }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: AppSpacing.sm) {
+            // The name and times read as one element; the add button is its own.
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Text(entry.mark)
+                    Text(entry.name)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(AppColor.textPrimary)
+                        .lineLimit(2)
+                }
+                ShowTimeCapsules(labels: entry.labels, accent: accent)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(entry.name), \(entry.labels.joined(separator: ", "))")
+
+            ShowAddToMyDayMenu(entry: entry, park: park)
+        }
     }
 }
 
@@ -93,7 +142,7 @@ struct ShowtimesTodaySection: View {
                             .accessibilityIdentifier("parkio.showtimes.seeAll")
                         }
                         ForEach(entries.prefix(4)) { entry in
-                            ShowEntryRow(entry: entry, accent: park.accentColor)
+                            ShowEntryRow(entry: entry, park: park)
                             if entry.id != entries.prefix(4).last?.id { Divider() }
                         }
                         ThemeParksAttribution()
@@ -129,7 +178,7 @@ struct ShowtimesTodayListView: View {
                             .foregroundStyle(AppColor.textSecondary)
                     }
                     ForEach(entries) { entry in
-                        ShowEntryRow(entry: entry, accent: park.accentColor)
+                        ShowEntryRow(entry: entry, park: park)
                             .padding(AppSpacing.md)
                             .background(AppColor.card, in: RoundedRectangle(cornerRadius: AppRadius.lg))
                     }

@@ -22,6 +22,13 @@ enum UITestConfiguration {
         #endif
     }
 
+    /// Serve a fixed "Showtimes today" list (no network): one show matching a real
+    /// attraction at +5, +65 and +125 minutes from launch.
+    static var stubsShowtimes: Bool {
+        isRunningUITests
+            && ProcessInfo.processInfo.arguments.contains("-parkio-stub-showtimes")
+    }
+
     /// Answer every ratings request from an in-memory stub instead of parkio.info.
     static var stubsRatings: Bool {
         isRunningUITests

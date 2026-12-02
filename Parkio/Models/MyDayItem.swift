@@ -164,6 +164,11 @@ struct MyDayItem: Identifiable, Codable, Equatable {
     /// "festival:booth:…"). Stops the same showtime or booth being added
     /// twice, and marks the item for removal after December 30, 2026.
     var festivalKey: String? = nil
+
+    /// Set only for a show added from "Showtimes today" on Home
+    /// ("showtime:<park>:<entry id>:<ISO 8601 time>"). Stops the same show at the
+    /// same time being added twice. Optional, so lists saved before it existed still load.
+    var showtimeKey: String? = nil
 }
 
 // MARK: - MyDayItem + section
@@ -207,9 +212,20 @@ final class MyDayStore {
     // MARK: Init
 
     /// `saveURL` is only passed by tests, so they never touch the real list.
-    init(saveURL: URL = URL.documentsDirectory.appending(path: "MyDayItems.json")) {
+    init(saveURL: URL = MyDayStore.defaultSaveURL) {
         self.saveURL = saveURL
         load()
+    }
+
+    /// Documents/MyDayItems.json. A UI-test run that stubs showtimes uses a throwaway
+    /// file instead, so tests start empty and never touch a real list (DEBUG only).
+    nonisolated static var defaultSaveURL: URL {
+        #if DEBUG
+        if UITestConfiguration.stubsShowtimes {
+            return FileManager.default.temporaryDirectory.appending(path: "MyDayItems-uitest-\(UUID().uuidString).json")
+        }
+        #endif
+        return URL.documentsDirectory.appending(path: "MyDayItems.json")
     }
 
     // MARK: - Computed properties
@@ -236,6 +252,38 @@ final class MyDayStore {
         var item     = MyDayItem(title: name, type: .ride, land: land, parkId: parkId)
         item.rideId  = rideId
         items.append(item)
+        save()
+    }
+
+    // MARK: Showtimes today
+
+    /// The same show at the same time already on the list from any source: the
+    /// same showtime key, or a festival (or other) item with the same title
+    /// (case-insensitive) and the same scheduled time.
+    private func showtimeMatches(_ item: MyDayItem) -> (MyDayItem) -> Bool {
+        { existing in
+            if let key = item.showtimeKey, existing.showtimeKey == key { return true }
+            guard let time = item.scheduledTime, existing.scheduledTime == time else { return false }
+            return existing.title.caseInsensitiveCompare(item.title) == .orderedSame
+        }
+    }
+
+    /// Add a show from "Showtimes today". False when it is already there.
+    @discardableResult
+    func addShowtime(_ item: MyDayItem) -> Bool {
+        guard item.showtimeKey != nil, !containsShowtime(item) else { return false }
+        items.append(item)
+        save()
+        return true
+    }
+
+    func containsShowtime(_ item: MyDayItem) -> Bool {
+        items.contains(where: showtimeMatches(item))
+    }
+
+    /// Takes the show off My Day, including a festival item for the same show and time.
+    func removeShowtime(_ item: MyDayItem) {
+        items.removeAll(where: showtimeMatches(item))
         save()
     }
 

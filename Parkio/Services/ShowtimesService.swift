@@ -23,6 +23,12 @@ actor ShowtimesService {
 
     init(baseURL: URL = ParkioAPI.baseURL, fetch: Fetch? = nil) {
         self.baseURL = baseURL
+        #if DEBUG
+        if fetch == nil, UITestConfiguration.stubsShowtimes {
+            self.fetch = { _ in Self.uiTestStubBody() }
+            return
+        }
+        #endif
         self.fetch = fetch ?? { url in
             var request = URLRequest(url: url, timeoutInterval: 15)
             request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -33,6 +39,18 @@ actor ShowtimesService {
             return data
         }
     }
+
+    #if DEBUG
+    /// UI tests only: one show at +5, +65 and +125 minutes (park-local ISO 8601).
+    static func uiTestStubBody(now: Date = Date()) -> Data {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        formatter.timeZone = LiveShowtimes.timeZone(for: .epcot)
+        let times = [5, 65, 125].map { "\"" + formatter.string(from: now.addingTimeInterval(Double($0) * 60)) + "\"" }
+        let json = #"{"events":[{"id":"stub-luminous","name":"Luminous The Symphony of Us","type":"show","showtimes":[\#(times.joined(separator: ","))]}]}"#
+        return Data(json.utf8)
+    }
+    #endif
 
     /// `/api/parks/epcot/live/` — the website runs with trailing slashes.
     static func path(for park: Park) -> String { "/api/parks/\(park.backendId)/live/" }
