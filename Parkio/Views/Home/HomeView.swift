@@ -230,6 +230,121 @@ struct HomeView: View {
         selectedDiningRide = parkRides.first { $0.id == recommendation.venue.stableID }
     }
 
+    /// Festival of the Holidays card and wish-list link (EPCOT only, through Dec 30).
+    @ViewBuilder
+    private var homeFestivalBlock: some View {
+        // ── Festival of the Holidays (EPCOT, through Dec 30) ───
+        // Shows tonight's Candlelight narrator; renders nothing
+        // for other parks or once the festival is over.
+        if selectedPark == .epcot, EpcotHolidayFestival.isActive() {
+            HolidayFestivalHomeCard(park: selectedPark)
+                .padding(.horizontal, AppSpacing.screenEdge)
+            // Only when something is wished; sits under the card, which is unchanged.
+            HolidayFestivalWishListLink(park: selectedPark)
+                .padding(.horizontal, AppSpacing.screenEdge)
+        }
+    }
+
+    /// Log Park Day button.
+    @ViewBuilder
+    private var homeLogParkDayButton: some View {
+        // ── Log Park Day button ────────────────────────────────
+        // Prominent labeled action directly below the park selector
+        // so it stays anchored to the active park context.
+        HomeLogParkDayButton {
+            AppHaptic.light()
+            showLogParkDay = true
+        }
+        .padding(.horizontal, AppSpacing.screenEdge)
+        .accessibilityIdentifier("parkio.home.logParkDayButton")
+    }
+
+    /// Showtimes today (live).
+    @ViewBuilder
+    private var homeShowtimesSection: some View {
+        // ── Showtimes today (live, from Parkio's API) ──────────
+        // Hidden when nothing is left today or the request failed.
+        ShowtimesTodaySection(park: selectedPark)
+            .padding(.horizontal, AppSpacing.screenEdge)
+    }
+
+    /// First-launch guidance card.
+    @ViewBuilder
+    private var homeFirstLaunchCard: some View {
+        // ── First-launch guidance card ─────────────────────────
+        // Visible immediately when the user has zero ride logs and
+        // has not previously dismissed the first-ride orientation.
+        // Shares hasDismissedFirstRideNudge so dismissal is stored
+        // permanently and neither the card nor the in-card nudge
+        // reappear once the user taps away.
+        if allRideLogs.isEmpty && !hasDismissedFirstRideNudge {
+            HomeFirstLaunchCard(
+                park: selectedPark,
+                onGetStarted: { showAttractionsList = true },
+                onDismiss: {
+                    withAnimation(AppMotion.standard) {
+                        hasDismissedFirstRideNudge = true
+                    }
+                    AppHaptic.light()
+                }
+            )
+            .padding(.horizontal, AppSpacing.screenEdge)
+            .transition(.opacity.combined(with: .move(edge: .top)))
+        }
+    }
+
+    /// Best Next Ride card and streak banner.
+    @ViewBuilder
+    private var homeBestNextRideGroup: some View {
+        // ── Best Next Ride card + streak banner ────────────────
+        // Grouped in a tight VStack so the banner sits flush
+        // below the card without a full sectionGap in between.
+        VStack(spacing: AppSpacing.sm) {
+            if let best = bestNextRide {
+                HomeBestNextRideCard(
+                    ride: best.ride,
+                    state: best.state,
+                    park: selectedPark,
+                    isPlanned: myDayStore.containsRide(best.ride.id),
+                    weather: weatherService.current,
+                    hours: parkHoursService.current,
+                    distanceMeters: bestNextRideDistance,
+                    showFirstRideNudge: showFirstRideNudge,
+                    onNudgeDismiss: {
+                        withAnimation(AppMotion.standard) {
+                            hasDismissedFirstRideNudge = true
+                        }
+                    },
+                    onShowOnMap: {
+                        coordinator.showOnMap(rideId: best.ride.id)
+                    },
+                    onAddToMyDay: {
+                        addRideToMyDay(best.ride)
+                    }
+                )
+            } else {
+                HomeBestNextRideEmptyCard(
+                    park: selectedPark,
+                    hasRides: !parkRides.isEmpty
+                ) {
+                    showAttractionsList = true
+                }
+            }
+
+            // Streak banner — appears directly below the card,
+            // animated in from the top, auto-dismissed after 4 s.
+            if let milestone = activeStreakMilestone {
+                RideStreakBanner(
+                    message: streakMessage(for: milestone),
+                    onTap: dismissStreakBanner
+                )
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .padding(.horizontal, AppSpacing.screenEdge)
+        .animation(AppMotion.standard, value: activeStreakMilestone)
+    }
+
     private var parkRides: [Ride] {
         allRides
             .filter { $0.park == selectedPark.rawValue }
@@ -527,100 +642,23 @@ struct HomeView: View {
                             .padding(.horizontal, AppSpacing.screenEdge)
                             .padding(.top, -AppSpacing.md)
 
-                        // ── Festival of the Holidays (EPCOT, through Dec 30) ───
-                        // Shows tonight's Candlelight narrator; renders nothing
-                        // for other parks or once the festival is over.
-                        if selectedPark == .epcot, EpcotHolidayFestival.isActive() {
-                            HolidayFestivalHomeCard(park: selectedPark)
-                                .padding(.horizontal, AppSpacing.screenEdge)
-                            // Only when something is wished; sits under the card, which is unchanged.
-                            HolidayFestivalWishListLink(park: selectedPark)
-                                .padding(.horizontal, AppSpacing.screenEdge)
+                        // ── Card order ─────────────────────────────────────────
+                        // EPCOT: Log Park Day, Festival of the Holidays, Showtimes today,
+                        // Best Next Ride (the welcome card follows it). Every other park
+                        // keeps the original order.
+                        if selectedPark == .epcot {
+                            homeLogParkDayButton
+                            homeFestivalBlock
+                            homeShowtimesSection
+                            homeBestNextRideGroup
+                            homeFirstLaunchCard
+                        } else {
+                            homeFestivalBlock
+                            homeLogParkDayButton
+                            homeShowtimesSection
+                            homeFirstLaunchCard
+                            homeBestNextRideGroup
                         }
-
-                        // ── Log Park Day button ────────────────────────────────
-                        // Prominent labeled action directly below the park selector
-                        // so it stays anchored to the active park context.
-                        HomeLogParkDayButton {
-                            AppHaptic.light()
-                            showLogParkDay = true
-                        }
-                        .padding(.horizontal, AppSpacing.screenEdge)
-                        .accessibilityIdentifier("parkio.home.logParkDayButton")
-
-                        // ── Showtimes today (live, from Parkio's API) ──────────
-                        // Hidden when nothing is left today or the request failed.
-                        ShowtimesTodaySection(park: selectedPark)
-                            .padding(.horizontal, AppSpacing.screenEdge)
-
-                        // ── First-launch guidance card ─────────────────────────
-                        // Visible immediately when the user has zero ride logs and
-                        // has not previously dismissed the first-ride orientation.
-                        // Shares hasDismissedFirstRideNudge so dismissal is stored
-                        // permanently and neither the card nor the in-card nudge
-                        // reappear once the user taps away.
-                        if allRideLogs.isEmpty && !hasDismissedFirstRideNudge {
-                            HomeFirstLaunchCard(
-                                park: selectedPark,
-                                onGetStarted: { showAttractionsList = true },
-                                onDismiss: {
-                                    withAnimation(AppMotion.standard) {
-                                        hasDismissedFirstRideNudge = true
-                                    }
-                                    AppHaptic.light()
-                                }
-                            )
-                            .padding(.horizontal, AppSpacing.screenEdge)
-                            .transition(.opacity.combined(with: .move(edge: .top)))
-                        }
-
-                        // ── Best Next Ride card + streak banner ────────────────
-                        // Grouped in a tight VStack so the banner sits flush
-                        // below the card without a full sectionGap in between.
-                        VStack(spacing: AppSpacing.sm) {
-                            if let best = bestNextRide {
-                                HomeBestNextRideCard(
-                                    ride: best.ride,
-                                    state: best.state,
-                                    park: selectedPark,
-                                    isPlanned: myDayStore.containsRide(best.ride.id),
-                                    weather: weatherService.current,
-                                    hours: parkHoursService.current,
-                                    distanceMeters: bestNextRideDistance,
-                                    showFirstRideNudge: showFirstRideNudge,
-                                    onNudgeDismiss: {
-                                        withAnimation(AppMotion.standard) {
-                                            hasDismissedFirstRideNudge = true
-                                        }
-                                    },
-                                    onShowOnMap: {
-                                        coordinator.showOnMap(rideId: best.ride.id)
-                                    },
-                                    onAddToMyDay: {
-                                        addRideToMyDay(best.ride)
-                                    }
-                                )
-                            } else {
-                                HomeBestNextRideEmptyCard(
-                                    park: selectedPark,
-                                    hasRides: !parkRides.isEmpty
-                                ) {
-                                    showAttractionsList = true
-                                }
-                            }
-
-                            // Streak banner — appears directly below the card,
-                            // animated in from the top, auto-dismissed after 4 s.
-                            if let milestone = activeStreakMilestone {
-                                RideStreakBanner(
-                                    message: streakMessage(for: milestone),
-                                    onTap: dismissStreakBanner
-                                )
-                                .transition(.opacity.combined(with: .move(edge: .top)))
-                            }
-                        }
-                        .padding(.horizontal, AppSpacing.screenEdge)
-                        .animation(AppMotion.standard, value: activeStreakMilestone)
 
                         HomeQuickFilterRow(
                             openNowCount: openRideCount,
