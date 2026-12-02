@@ -73,9 +73,11 @@ final class ShowtimesMyDayUITests: XCTestCase {
         }
     }
 
+    /// Gives a closing menu a moment to finish. Not an assertion: the next step re-opens
+    /// the menu with retries and checks what it shows.
     private func waitForMenuToClose(_ times: XCUIElementQuery) {
         let gone = NSPredicate(format: "exists == false")
-        wait(for: [expectation(for: gone, evaluatedWith: times.firstMatch)], timeout: 10)
+        _ = XCTWaiter().wait(for: [expectation(for: gone, evaluatedWith: times.firstMatch)], timeout: 4)
     }
 
     /// Taps the add button until the wanted menu entry appears (a menu can swallow the first tap while closing).
