@@ -68,3 +68,34 @@ final class LightningLaneLabelTests: XCTestCase {
         XCTAssertEqual(size(.none), .zero)
     }
 }
+
+// MARK: - Home "Up Next" rows
+
+@MainActor
+final class UpNextLightningLaneTests: XCTestCase {
+
+    private func width(_ stableID: String) -> CGFloat {
+        let renderer = ImageRenderer(content:
+            HomeRidePreviewCaption(land: "Tomorrowland", statusText: "Short", statusColor: .green, stableID: stableID)
+                .fixedSize())
+        renderer.scale = 1
+        return renderer.uiImage?.size.width ?? 0
+    }
+
+    func testAMultiPassRideDrawsTheLabelAndANoTierRideDoesNot() {
+        let multi = width("Magic Kingdom|Tomorrowland|Space Mountain")
+        let none  = width("Magic Kingdom|Tomorrowland|Astro Orbiter")
+        XCTAssertGreaterThan(none, 0)
+        XCTAssertGreaterThan(multi, none + 20, "the Multi Pass capsule should add width")
+    }
+
+    func testTheRowUsesTheStaticLabelAndNotTheLiveFlag() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Parkio/Views/Home/HomeDashboardComponents.swift")
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else { throw XCTSkip("source not readable") }
+        XCTAssertTrue(text.contains("LightningLaneLabel(stableID: stableID)"))
+        XCTAssertTrue(text.contains("stableID: ride.id"))
+        XCTAssertFalse(text.contains("lightningLaneAvailable"))
+    }
+}

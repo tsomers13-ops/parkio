@@ -875,6 +875,28 @@ struct HomeUpNextPreviewCard: View {
     }
 }
 
+/// The line under an Up Next ride name: land · status, then the static Lightning Lane label
+/// (Multi Pass / Single Pass; nothing for a ride with none). Never live availability.
+struct HomeRidePreviewCaption: View {
+    let land: String
+    let statusText: String
+    let statusColor: Color
+    let stableID: String
+
+    var body: some View {
+        HStack(spacing: AppSpacing.xs) {
+            Text(land)
+                .lineLimit(1)
+            Text("·")
+            Text(statusText)
+                .foregroundStyle(statusColor)
+            LightningLaneLabel(stableID: stableID)
+        }
+        .font(.caption)
+        .foregroundStyle(AppColor.textTertiary)
+    }
+}
+
 private struct HomeRidePreviewRow: View {
     let ride: Ride
     let state: LiveRideState?
@@ -951,15 +973,9 @@ private struct HomeRidePreviewRow: View {
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
 
-                    HStack(spacing: AppSpacing.xs) {
-                        Text(ride.land)
-                            .lineLimit(1)
-                        Text("·")
-                        Text(statusText)
-                            .foregroundStyle(waitColor)
-                    }
-                    .font(.caption)
-                    .foregroundStyle(AppColor.textTertiary)
+                    HomeRidePreviewCaption(
+                        land: ride.land, statusText: statusText, statusColor: waitColor, stableID: ride.id
+                    )
                 }
 
                 Spacer(minLength: AppSpacing.sm)
