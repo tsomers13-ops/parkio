@@ -42,15 +42,17 @@ final class ShowtimesMyDayUITests: XCTestCase {
         XCTAssertTrue(times.firstMatch.waitForExistence(timeout: 5), "the showtime menu did not open")
         XCTAssertEqual(times.count, 3, "one entry per remaining time")
         times.element(boundBy: 0).tap()
+        waitForMenuToClose(times)
 
-        // Opening the menu again shows the first time checked.
-        add.tap()
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'on My Day'")).firstMatch
-            .waitForExistence(timeout: 5), "the added time is not marked on My Day")
-        app.buttons.matching(NSPredicate(format: "label CONTAINS 'on My Day'")).firstMatch.tap()   // remove…
-        add.tap()
-        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label CONTAINS 'on My Day'")).count, 0)
-        times.element(boundBy: 0).tap()                                                            // …and add again
+        // Opening the menu again shows the first time checked; tapping it removes it, and it can be re-added.
+        let marked = app.buttons.matching(NSPredicate(format: "label CONTAINS 'on My Day'"))
+        openMenu(add, until: marked.firstMatch)
+        marked.firstMatch.tap()                                   // remove…
+        waitForMenuToClose(times)
+        openMenu(add, until: times.firstMatch)
+        XCTAssertEqual(marked.count, 0, "removing should clear the check mark")
+        times.element(boundBy: 0).tap()                           // …and add again
+        waitForMenuToClose(times)
 
         app.tabBars.buttons["My Day"].tap()
         let title = app.staticTexts["Luminous The Symphony of Us"].firstMatch
@@ -69,5 +71,19 @@ final class ShowtimesMyDayUITests: XCTestCase {
                 XCTAssertLessThan(title.frame.minY, h.frame.minY, "the show falls under \(other)")
             }
         }
+    }
+
+    private func waitForMenuToClose(_ times: XCUIElementQuery) {
+        let gone = NSPredicate(format: "exists == false")
+        wait(for: [expectation(for: gone, evaluatedWith: times.firstMatch)], timeout: 10)
+    }
+
+    /// Taps the add button until the wanted menu entry appears (a menu can swallow the first tap while closing).
+    private func openMenu(_ add: XCUIElement, until entry: XCUIElement) {
+        for _ in 0..<3 where !entry.exists {
+            add.tap()
+            _ = entry.waitForExistence(timeout: 4)
+        }
+        XCTAssertTrue(entry.exists, "the showtime menu did not show the expected entry")
     }
 }
