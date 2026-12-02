@@ -643,22 +643,21 @@ struct HomeView: View {
                             .padding(.top, -AppSpacing.md)
 
                         // ── Card order ─────────────────────────────────────────
-                        // EPCOT: Log Park Day, Festival of the Holidays, Showtimes today,
-                        // Best Next Ride (the welcome card follows it). Every other park
-                        // keeps the original order.
+                        // The Welcome card follows the Best Next Ride card on every park.
+                        // EPCOT also puts Log Park Day first, then the festival card and
+                        // Showtimes today; the other parks show the festival card (nothing
+                        // for them), Log Park Day, then Showtimes today.
                         if selectedPark == .epcot {
                             homeLogParkDayButton
                             homeFestivalBlock
                             homeShowtimesSection
-                            homeBestNextRideGroup
-                            homeFirstLaunchCard
                         } else {
                             homeFestivalBlock
                             homeLogParkDayButton
                             homeShowtimesSection
-                            homeFirstLaunchCard
-                            homeBestNextRideGroup
                         }
+                        homeBestNextRideGroup
+                        homeFirstLaunchCard
 
                         HomeQuickFilterRow(
                             openNowCount: openRideCount,
