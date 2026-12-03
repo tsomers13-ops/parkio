@@ -89,6 +89,8 @@ struct MyDayView: View {
     @State private var isAddingItem:      Bool           = false
     @State private var editingTimeItem:   MyDayItem?     = nil
     @State private var collapsedSections: Set<MyDaySection> = []
+    /// Re-read every minute so a show that has gone past turns "Missed" without a relaunch.
+    @State private var clock: Date = MyDayClock.now
 
     /// Persisted flag: user has read and dismissed the Smart explanation card.
     /// Stored in UserDefaults so it survives app restarts.
@@ -115,7 +117,13 @@ struct MyDayView: View {
             .navigationBarTitleDisplayMode(.large)
             .toolbar { toolbarContent }
             // Festival of the Holidays items leave My Day after Dec 30.
-            .onAppear { store.pruneFestivalItems() }
+            .onAppear { store.pruneFestivalItems(); clock = MyDayClock.now }
+            .task {
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(60))
+                    clock = MyDayClock.now
+                }
+            }
             .sheet(isPresented: $isAddingItem) {
                 AddMyDayItemSheet(park: selectedPark) { item in
                     withAnimation(AppMotion.standard) { store.add(item) }
@@ -216,6 +224,7 @@ struct MyDayView: View {
                             item:        item,
                             matchedRide: matchedRide(for: item),
                             isTopPick:   item.id == topPickId,
+                            isMissed:    item.isMissed(now: clock),
                             onToggle:    { withAnimation(AppMotion.quick) { handleToggle(item: item) }; AppHaptic.light() },
                             onSetTime:   { editingTimeItem = item },
                             onShowOnMap: item.rideId != nil && isItemMapVisible(item)
@@ -422,7 +431,7 @@ struct MyDayView: View {
     private var statsRow: some View {
         HStack {
             HStack(spacing: AppSpacing.sm) {
-                statBubble(count: store.remainingCount,
+                statBubble(count: store.remainingCount(now: clock),
                            label: "remaining",
                            color: AppColor.textPrimary)
                 statBubble(count: store.completedCount,
@@ -918,6 +927,9 @@ private struct MyDayItemRow: View {
     /// True when this row is the top smart-sort pick in the Anytime section.
     /// Defaults to false so all existing call sites compile without change.
     var isTopPick:   Bool          = false
+    /// A past show or character item that was not marked done. Passed in (not read here)
+    /// so the row redraws when the minute ticks over.
+    var isMissed:    Bool          = false
     /// Called when the user taps the checkmark button or triggers the leading swipe.
     /// MyDayView owns this closure and routes it through handleToggle(item:) so that
     /// RideLog creation/deletion is handled alongside the store.toggle() call.
@@ -1039,9 +1051,9 @@ private struct MyDayItemRow: View {
                 }
 
                 // Title
-                Text(item.title)
+                Text(item.displayTitle)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(item.isChecked
+                    .foregroundStyle(item.isChecked || isMissed
                                      ? AppColor.textTertiary
                                      : AppColor.textPrimary)
                     .strikethrough(item.isChecked, color: AppColor.textTertiary)
@@ -1101,8 +1113,9 @@ private struct MyDayItemRow: View {
         .background(AppColor.card)
         .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
         .shadow(color: .black.opacity(0.04), radius: 3, x: 0, y: 1)
-        .opacity(item.isChecked ? 0.65 : 1.0)
+        .opacity(item.isChecked || isMissed ? 0.65 : 1.0)
         .animation(AppMotion.quick, value: item.isChecked)
+        .animation(AppMotion.quick, value: isMissed)
         .animation(AppMotion.standard, value: isTopPick)
         // Long-press context menu
         .contextMenu {
@@ -1152,6 +1165,17 @@ private struct MyDayItemRow: View {
                     .foregroundStyle(AppColor.textSecondary)
                     .labelStyle(.titleAndIcon)
             }
+
+            // A past show that was never marked done. Tapping the circle still completes it.
+            if isMissed {
+                Text("Missed")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(AppColor.textSecondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(AppColor.skeleton, in: Capsule())
+                    .accessibilityIdentifier("parkio.myday.missed")
+            }
         }
         .font(.caption)
         .lineLimit(1)
@@ -1191,7 +1215,7 @@ private struct TimePickerSheet: View {
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(item.type.color)
                     }
-                    Text(item.title)
+                    Text(item.displayTitle)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(AppColor.textPrimary)
                     Spacer()

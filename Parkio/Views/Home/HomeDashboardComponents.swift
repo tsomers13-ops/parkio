@@ -1110,7 +1110,7 @@ private struct HomeMyDayPreviewRow: View {
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(item.title)
+                    Text(item.displayTitle)
                         .font(.subheadline.weight(item.isChecked ? .regular : .semibold))
                         .foregroundStyle(item.isChecked ? AppColor.textTertiary : AppColor.textPrimary)
                         .lineLimit(1)

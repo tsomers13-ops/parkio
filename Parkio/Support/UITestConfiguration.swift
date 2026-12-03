@@ -22,6 +22,15 @@ enum UITestConfiguration {
         #endif
     }
 
+    /// Minutes added to My Day's clock (`-parkio-clock-offset-minutes 60`), so a UI test can
+    /// let a show go past without waiting. 0 unless set.
+    static var clockOffsetMinutes: Int {
+        guard isRunningUITests else { return 0 }
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: "-parkio-clock-offset-minutes"), i + 1 < args.count else { return 0 }
+        return Int(args[i + 1]) ?? 0
+    }
+
     /// Serve a fixed "Showtimes today" list (no network): one show matching a real
     /// attraction at +5, +65 and +125 minutes from launch.
     static var stubsShowtimes: Bool {

@@ -47,7 +47,8 @@ actor ShowtimesService {
         formatter.formatOptions = [.withInternetDateTime]
         formatter.timeZone = LiveShowtimes.timeZone(for: .epcot)
         let times = [5, 65, 125].map { "\"" + formatter.string(from: now.addingTimeInterval(Double($0) * 60)) + "\"" }
-        let json = #"{"events":[{"id":"stub-luminous","name":"Luminous The Symphony of Us","type":"show","showtimes":[\#(times.joined(separator: ","))]}]}"#
+        let later = [6, 66, 126].map { "\"" + formatter.string(from: now.addingTimeInterval(Double($0) * 60)) + "\"" }
+        let json = #"{"events":[{"id":"stub-luminous","name":"Luminous The Symphony of Us","type":"show","showtimes":[\#(times.joined(separator: ","))]},{"id":"stub-philharmonic","name":"Main Street Philharmonic at Main Street, U.S.A.","type":"show","showtimes":[\#(later.joined(separator: ","))]}]}"#
         return Data(json.utf8)
     }
     #endif

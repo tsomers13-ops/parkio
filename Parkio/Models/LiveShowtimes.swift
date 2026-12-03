@@ -160,7 +160,8 @@ enum LiveShowtimes {
         for event in events {
             let times = remainingTimes(of: event, now: now, zone: zone)
             guard !times.isEmpty else { continue }
-            let name = cleanName(event.name)
+            // The festival suffix, then a trailing " at <land of this park>".
+            let name = ShowtimeMyDay.cleanTitle(cleanName(event.name), park: park)
             let entry = LiveShowEntry(id: event.id, name: name, isMeet: event.isMeet, times: times,
                                       labels: times.map { label($0, in: zone) })
             // Two events can clean to the same name; keep one with the earlier start.

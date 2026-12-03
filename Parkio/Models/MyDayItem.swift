@@ -187,6 +187,25 @@ extension MyDayItem {
         }
     }
 
+    /// The title as shown: a show or character item saved with a long name such as
+    /// "Main Street Philharmonic at Main Street, U.S.A." reads without the land.
+    /// The saved title is not rewritten.
+    var displayTitle: String {
+        guard type == .show || type == .character,
+              let park = ShowtimeMyDay.park(forBackendID: parkId)
+        else { return title }
+        return ShowtimeMyDay.cleanTitle(title, park: park)
+    }
+
+    /// A show or character item whose time is more than 30 minutes past and which is not
+    /// done. It stops counting as remaining; it is neither checked nor deleted.
+    func isMissed(now: Date = MyDayClock.now) -> Bool {
+        guard type == .show || type == .character, !isChecked, let time = scheduledTime else { return false }
+        return now.timeIntervalSince(time) > MyDayItem.missedGrace
+    }
+
+    static let missedGrace: TimeInterval = 30 * 60
+
     /// Formatted time string for display, e.g. "9:30 AM".
     var formattedTime: String? {
         guard let time = scheduledTime else { return nil }
@@ -194,6 +213,20 @@ extension MyDayItem {
         fmt.dateStyle = .none
         fmt.timeStyle = .short
         return fmt.string(from: time)
+    }
+}
+
+// MARK: - MyDayClock
+
+/// "Now" for My Day's missed-show rule. The real clock, except that a UI-test launch
+/// may shift it (`-parkio-clock-offset-minutes N`, DEBUG only) to see a show go past.
+enum MyDayClock {
+    static var now: Date {
+        #if DEBUG
+        return Date().addingTimeInterval(Double(UITestConfiguration.clockOffsetMinutes) * 60)
+        #else
+        return Date()
+        #endif
     }
 }
 
@@ -230,7 +263,14 @@ final class MyDayStore {
 
     // MARK: - Computed properties
 
-    var remainingCount: Int { items.filter { !$0.isChecked }.count }
+    /// Not done and not missed. A past show or character item stops counting.
+    var remainingCount: Int { remainingCount(now: MyDayClock.now) }
+    func remainingCount(now: Date) -> Int {
+        items.filter { !$0.isChecked && !$0.isMissed(now: now) }.count
+    }
+    func missedCount(now: Date = MyDayClock.now) -> Int {
+        items.filter { $0.isMissed(now: now) }.count
+    }
     var completedCount: Int { items.filter {  $0.isChecked }.count }
 
     // MARK: - CRUD
@@ -264,7 +304,8 @@ final class MyDayStore {
         { existing in
             if let key = item.showtimeKey, existing.showtimeKey == key { return true }
             guard let time = item.scheduledTime, existing.scheduledTime == time else { return false }
-            return existing.title.caseInsensitiveCompare(item.title) == .orderedSame
+            // Old items may carry the long title; compare the shown names.
+            return existing.displayTitle.caseInsensitiveCompare(item.displayTitle) == .orderedSame
         }
     }
 
