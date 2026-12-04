@@ -175,13 +175,27 @@ private struct FestivalBoothSheetContent: View {
                     .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(booth.name)
-                    .font(.title3.bold())
-                    .foregroundStyle(AppColor.textPrimary)
-                Text([booth.location, booth.area].compactMap { $0 }.joined(separator: " · "))
+                if let country = booth.country {
+                    // Country first; the booth name sits under it, smaller.
+                    Text(country)
+                        .font(.title2.bold())
+                        .foregroundStyle(AppColor.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(booth.name)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(AppColor.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text(booth.name)
+                        .font(.title3.bold())
+                        .foregroundStyle(AppColor.textPrimary)
+                }
+                Text([booth.locationBelowHeadline, booth.area].compactMap { $0 }.joined(separator: " · "))
                     .font(.subheadline)
                     .foregroundStyle(AppColor.textSecondary)
             }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(booth.spokenName), \([booth.locationBelowHeadline, booth.area].compactMap { $0 }.joined(separator: ", "))")
             Spacer(minLength: 0)
         }
     }
@@ -222,6 +236,10 @@ private struct FestivalSheetItemRow: View {
     let onTasted: () -> Void
     let onFavorite: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// The toggle buttons grow with the text so the larger icons never overlap.
+    @ScaledMetric(relativeTo: .body) private var toggleSize: CGFloat = 34
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: AppSpacing.sm) {
@@ -235,6 +253,14 @@ private struct FestivalSheetItemRow: View {
                         .foregroundStyle(AppColor.textPrimary)
                         .fixedSize(horizontal: true, vertical: false)
                 }
+            }
+            // What is in it; two lines at most here (the sheet is short).
+            if let description = item.description, !description.isEmpty {
+                Text(description)
+                    .font(.caption)
+                    .foregroundStyle(AppColor.textSecondary)
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             if item.price.count > 14 {
                 Text(item.price)
@@ -254,12 +280,24 @@ private struct FestivalSheetItemRow: View {
                 case .none:     EmptyView()
                 }
                 Spacer(minLength: 0)
-                toggle("bookmark", "bookmark.fill", "Wished", entry.wished, accent, onWished)
-                toggle("checkmark.circle", "checkmark.circle.fill", "Tasted", entry.tasted, .green, onTasted)
-                toggle("heart", "heart.fill", "Favorite", entry.favorite, .pink, onFavorite)
+                // At accessibility text sizes the three buttons take their own line.
+                if !dynamicTypeSize.isAccessibilitySize { toggles }
+            }
+            if dynamicTypeSize.isAccessibilitySize {
+                HStack(spacing: AppSpacing.md) {
+                    toggles
+                    Spacer(minLength: 0)
+                }
             }
         }
         .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder
+    private var toggles: some View {
+        toggle("bookmark", "bookmark.fill", "Wished", entry.wished, accent, onWished)
+        toggle("checkmark.circle", "checkmark.circle.fill", "Tasted", entry.tasted, .green, onTasted)
+        toggle("heart", "heart.fill", "Favorite", entry.favorite, .pink, onFavorite)
     }
 
     private func toggle(_ off: String, _ on: String, _ label: String, _ isOn: Bool, _ tint: Color,
@@ -272,7 +310,7 @@ private struct FestivalSheetItemRow: View {
                 .font(.body)
                 .foregroundStyle(isOn ? tint : AppColor.textTertiary)
                 .accessibilityHidden(true)   // symbols such as checkmark.circle speak "Selected" on their own
-                .frame(width: 34, height: 34)
+                .frame(width: toggleSize, height: toggleSize)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

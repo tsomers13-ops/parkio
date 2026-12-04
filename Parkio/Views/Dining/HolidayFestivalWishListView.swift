@@ -76,17 +76,32 @@ private struct WishBoothHeader: View {
     var body: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(booth.name)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(AppColor.textPrimary)
-                    .textCase(nil)
-                if let location = booth.location {
+                if let country = booth.country {
+                    Text(country)
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(AppColor.textPrimary)
+                        .textCase(nil)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(booth.name)
+                        .font(.caption)
+                        .foregroundStyle(AppColor.textSecondary)
+                        .textCase(nil)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text(booth.name)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(AppColor.textPrimary)
+                        .textCase(nil)
+                }
+                if let location = booth.locationBelowHeadline {
                     Text(location)
                         .font(.caption)
                         .foregroundStyle(AppColor.textSecondary)
                         .textCase(nil)
                 }
             }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(booth.spokenName)
             Spacer(minLength: 0)
             HolidayAddBoothButton(booth: booth)
         }
@@ -131,6 +146,7 @@ private struct WishRow: View {
                             .font(.subheadline)
                             .foregroundStyle(AppColor.textPrimary)
                             .frame(maxWidth: .infinity, alignment: .leading)
+                        HolidayItemDescription(text: item.description)
                         Text(item.price)
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(AppColor.textPrimary)
@@ -146,6 +162,7 @@ private struct WishRow: View {
                                 .foregroundStyle(AppColor.textPrimary)
                                 .fixedSize(horizontal: true, vertical: false)
                         }
+                        HolidayItemDescription(text: item.description)
                     }
                     HStack(spacing: 6) {
                         if item.plantBased { tag("Plant-based", .green) }
@@ -157,6 +174,8 @@ private struct WishRow: View {
                         }
                     }
                 }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel([item.name, item.description, item.price].compactMap { $0 }.joined(separator: ", "))
             }
             .accessibilityIdentifier("parkio.festival.wishlist.row")
         }

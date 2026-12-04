@@ -87,11 +87,26 @@ struct HolidayFestivalItemView: View {
                 .font(.title2.weight(.bold))
                 .foregroundStyle(AppColor.textPrimary)
 
+            // What is in it, right under the name; wraps fully.
+            if let description = item.description, !description.isEmpty {
+                Text(description)
+                    .font(.body)
+                    .foregroundStyle(AppColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             VStack(alignment: .leading, spacing: 2) {
+                if let country = booth.country {
+                    Text(country)
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(AppColor.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Text(booth.name)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(AppColor.textPrimary)
-                if let place = item.servedAt ?? booth.location {
+                // The booth's own location is skipped when it only repeats the country above.
+                if let place = item.servedAt ?? booth.locationBelowHeadline {
                     Text(place)
                         .font(.caption)
                         .foregroundStyle(AppColor.textSecondary)

@@ -23,6 +23,26 @@ final class HolidayFestivalTrackerTests: XCTestCase {
 
     private func names(_ items: [FestivalListItem]) -> [String] { items.map(\.item.name) }
 
+    // MARK: Search by country
+
+    func testSearchingACountryFindsThatBoothsItems() {
+        let found = HolidayFestivalTracker.filter(all, search: "Japan", filters: [], entries: [:])
+        XCTAssertFalse(found.isEmpty)
+        XCTAssertTrue(found.allSatisfy { $0.booth.name == "Shi Wasu Holiday Kitchen" })
+        XCTAssertEqual(found.count, all.filter { $0.booth.name == "Shi Wasu Holiday Kitchen" }.count)
+    }
+
+    func testSearchByCountryIsCaseAndAccentInsensitiveAndStillMatchesNames() {
+        XCTAssertFalse(HolidayFestivalTracker.filter(all, search: "FRANCE", filters: [], entries: [:]).isEmpty)
+        XCTAssertFalse(HolidayFestivalTracker.filter(all, search: "Shi Wasu", filters: [], entries: [:]).isEmpty)
+        XCTAssertFalse(HolidayFestivalTracker.filter(all, search: "burger de saumon", filters: [], entries: [:]).isEmpty)
+    }
+
+    func testSearchByACountryTheBoothsShareFindsBoth() {
+        let boothsFound = Set(HolidayFestivalTracker.filter(all, search: "Germany", filters: [], entries: [:]).map(\.booth.name))
+        XCTAssertEqual(boothsFound, ["Bavaria Holiday Kitchen", "Sommerfest"])
+    }
+
     // MARK: Item ids (the key saved state is stored under)
 
     func testEveryItemHasAUniqueStableID() {

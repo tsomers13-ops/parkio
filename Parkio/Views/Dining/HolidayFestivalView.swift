@@ -528,10 +528,23 @@ private struct HolidayBoothCard: View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(booth.name)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(AppColor.textPrimary)
-                    if let location = booth.location {
+                    // A booth with a country leads with it; the booth name sits below, smaller.
+                    // Both wrap at large text sizes — nothing is truncated.
+                    if let country = booth.country {
+                        Text(country)
+                            .font(.title3.weight(.bold))
+                            .foregroundStyle(AppColor.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(booth.name)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(AppColor.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        Text(booth.name)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(AppColor.textPrimary)
+                    }
+                    if let location = booth.locationBelowHeadline {
                         Text(location)
                             .font(.caption)
                             .foregroundStyle(AppColor.textSecondary)
@@ -552,6 +565,8 @@ private struct HolidayBoothCard: View {
                 Spacer(minLength: 0)
                 HolidayAddBoothButton(booth: booth)
             }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(booth.spokenName)
 
             // Food, Drinks and Drinks with alcohol, from the one shared grouping.
             ForEach(booth.itemsByType) { group in
@@ -577,6 +592,24 @@ private struct HolidayBoothCard: View {
         .background(AppColor.card, in: RoundedRectangle(cornerRadius: AppRadius.lg))
         .shadow(color: .black.opacity(0.05), radius: 6, x: 0, y: 2)
         .accessibilityElement(children: .contain)
+    }
+}
+
+// MARK: - Dish description
+
+/// A dish's short description under its name on the festival list and wish list rows.
+/// Wraps fully; draws nothing when the dish has none.
+struct HolidayItemDescription: View {
+    let text: String?
+
+    var body: some View {
+        if let text, !text.isEmpty {
+            Text(text)
+                .font(.footnote)
+                .foregroundStyle(AppColor.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 }
 
@@ -756,6 +789,8 @@ private struct HolidayItemRow: View {
                     .font(.subheadline)
                     .foregroundStyle(AppColor.textPrimary)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                // Name, then the description, then the long price.
+                HolidayItemDescription(text: item.description)
                 Text(item.price)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(AppColor.textPrimary)
@@ -772,6 +807,8 @@ private struct HolidayItemRow: View {
                         .multilineTextAlignment(.trailing)
                         .fixedSize(horizontal: true, vertical: false)
                 }
+                // The way a printed menu lists a dish: what is in it, under the name.
+                HolidayItemDescription(text: item.description)
             }
 
             HStack(spacing: 6) {
@@ -811,7 +848,9 @@ private struct HolidayItemRow: View {
     }
 
     private var accessibilityText: String {
-        var parts = [item.name, item.price]
+        var parts = [item.name]
+        if let description = item.description { parts.append(description) }
+        parts.append(item.price)
         if entry.wished { parts.append("wished") }
         if entry.tasted { parts.append("tasted") }
         if entry.favorite { parts.append("favorite") }

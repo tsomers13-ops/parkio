@@ -90,7 +90,7 @@ enum HolidayFestivalTracker {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
     }
 
-    /// Items matching the search text (item name or booth name) and filters.
+    /// Items matching the search text (item name, booth name or the booth's country) and filters.
     /// Journal-state filters (Wished / Tasted / Favorites) are alternatives —
     /// an item passes if it is in any selected one — while Plant-based and 21+
     /// each narrow the result further.
@@ -106,7 +106,8 @@ enum HolidayFestivalTracker {
         return items.filter { listItem in
             if !query.isEmpty,
                !normalized(listItem.item.name).contains(query),
-               !normalized(listItem.booth.name).contains(query) {
+               !normalized(listItem.booth.name).contains(query),
+               !normalized(listItem.booth.country ?? "").contains(query) {
                 return false
             }
             if !states.isEmpty {

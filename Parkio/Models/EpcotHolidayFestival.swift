@@ -41,6 +41,8 @@ struct HolidayFestivalItem: Identifiable, Hashable, Sendable {
     var alcohol: Alcohol = .none
     /// Where this item is served, when a booth has more than one location.
     var servedAt: String? = nil
+    /// One short description of the dish (what is in it), shown under its name.
+    var description: String? = nil
     /// The id the app computed for this item before the full menus
     /// ("name|servedAt"); nil for items that are new.
     var legacyID: String? = nil
@@ -61,9 +63,12 @@ struct HolidayFestivalBooth: Identifiable, Hashable, Sendable {
     /// The booth's name in the app before the full menus, when it changed.
     let legacyName: String?
     let items: [HolidayFestivalItem]
+    /// The country or region the booth's food is from, when it has one. Shown as the main
+    /// line above the booth name; the dessert, cookie, nut and drink booths have none.
+    var country: String? = nil
 
     init(id: String, area: String, name: String, location: String?, mapNumber: Int?,
-         note: String?, legacyName: String?, items: [HolidayFestivalItem]) {
+         note: String?, legacyName: String?, items: [HolidayFestivalItem], country: String? = nil) {
         self.id = id
         self.area = area
         self.name = name
@@ -72,12 +77,31 @@ struct HolidayFestivalBooth: Identifiable, Hashable, Sendable {
         self.note = note
         self.legacyName = legacyName
         self.items = items
+        self.country = country
     }
 
     /// The same booth with a subset of its items.
     func with(items: [HolidayFestivalItem]) -> HolidayFestivalBooth {
         HolidayFestivalBooth(id: id, area: area, name: name, location: location, mapNumber: mapNumber,
-                             note: note, legacyName: legacyName, items: items)
+                             note: note, legacyName: legacyName, items: items, country: country)
+    }
+
+    /// What a heading says first: the country when there is one, else the booth name.
+    var headline: String { country ?? name }
+
+    /// "France, Le Marché de Noël Holiday Kitchen" when there is a country, else the name.
+    var spokenName: String { country.map { "\($0), \(name)" } ?? name }
+
+    /// The location, unless it only repeats the country ("Mexico" under Mexico).
+    var locationBelowHeadline: String? {
+        guard let location, !location.isEmpty else { return nil }
+        if let country, Self.normalized(location) == Self.normalized(country) { return nil }
+        return location
+    }
+
+    private static func normalized(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 
@@ -145,7 +169,20 @@ enum EpcotHolidayFestival {
         HolidayFestivalShowSpot(letter: "N", name: "Santa Claus Greeting", location: "CommuniCore Hall")
     ]
 
-    static let booths: [HolidayFestivalBooth] = [
+    /// The menu with each booth's country and each dish's description filled in from
+    /// `boothCountries` and `itemDescriptions` (EpcotHolidayFestival+Details.swift).
+    static let booths: [HolidayFestivalBooth] = menuData.map { booth in
+        var booth = booth
+        booth.country = boothCountries[booth.id]
+        let items = booth.items.map { item -> HolidayFestivalItem in
+            var item = item
+            item.description = itemDescriptions[item.id]
+            return item
+        }
+        return booth.with(items: items)
+    }
+
+    private static let menuData: [HolidayFestivalBooth] = [
         HolidayFestivalBooth(
             id: "experimental-prototype-cookies-of-tomorrow", area: "World Celebration", name: "Experimental Prototype Cookies of Tomorrow",
             location: "CommuniCore Hall", mapNumber: 22,

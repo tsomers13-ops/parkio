@@ -21,6 +21,62 @@ final class EpcotHolidayFestivalTests: XCTestCase {
         return calendar.date(from: DateComponents(year: y, month: m, day: d, hour: h, minute: min))!
     }
 
+    // MARK: Countries and descriptions
+
+    func testEveryItemHasANonEmptyDescription() {
+        for item in allItems {
+            XCTAssertFalse((item.description ?? "").trimmingCharacters(in: .whitespaces).isEmpty, item.id)
+        }
+    }
+
+    func testTheDetailTablesMatchTheMenuExactly() {
+        XCTAssertEqual(Set(EpcotHolidayFestival.itemDescriptions.keys), Set(allItems.map(\.id)))
+        XCTAssertEqual(EpcotHolidayFestival.itemDescriptions.count, 172)
+        XCTAssertTrue(Set(EpcotHolidayFestival.boothCountries.keys).isSubset(of: Set(EpcotHolidayFestival.booths.map(\.id))))
+    }
+
+    func testTheSalmonBurgerDescription() throws {
+        let burger = try XCTUnwrap(allItems.first { $0.id == "le-marche-de-noel-holiday-kitchen/burger-de-saumon" })
+        XCTAssertTrue(burger.description?.contains("salmon burger") == true)
+    }
+
+    func testCountriesFollowTheDataAndOnlyTwentyOneBoothsHaveOne() throws {
+        XCTAssertEqual(try booth("Shi Wasu Holiday Kitchen").country, "Japan")
+        XCTAssertEqual(try booth("Le Marché de Noël Holiday Kitchen").country, "France")
+        XCTAssertNil(try booth("Holiday Hearth Desserts").country)
+        XCTAssertNil(try booth("Joffrey's Coffee & Tea Company").country)
+        XCTAssertEqual(EpcotHolidayFestival.booths.filter { $0.country != nil }.count, 21)
+    }
+
+    func testTheHeadlineIsTheCountryAndTheSpokenNameHasBoth() throws {
+        let france = try booth("Le Marché de Noël Holiday Kitchen")
+        XCTAssertEqual(france.headline, "France")
+        XCTAssertEqual(france.spokenName, "France, Le Marché de Noël Holiday Kitchen")
+        let desserts = try booth("Holiday Hearth Desserts")
+        XCTAssertEqual(desserts.headline, "Holiday Hearth Desserts")
+        XCTAssertEqual(desserts.spokenName, "Holiday Hearth Desserts")
+    }
+
+    func testALocationThatRepeatsTheCountryIsDropped() {
+        let repeats = HolidayFestivalBooth(id: "x", area: "World Showcase", name: "Las Posadas", location: "Mexico",
+                                           mapNumber: nil, note: nil, legacyName: nil, items: [], country: "Mexico")
+        XCTAssertNil(repeats.locationBelowHeadline)
+        let other = HolidayFestivalBooth(id: "y", area: "World Showcase", name: "Yukon", location: "Canada Pavilion",
+                                         mapNumber: nil, note: nil, legacyName: nil, items: [], country: "Canada")
+        XCTAssertEqual(other.locationBelowHeadline, "Canada Pavilion")
+        let none = HolidayFestivalBooth(id: "z", area: "World Showcase", name: "Z", location: "Mexico",
+                                        mapNumber: nil, note: nil, legacyName: nil, items: [])
+        XCTAssertEqual(none.locationBelowHeadline, "Mexico")
+    }
+
+    func testIdsNamesAndPricesAreUnchangedByTheNewFields() throws {
+        let burger = try XCTUnwrap(allItems.first { $0.id == "le-marche-de-noel-holiday-kitchen/burger-de-saumon" })
+        XCTAssertEqual(burger.name, "Burger de Saumon")
+        let shiWasu = try booth("Shi Wasu Holiday Kitchen")
+        XCTAssertEqual(shiWasu.id, "shi-wasu-holiday-kitchen")
+        XCTAssertEqual(shiWasu.with(items: Array(shiWasu.items.prefix(1))).country, "Japan", "with(items:) carries the country")
+    }
+
     // MARK: Booths
 
     func testThereAre32BoothsAnd172Items() {
