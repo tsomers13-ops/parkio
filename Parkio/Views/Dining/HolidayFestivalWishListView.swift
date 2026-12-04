@@ -115,6 +115,8 @@ private struct WishRow: View {
     let accent: Color
     let onTasted: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
         HStack(spacing: AppSpacing.sm) {
             Button {
@@ -139,7 +141,7 @@ private struct WishRow: View {
                 HolidayFestivalItemView(booth: booth, item: item, accent: accent)
             } label: {
                 VStack(alignment: .leading, spacing: 3) {
-                    if item.price.count > 14 {
+                    if item.price.count > 14 || dynamicTypeSize.isAccessibilitySize {
                         // A long price ("$5.29 (non-alcoholic) or $14.75 (with maple
                         // whiskey)") gets its own line instead of a squeezed column.
                         Text(item.name)

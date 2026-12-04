@@ -780,9 +780,13 @@ private struct HolidayItemRow: View {
     /// The Community average for this item, when the server has one.
     var community: CommunityRatingSummary? = nil
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if item.price.count > 14 {
+            // A long price, or any price at accessibility text sizes, goes on its own line
+            // under the name so the name keeps the full width.
+            if item.price.count > 14 || dynamicTypeSize.isAccessibilitySize {
                 // Long prices ("$5.29 (non-alcoholic) or $14.75 (with maple
                 // whiskey)") get their own line instead of a squeezed column.
                 Text(item.name)

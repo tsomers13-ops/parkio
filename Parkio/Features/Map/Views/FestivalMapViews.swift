@@ -247,7 +247,7 @@ private struct FestivalSheetItemRow: View {
                     .font(.subheadline)
                     .foregroundStyle(AppColor.textPrimary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if item.price.count <= 14 {
+                if item.price.count <= 14 && !dynamicTypeSize.isAccessibilitySize {
                     Text(item.price)
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(AppColor.textPrimary)
@@ -262,7 +262,9 @@ private struct FestivalSheetItemRow: View {
                     .lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if item.price.count > 14 {
+            // A long price, or any price at accessibility text sizes, gets its own line so the
+            // name keeps the full width and never breaks mid-word.
+            if item.price.count > 14 || dynamicTypeSize.isAccessibilitySize {
                 Text(item.price)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(AppColor.textPrimary)
