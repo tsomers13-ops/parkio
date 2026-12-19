@@ -94,6 +94,14 @@ final class RatingsAndTogglesUITests: XCTestCase {
         mine.tap()
         let option = element("parkio.rating.option\(value)")
         XCTAssertTrue(option.waitForExistence(timeout: timeout), "menu row \(value) missing")
+        // Let the popover finish appearing, then, on a short screen where the
+        // list scrolls, bring the row into view.
+        let settled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: option)
+        _ = XCTWaiter.wait(for: [settled], timeout: 3)
+        let list = element("parkio.rating.choices")
+        for _ in 0..<4 where !option.isHittable {
+            if value == "0" || (Double(value) ?? 0) < 2.5 { list.swipeDown() } else { list.swipeUp() }
+        }
         option.tap()
     }
 
@@ -136,6 +144,7 @@ final class RatingsAndTogglesUITests: XCTestCase {
         element("parkio.rating.mine").tap()
         let noRating = element("parkio.rating.option0")
         XCTAssertTrue(noRating.waitForExistence(timeout: timeout))
+        for _ in 0..<4 where !noRating.isHittable { element("parkio.rating.choices").swipeDown() }
         XCTAssertFalse(noRating.isEnabled, "No Rating must be greyed out for a rated restaurant")
     }
 

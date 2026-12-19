@@ -199,7 +199,11 @@ struct RatingChoiceList: View {
             }
             .padding(.vertical, AppSpacing.sm)
         }
-        .frame(width: 300, height: 560)
+        .frame(width: 300)
+        // Flexible, not fixed: when the screen has less room than the whole list,
+        // the list shrinks and scrolls from the top. A fixed height larger than
+        // the popover was centred in it, which cut off "No Rating".
+        .frame(minHeight: 0, idealHeight: 500, maxHeight: 500)
         .accessibilityIdentifier("parkio.rating.choices")
     }
 
@@ -235,6 +239,7 @@ struct RatingChoiceList: View {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.title3)
                         .foregroundStyle(.green)
+                        .accessibilityHidden(true)
                 }
             }
             .padding(.horizontal, AppSpacing.md)
@@ -242,12 +247,14 @@ struct RatingChoiceList: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(isDisabled)
-        .opacity(isDisabled ? 0.45 : 1)
-        .accessibilityElement(children: .ignore)
+        // The Button is already one accessible element; its label replaces the
+        // text and star pictures inside it. (Wrapping it in a new element hid
+        // the disabled state from VoiceOver and from UI tests.)
         .accessibilityLabel(value.map { "\(RatingText.stars($0)) stars" } ?? "No rating")
         .accessibilityHint(isDisabled ? "Restaurant ratings can be changed but not removed" : "")
-        .accessibilityAddTraits(isCurrent ? [.isButton, .isSelected] : [.isButton])
+        .accessibilityAddTraits(isCurrent ? [.isSelected] : [])
         .accessibilityIdentifier("parkio.rating.option\(value.map { RatingText.stars($0) } ?? "0")")
+        .opacity(isDisabled ? 0.45 : 1)
+        .disabled(isDisabled)
     }
 }
