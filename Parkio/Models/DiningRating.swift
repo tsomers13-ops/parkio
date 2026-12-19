@@ -21,8 +21,13 @@ struct DiningRating: Codable, Equatable {
 
     // MARK: Rating fields
 
-    /// Overall quality rating, 1–5 stars in half steps (4.5 is a real rating).
-    var rating: Double
+    /// Overall rating, 1–5 stars in half steps (4.5 is a real rating); nil when
+    /// the guest has only a favourite or a note. Since ratings became public this
+    /// mirrors the guest's Parkio Community rating (kept in step by
+    /// `DiningRatingStore.recordSharedRating`), so recommendations and sorting
+    /// keep working offline. Restaurants with no venueKey keep any rating saved
+    /// before then.
+    var rating: Double?
 
     /// User has marked this venue as a personal favourite.
     var isFavorite: Bool
@@ -43,14 +48,14 @@ struct DiningRating: Codable, Equatable {
 
     init(
         attractionID: String,
-        rating:       Double,
+        rating:       Double?,
         isFavorite:   Bool   = false,
         notes:        String = "",
         lastVisited:  Date?  = nil,
         dateRated:    Date   = Date()
     ) {
         self.attractionID = attractionID
-        self.rating       = RatingText.clampedHalfStep(rating)
+        self.rating       = rating.map(RatingText.clampedHalfStep)
         self.isFavorite   = isFavorite
         self.notes        = String(notes.prefix(200))
         self.lastVisited  = lastVisited
@@ -64,14 +69,17 @@ struct DiningRating: Codable, Equatable {
     }
 
     /// Reads a rating saved as a whole number (before half stars) as well as a
-    /// Double, so ratings saved by earlier versions keep loading.
+    /// Double, so ratings saved by earlier versions keep loading. A record with
+    /// no rating (a favourite or a note only) loads with a nil rating.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        let saved: Double
-        if let value = try? c.decode(Double.self, forKey: .rating) {
+        let saved: Double?
+        if let value = try? c.decodeIfPresent(Double.self, forKey: .rating) {
             saved = value
+        } else if let value = try? c.decodeIfPresent(Int.self, forKey: .rating) {
+            saved = Double(value)
         } else {
-            saved = Double(try c.decode(Int.self, forKey: .rating))
+            saved = nil
         }
         self.init(
             attractionID: try c.decode(String.self, forKey: .attractionID),

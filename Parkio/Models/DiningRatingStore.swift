@@ -45,6 +45,20 @@ final class DiningRatingStore {
         persist()
     }
 
+    /// Keeps the stored rating in step with the guest's public Parkio Community
+    /// rating for a restaurant. Favourite and notes are kept as they are; a new
+    /// record is made when there is none. Writes only when something changed.
+    func recordSharedRating(_ overall: Double, for attractionID: String, lastVisited: Date?) {
+        let value = RatingText.clampedHalfStep(overall)
+        var record = ratings[attractionID] ?? DiningRating(attractionID: attractionID, rating: nil)
+        let visitChanged = lastVisited != nil && record.lastVisited != lastVisited
+        guard record.rating != value || visitChanged else { return }
+        if record.rating != value { record.dateRated = Date() }
+        record.rating = value
+        if let lastVisited { record.lastVisited = lastVisited }
+        save(record)
+    }
+
     /// Remove a rating entirely (used for future "delete review" UX).
     func delete(attractionID: String) {
         ratings.removeValue(forKey: attractionID)

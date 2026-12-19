@@ -15,10 +15,14 @@
 // the subject is a restaurant or a festival item, and `style` whether it sits in
 // a List (restaurants) or in a card on a ScrollView screen (festival items).
 //
-// Renders nothing at all for the 24 venues with no venueKey. An eligible
-// venue always offers the rate button. The public read only fills the
-// summary: a slow or failed read must not hide the button, and a service
-// that is down is never described as "no ratings."
+// Every rating is public and there is one per thing: "My Rating" (tap the
+// stars, pick a value, it's saved) and "All Ratings" (the community average),
+// in CommunityRatingRows.swift. Taste, Value and Quality are optional detail
+// behind a link to the form.
+//
+// Renders nothing at all for the 24 venues with no venueKey. The public read
+// only fills All Ratings: a slow or failed read must not hide My Rating, and a
+// service that is down is never described as "no ratings."
 
 import SwiftUI
 import SwiftData
@@ -39,6 +43,8 @@ struct CommunityRatingSection: View {
     var formFooter: String = "Your rating helps other Parkio guests decide where to eat."
 
     @Environment(\.modelContext) private var context
+    /// Present on the restaurant screen; the festival item screen has none.
+    @Environment(DiningRatingStore.self) private var diningRatingStore: DiningRatingStore?
 
     @State private var model: CommunityRatingViewModel
 
@@ -95,7 +101,7 @@ struct CommunityRatingSection: View {
             switch model.load {
             case .unavailable where target.isRide:
                 // The route is down or not deployed. Say so and offer nothing
-                // else: no stars, no zero, no button that cannot work.
+                // else: no stars, no zero, no control that cannot work.
                 container {
                     Text("Ratings aren't available right now.")
                         .font(.subheadline)
@@ -103,34 +109,23 @@ struct CommunityRatingSection: View {
                         .accessibilityIdentifier("parkio.ride.rating.unavailable")
                 }
 
-            case .unavailable:
-                // The public read failed. Keep the rate action; do not claim
-                // the restaurant has no ratings.
+            default:
+                // One public rating: "My Rating" (tap to pick a value) and
+                // "All Ratings" (the community average). A failed or slow public
+                // read never hides the guest's own control.
                 container {
-                    Text("Guest ratings aren't available right now.")
-                        .font(.caption)
-                        .foregroundStyle(AppColor.textTertiary)
-                    rateButton
-                    sharedCaption
-                }
+                    VStack(alignment: .leading, spacing: AppSpacing.md) {
+                        CommunityRatingRows(model: model, accentColor: accentColor)
 
-            case .idle, .loading:
-                container {
-                    HStack(spacing: AppSpacing.sm) {
-                        ProgressView().scaleEffect(0.7).tint(AppColor.textTertiary)
-                        Text("Loading guest ratings…")
-                            .font(.caption)
-                            .foregroundStyle(AppColor.textTertiary)
+                        if !target.isRide {
+                            dimensionRows
+                            detailsLink
+                        }
+
+                        sharedCaption
                     }
-                    rateButton
                     .padding(.vertical, AppSpacing.xs)
                 }
-
-            case .zero:
-                container { zeroState }
-
-            case .rated(let aggregate):
-                container { ratedState(aggregate) }
             }
         }
         .task {
@@ -138,6 +133,15 @@ struct CommunityRatingSection: View {
             // Rating implies a local visit. logVisitIfNeeded is idempotent,
             // so re-assigning this on every task re-run is harmless.
             if let ride { model.onSubmitSucceeded = { ride.logVisitIfNeeded(in: context) } }
+            // Restaurants: keep the stored rating in step with the public one,
+            // so recommendations and sorting keep working offline.
+            if let ride, let store = diningRatingStore {
+                let attractionID = ride.id
+                model.onMyRatingChanged = { overall in
+                    guard let overall else { return }
+                    store.recordSharedRating(overall, for: attractionID, lastVisited: ride.mostRecentDate)
+                }
+            }
             model.loadIfNeeded()
         }
         // Pushed onto the stack RideDetailView already owns — never presented
@@ -184,113 +188,49 @@ struct CommunityRatingSection: View {
         }
     }
 
-    // MARK: - Zero
+    // MARK: - Taste, Value and Quality
 
-    private var zeroState: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.md) {
-            // Never "0.0" and never empty stars pretending to be a score.
-            Text("No guest ratings yet")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(AppColor.textPrimary)
-            Text("Be the first to rate \(venueName).")
-                .font(.caption)
-                .foregroundStyle(AppColor.textSecondary)
-
-            confirmationNote
-            rateButton
-            sharedCaption
-        }
-        .padding(.vertical, AppSpacing.xs)
-    }
-
-    // MARK: - Rated
-
-    @ViewBuilder
-    private func ratedState(_ aggregate: CommunityRatingAggregate) -> some View {
-        VStack(alignment: .leading, spacing: AppSpacing.md) {
-
-            HStack(alignment: .firstTextBaseline, spacing: AppSpacing.sm) {
-                Text(averageText(aggregate.overallAverage))
-                    .font(.title2.weight(.semibold))
-                    .foregroundStyle(AppColor.textPrimary)
-                Image(systemName: "star.fill")
+    /// Only dimensions somebody answered, each with its own denominator.
+    private var dimensionRows: some View {
+        ForEach(model.visibleDimensions, id: \.name) { row in
+            HStack {
+                Text(row.name)
                     .font(.subheadline)
-                    .foregroundStyle(AppColor.brandGold)
-                    .accessibilityHidden(true)
-                Text(countText(aggregate.ratingCount))
-                    .font(.caption)
                     .foregroundStyle(AppColor.textSecondary)
+                Spacer()
+                Text(averageText(row.average))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppColor.textPrimary)
+                Text("(\(countText(row.count)))")
+                    .font(.caption2)
+                    .foregroundStyle(AppColor.textTertiary)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(
-                "Parkio Community rating, \(averageText(aggregate.overallAverage)) out of 5, "
-                + "from \(countText(aggregate.ratingCount))"
+                "\(row.name), \(averageText(row.average)) out of 5, from \(countText(row.count))"
             )
-
-            // Only dimensions somebody answered, each with its own denominator.
-            ForEach(model.visibleDimensions, id: \.name) { row in
-                HStack {
-                    Text(row.name)
-                        .font(.subheadline)
-                        .foregroundStyle(AppColor.textSecondary)
-                    Spacer()
-                    Text(averageText(row.average))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(AppColor.textPrimary)
-                    Text("(\(countText(row.count)))")
-                        .font(.caption2)
-                        .foregroundStyle(AppColor.textTertiary)
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(
-                    "\(row.name), \(averageText(row.average)) out of 5, from \(countText(row.count))"
-                )
-            }
-
-            if let mine = model.myRating {
-                Divider()
-                Text("Your community rating")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(AppColor.textSecondary)
-                Text(personalSummary(mine))
-                    .font(.caption)
-                    .foregroundStyle(AppColor.textTertiary)
-            }
-
-            confirmationNote
-
-            rateButton
-            sharedCaption
-        }
-        .padding(.vertical, AppSpacing.xs)
-    }
-
-    // MARK: - Shared pieces
-
-    /// "Thanks, your rating is saved." / "Rating updated." — driven by the model's
-    /// own `confirmation`, which outlives the form that set it.
-    @ViewBuilder
-    private var confirmationNote: some View {
-        if let confirmation = model.confirmation {
-            Text(confirmation.text)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(accentColor)
-                .accessibilityIdentifier("parkio.community.confirmation")
         }
     }
 
-    private var rateButton: some View {
+    private var hasDetails: Bool {
+        guard let mine = model.myRating else { return false }
+        return mine.taste != nil || mine.value != nil || mine.quality != nil
+    }
+
+    /// Optional detail for guests who want it. Overall in the form is the same
+    /// rating as My Rating.
+    private var detailsLink: some View {
         Button {
             AppHaptic.light()
             model.openForm()
             isPresentingForm = true
         } label: {
-            Text(model.hasPersonalRating ? "Update rating" : "Rate for other guests")
+            Text(hasDetails ? "Change Taste, Value and Quality" : "Add Taste, Value and Quality")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(accentColor)
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("parkio.community.rateCTA")
+        .buttonStyle(.borderless)
+        .accessibilityIdentifier("parkio.rating.details")
     }
 
     private var sharedCaption: some View {
@@ -309,13 +249,5 @@ struct CommunityRatingSection: View {
     /// "1 rating" / "2 ratings" — never "1 ratings".
     private func countText(_ count: Int) -> String {
         "\(count) \(count == 1 ? "rating" : "ratings")"
-    }
-
-    private func personalSummary(_ rating: PersonalDiningRating) -> String {
-        var parts = ["Overall \(RatingText.stars(rating.overall))/5"]
-        if let taste = rating.taste { parts.append("Taste \(RatingText.stars(taste))") }
-        if let value = rating.value { parts.append("Value \(RatingText.stars(value))") }
-        if let quality = rating.quality { parts.append("Quality \(RatingText.stars(quality))") }
-        return parts.joined(separator: " · ")
     }
 }

@@ -74,8 +74,9 @@ struct CommunityRatingForm: View {
                 }
                 }
 
-                // Rides can take a rating back. (Restaurant and festival ratings are revised, not withdrawn.)
-                if model.target.isRide, model.hasPersonalRating {
+                // Rides and festival items can take a rating back. (Restaurant
+                // ratings are revised, not withdrawn: the server can't remove one.)
+                if model.target.canWithdraw, model.hasPersonalRating {
                     Section {
                         Button(role: .destructive) {
                             Task {
@@ -107,7 +108,7 @@ struct CommunityRatingForm: View {
                 }
         }
         .accessibilityIdentifier("parkio.community.ratingForm")
-        .navigationTitle(isUpdate ? "Update your rating" : "Rate for other guests")
+        .navigationTitle(isUpdate ? "Update your rating" : "Your rating")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {

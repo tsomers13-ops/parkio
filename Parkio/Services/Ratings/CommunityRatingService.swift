@@ -508,13 +508,21 @@ extension CommunityRatingService {
         }
     }
 
-    /// Takes this guest's rating back (rides only — restaurants and festival items
-    /// are revised, not withdrawn, from the Community form).
+    /// Takes this guest's rating back (rides and festival items). Restaurant
+    /// ratings can be changed but not withdrawn: the restaurant route has no way
+    /// to take one back.
     @discardableResult
     func withdraw(for target: RatingTarget) async throws -> CommunityRatingAggregate? {
-        guard case .ride(let rideKey) = target else { throw CommunityRatingError.notRateable }
-        let result = try await submitRides([.clear(rideKey: rideKey)])
-        return result.aggregates[rideKey]?.community(rideKey: rideKey)
+        switch target {
+        case .ride(let rideKey):
+            let result = try await submitRides([.clear(rideKey: rideKey)])
+            return result.aggregates[rideKey]?.community(rideKey: rideKey)
+        case .festivalItem(let id):
+            let result = try await submitFestival([.clear(itemID: id)])
+            return result.aggregates[id]?.community(itemID: id)
+        case .venue:
+            throw CommunityRatingError.notRateable
+        }
     }
 
     func submit(_ submission: DiningRatingSubmission, for target: RatingTarget) async throws -> DiningRatingSubmissionResult {

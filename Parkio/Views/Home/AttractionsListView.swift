@@ -1268,8 +1268,8 @@ private struct AttractionRow: View {
 
     /// Compact label text for the dining row secondary line.
     private var diningRatingLabel: String? {
-        guard let r = diningRating else { return nil }
-        switch r.rating {
+        guard let stars = diningRating?.rating else { return nil }
+        switch stars {
         case 5...:   return "Loved it"
         case 4..<5:  return "Great"
         case 3..<4:  return "Good"
@@ -1438,16 +1438,18 @@ private struct AttractionRow: View {
                                     .font(.system(size: 9, weight: .bold))
                                     .foregroundStyle(AppColor.error)
                             }
-                            // Compact star strip (7 pt)
+                            // Compact star strip (7 pt); none for a note without a rating
+                            if let stars = r.rating {
                             HStack(spacing: 1) {
                                 ForEach(1...5, id: \.self) { i in
-                                    let symbol = StarSymbol.name(star: i, rating: r.rating)
+                                    let symbol = StarSymbol.name(star: i, rating: stars)
                                     Image(systemName: symbol)
                                         .font(.system(size: 7, weight: .bold))
                                         .foregroundStyle(
                                             symbol == "star" ? AppColor.skeleton : AppColor.brandGoldDeep
                                         )
                                 }
+                            }
                             }
                             // Rating label
                             if let label = diningRatingLabel {

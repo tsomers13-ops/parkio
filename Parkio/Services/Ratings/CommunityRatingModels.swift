@@ -286,6 +286,15 @@ enum RatingTarget: Equatable, Sendable {
         if case .ride = self { return true }
         return false
     }
+
+    /// Whether a guest can take their rating back. The restaurant route cannot
+    /// withdraw a rating, only replace it.
+    var canWithdraw: Bool { !isVenue }
+
+    var isVenue: Bool {
+        if case .venue = self { return true }
+        return false
+    }
 }
 
 // MARK: - Ride ratings

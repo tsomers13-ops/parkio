@@ -1,6 +1,7 @@
 // HolidayFestivalItemView.swift — one festival food or drink item: its booth,
-// price and tags, and the guest's own Wished / Tasted / Favorite, rating,
-// notes and photos. All of it is private and saved on the phone only
+// price and tags, its one public rating (My Rating / All Ratings, shared with
+// everyone using Parkio), and the guest's own Wished / Tasted / Favorite, notes
+// and photos, which are private and saved on the phone only
 // (FestivalItemJournalStore).
 
 import SwiftUI
@@ -24,10 +25,9 @@ struct HolidayFestivalItemView: View {
             VStack(alignment: .leading, spacing: AppSpacing.lg) {
                 header
 
-                // What other Parkio guests rated — shared, from the server.
+                // The one rating, public: the guest's own and everyone's.
                 CommunityRatingSection(
-                    festivalItemID: itemID, itemName: item.name, accentColor: accent,
-                    prefillOverall: { journal.entry(for: itemID).rating }
+                    festivalItemID: itemID, itemName: item.name, accentColor: accent
                 )
                 .padding(.horizontal, AppSpacing.screenEdge)
 
@@ -37,7 +37,7 @@ struct HolidayFestivalItemView: View {
                         Text("Your private notes")
                             .font(.title3.weight(.bold))
                             .foregroundStyle(AppColor.textPrimary)
-                        Text("Wished, Tasted, Favorite, your rating, notes and photos. Only on this phone.")
+                        Text("Wished, Tasted, Favorite, notes and photos. Only on this phone.")
                             .font(.caption)
                             .foregroundStyle(AppColor.textSecondary)
                     }
@@ -46,12 +46,11 @@ struct HolidayFestivalItemView: View {
                     .accessibilityAddTraits(.isHeader)
 
                     stateToggles
-                    ratingCard
                     notesCard
                     photosCard
                 }
 
-                Text("Your wishes, rating, notes and photos stay on this phone.")
+                Text("Your wishes, notes and photos stay on this phone.")
                     .font(.caption)
                     .foregroundStyle(AppColor.textTertiary)
                     .padding(.horizontal, AppSpacing.screenEdge)
@@ -179,27 +178,6 @@ struct HolidayFestivalItemView: View {
         .accessibilityValue(isOn ? "on" : "off")
         .accessibilityAddTraits([.isButton, .isToggle])
         .accessibilityIdentifier("parkio.festival.item.\(id)")
-    }
-
-    // MARK: Rating
-
-    private var ratingCard: some View {
-        card("My rating") {
-            // Half stars; tapping the current value clears it. Private: it never leaves this phone.
-            CommunityStarRatingInput(
-                dimension: "Private",
-                value: Binding(
-                    get: { entry.rating },
-                    set: { journal.setRating($0, for: itemID) }
-                ),
-                isOptional: true,
-                accentColor: .yellow,
-                identifierPrefix: "parkio.festival.item."
-            )
-            Text(entry.rating.map { "\(RatingText.stars($0)) of 5 — only you see this" } ?? "Tap a star. Only you see this.")
-                .font(.caption)
-                .foregroundStyle(AppColor.textSecondary)
-        }
     }
 
     // MARK: Notes

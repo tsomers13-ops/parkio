@@ -99,8 +99,9 @@ struct ParkioApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
-                // One-time upload of existing private festival ratings (see
-                // FestivalSharedRatingsUpload; a no-op once done or with nothing rated).
+                // One-time uploads of ratings that were private (see
+                // FestivalSharedRatingsUpload and LeftoverPrivateRatingsUpload;
+                // each is a no-op once done or with nothing rated).
                 .task {
                     // UI tests never publish anything.
                     guard !UITestConfiguration.isRunningUITests else { return }
@@ -108,6 +109,19 @@ struct ParkioApp: App {
                     await FestivalSharedRatingsUpload.runIfNeeded(
                         entries: festivalJournal.entries,
                         submit: { try await CommunityRatingService.shared.submitFestival($0) }
+                    )
+                    // Every rating is public now: send, once, the ratings still
+                    // only on this phone (see LeftoverPrivateRatingsUpload).
+                    let service = CommunityRatingService.shared
+                    await LeftoverPrivateRatingsUpload.runIfNeeded(
+                        festivalRatings: festivalJournal.entries.compactMapValues { $0.rating },
+                        restaurantRatings: LeftoverPrivateRatingsUpload.restaurantRatings(from: diningRatingStore.ratings),
+                        myFestivalRatings: { try await service.myFestivalRatings() },
+                        submitFestival: { try await service.submitFestival($0) },
+                        myRestaurantRating: { try await service.myRating(venueKey: $0) },
+                        submitRestaurant: { venueKey, overall in
+                            _ = try await service.submit(DiningRatingSubmission(overall: overall), venueKey: venueKey)
+                        }
                     )
                 }
                 // Inject shared services so any view can access them via @Environment.

@@ -584,7 +584,7 @@ struct HomeView: View {
     /// or editorial-only (no ratings yet).
     private var diningCardSubtitle: String {
         let allDining = RideMasterData.topDining(for: selectedPark)
-        let hasRatings = allDining.contains { diningRatingStore.rating(for: $0.stableID) != nil }
+        let hasRatings = allDining.contains { diningRatingStore.rating(for: $0.stableID)?.rating != nil }
         return hasRatings ? "Based on your visits" : "Parkio picks · top-rated venues"
     }
 
