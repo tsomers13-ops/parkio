@@ -459,6 +459,9 @@ final class MapViewModel {
         let stage2    = stage1.filter { $0.coordinate.isValid }
         let stage3    = stage2.filter { $0.isVisible(at: latDelta) }
         let stage4    = stage3.filter { annotation in
+            // The selected place always shows, so a place found with map search
+            // (or Show on Map) isn't hidden by a filter such as My Plan Only.
+            if annotation.id == selectedRideId { return true }
             guard let enriched = enrichedMarker(for: annotation.id) else { return true }
             return passes(marker: enriched.base)
         }
@@ -1043,6 +1046,47 @@ final class MapViewModel {
             cameraPosition = .region(region)
             isZoomed = true
         }
+    }
+
+    // MARK: - Map search
+
+    /// Shows a guest-service pin found with map search: turns its category on
+    /// (they are hidden until a guest picks one) and zooms to it.
+    func showGuestService(at coordinate: CLLocationCoordinate2D, category: GuestServiceCategory) {
+        followMode = .none
+        currentlyFollowingHeading = false
+        activeGuestServiceCategories.insert(category)
+        withAnimation(AppMotion.standard) {
+            selectedRideId = nil
+            sheetDetent = .collapsed
+        }
+        centerOn(coordinate: coordinate)
+    }
+
+    /// Frames every pin in one area of the park ("Discovery Island"), for a
+    /// place found with map search that has no exact pin yet. Returns false
+    /// when the area has no pins to frame.
+    @discardableResult
+    func frameArea(_ land: String) -> Bool {
+        let points = (annotations + guestServiceAnnotations)
+            .filter { $0.parkId == parkId && $0.land == land && $0.coordinate.isValid }
+            .map(\.coordinate)
+        guard !points.isEmpty else { return false }
+        let region = coverage.flatMap { ParkMapFraming.fit(points: points, coverage: $0) }
+            ?? Self.boundingRegion(of: points)
+        guard var region else { return false }
+        // One pin alone would zoom in to a single building; keep the area in view.
+        region.span.latitudeDelta  = max(region.span.latitudeDelta, 0.003)
+        region.span.longitudeDelta = max(region.span.longitudeDelta, 0.003)
+        followMode = .none
+        currentlyFollowingHeading = false
+        withAnimation(.easeInOut) {
+            selectedRideId = nil
+            sheetDetent = .collapsed
+            cameraPosition = .region(region)
+            isZoomed = true
+        }
+        return true
     }
 
     private static func boundingRegion(of points: [CLLocationCoordinate2D]) -> MKCoordinateRegion? {

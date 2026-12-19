@@ -29,6 +29,8 @@ struct MapOverlayFilterBar: View {
 
     /// Plain `let` — @Observable tracks accesses without a property wrapper.
     var mapVM: MapViewModel
+    /// Opens the "Find a place" sheet. When nil the Find chip is hidden.
+    var onFind: (() -> Void)? = nil
 
     var body: some View {
         // @Bindable converts the @Observable object into a source of Bindings.
@@ -38,6 +40,11 @@ struct MapOverlayFilterBar: View {
         // two lines ("Ser-vices"), so adding a chip never crowds the row.
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
+                // First in the row so it is always on screen: search the park
+                // by name ("Starbucks", "restroom", "Everest").
+                if let onFind {
+                    FindChip(action: onFind)
+                }
                 FilterChip(label: "Show Ridden",  isOn: $vm.filters.showRidden)
                 FilterChip(label: "Hide Closed",  isOn: $vm.filters.hideClosed)
                 FilterChip(label: "My Plan Only", isOn: $vm.filters.planOnly)
@@ -120,6 +127,35 @@ private struct FilterChip: View {
         return colorScheme == .dark
             ? Color.white.opacity(0.20)
             : Color.black.opacity(0.80)
+    }
+}
+
+// MARK: - FindChip
+
+/// Opens map search. Filled in the brand blue so it reads as an action,
+/// not a filter.
+private struct FindChip: View {
+
+    let action: () -> Void
+
+    var body: some View {
+        Button {
+            AppHaptic.selection()
+            action()
+        } label: {
+            Label("Find", systemImage: "magnifyingglass")
+                .font(.caption.weight(.semibold))
+                .lineLimit(1)
+                .fixedSize()
+                .foregroundStyle(Color.white)
+                .padding(.horizontal, 10)
+                .frame(height: 32)
+                .background(AppColor.brandPrimary, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Find a place")
+        .accessibilityHint("Search this park's map by name")
+        .accessibilityIdentifier("parkio.map.findChip")
     }
 }
 
