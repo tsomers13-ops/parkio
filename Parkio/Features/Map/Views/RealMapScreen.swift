@@ -60,6 +60,11 @@ struct RealMapScreen: View {
     @State private var selectedShop: MasterShop?
     /// The festival booth or show pin whose sheet is open.
     @State private var selectedFestivalPin: FestivalMapPin?
+    /// "Find a place" sheet, opened from the Find chip in the filter row.
+    @State private var showPlaceSearch = false
+    /// Short note shown above the chip row after a search, e.g. when a place
+    /// has no exact pin yet and only its area is shown.
+    @State private var placeNotice: String?
     @State private var festivalSheetDetent: PresentationDetent = .medium
     /// Height of the bottom HUD stack (place card / tray, chip row, legend), so
     /// the corner controls can sit above all of it.
@@ -230,6 +235,7 @@ struct RealMapScreen: View {
             // Reset latDelta immediately so the pipeline uses the new park's default
             // span before .onMapCameraChange gets a chance to fire.
             currentLatDelta = MapViewModel.defaultSpan(for: newParkId)
+            placeNotice = nil
             mapVM.setFollowMode(.none)
             mapVM.framePark()
         }
@@ -249,6 +255,19 @@ struct RealMapScreen: View {
         .sheet(item: $selectedShop) { shop in
             ShoppingDetailSheet(shop: shop)
         }
+        .sheet(isPresented: $showPlaceSearch) {
+            MapPlaceSearchSheet(
+                parkName: Park.fromBackendId(mapVM.parkId)?.displayName ?? "this park",
+                places: MapPlaceSearch.places(
+                    parkId:   mapVM.parkId,
+                    pins:     mapVM.annotations,
+                    services: mapVM.guestServiceAnnotations
+                )
+            ) { place in
+                showFoundPlace(place)
+            }
+        }
+
         // Booth and show sheets open at medium height so the map and nearby
         // pins stay visible above them; large is a swipe away. Swiping down
         // (or tapping the empty map, see the map's tap handler) dismisses.
@@ -271,6 +290,66 @@ struct RealMapScreen: View {
                 selectedFestivalPin = nil
                 mapVM.framePark()
             }
+        }
+    }
+
+    // MARK: - Map search
+
+    /// Shows a place picked in the Find sheet: selects and zooms to its pin,
+    /// or, when Parkio has no exact pin for it yet, frames its area and says so.
+    private func showFoundPlace(_ place: MapPlaceSearchResult) {
+        selectedFestivalPin = nil
+        placeNotice = nil
+        switch place.location {
+        case .pin:
+            guard let annotation = mapVM.annotations.first(where: { $0.id == place.id }) else { return }
+            if mapVM.selectedRideId != place.id { mapVM.selectRide(place.id) }
+            mapVM.centerOn(annotation: annotation)
+        case .service(let coordinate, let category):
+            mapVM.showGuestService(at: coordinate, category: category)
+        case .areaOnly:
+            let framed = mapVM.frameArea(place.land)
+            showPlaceNotice(framed
+                ? "\(place.name) is in \(place.land). Parkio doesn't have its exact spot yet."
+                : "\(place.name) is in \(place.land). Parkio doesn't have it on the map yet.")
+        }
+    }
+
+    private func showPlaceNotice(_ text: String) {
+        withAnimation(AppMotion.standard) { placeNotice = text }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(6))
+            if placeNotice == text {
+                withAnimation(AppMotion.standard) { placeNotice = nil }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var placeNoticeLayer: some View {
+        if let placeNotice {
+            Button {
+                withAnimation(AppMotion.standard) { self.placeNotice = nil }
+            } label: {
+                HStack(alignment: .top, spacing: AppSpacing.sm) {
+                    Image(systemName: "mappin.slash")
+                        .accessibilityHidden(true)
+                    Text(placeNotice)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(AppColor.textPrimary)
+                .padding(.horizontal, AppSpacing.md)
+                .padding(.vertical, AppSpacing.sm)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .shadow(color: .black.opacity(0.12), radius: 8, x: 0, y: 3)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Dismisses this note")
+            .accessibilityIdentifier("parkio.map.placeNotice")
+            .padding(.horizontal, AppSpacing.screenEdge)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
 
@@ -541,12 +620,15 @@ struct RealMapScreen: View {
         // One stack, bottom to top: wait legend, chip row, then the place card
         // (walk guidance) or nearby tray. Stacked, they can never overlap.
         VStack(spacing: 12) {
+            // Note after a map search (e.g. a place with no exact pin yet).
+            // In the stack, so it can't cover the chips or the tray.
+            placeNoticeLayer
             nearbyTrayLayer(geo: geo)
             walkGuidanceLayer(geo: geo)
 
             if verticalSizeClass != .compact {
                 if filterBarVisible {
-                    MapOverlayFilterBar(mapVM: mapVM)
+                    MapOverlayFilterBar(mapVM: mapVM) { showPlaceSearch = true }
                         .padding(.horizontal, AppSpacing.screenEdge)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
