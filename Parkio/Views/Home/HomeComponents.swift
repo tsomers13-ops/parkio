@@ -142,7 +142,7 @@ struct WaitRideCard: View {
                 .clipShape(Capsule())
 
                 // ── Ride name ─────────────────────────────────────────
-                Text(ride.name)
+                Text(ride.displayName)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(AppColor.textPrimary)
                     .lineLimit(2)
@@ -228,7 +228,7 @@ struct RecentLogRow: View {
                     .frame(width: 10, height: 10)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(ride.name)
+                    Text(ride.displayName)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(AppColor.textPrimary)
                     Text(ride.land)

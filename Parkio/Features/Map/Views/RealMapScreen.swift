@@ -529,7 +529,7 @@ struct RealMapScreen: View {
     private func pointsOfInterest(visible: [RideAnnotation], services: [MapRideAnnotation],
                                   festival: [FestivalMapPin] = []) -> [ParkPOI] {
         let rides = visible.map {
-            ParkPOI(id: $0.id, name: $0.name, coordinate: $0.coordinate, kind: ParkPOIKind($0.category),
+            ParkPOI(id: $0.id, name: $0.displayName, coordinate: $0.coordinate, kind: ParkPOIKind($0.category),
                     // Priority-1 headliners always keep their own pin.
                     alwaysShown: $0.priority == 1, priority: $0.priority)
         }
@@ -705,7 +705,7 @@ struct RealMapScreen: View {
             if proximity != .far,
                !mapVM.sheetDetent.isExpanded {
                 WalkGuidanceCard(
-                    rideName: marker.annotation.rideName,
+                    rideName: marker.annotation.displayName,
                     route: route,
                     proximity: proximity
                 )

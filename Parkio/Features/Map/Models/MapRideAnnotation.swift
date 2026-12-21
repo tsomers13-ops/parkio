@@ -14,7 +14,9 @@ import MapKit
 /// A single ride's position on the park map.
 struct MapRideAnnotation: Identifiable, Decodable {
     let id: String          // matches Ride.id stableID ("Magic Kingdom|Land|Name")
-    let rideName: String    // display name — also used to cross-reference WaitTimeCache
+    let rideName: String    // stored name — also used to cross-reference WaitTimeCache
+    /// What the map shows: `rideName`, plus "(Starbucks)" for Starbucks venues.
+    var displayName: String { VenueDisplayName.text(rideName, id: id) }
     let land: String
     let parkId: String      // backendId, e.g. "magic-kingdom"
 

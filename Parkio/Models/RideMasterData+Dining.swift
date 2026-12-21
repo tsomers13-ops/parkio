@@ -61,6 +61,7 @@ extension RideMasterData {
         MA("Main Street Bakery",
            park: .magicKingdom, land: "Main Street, U.S.A.",
            type: .quickService, outdoor: false, map: 3, seed: true,
+           entityId: "f4701c11-ba71-4437-a047-759a7935ab49",
            dining: DM(price: .budget)),
 
         MA("The Plaza Restaurant",
@@ -609,6 +610,14 @@ extension RideMasterData {
            type: .tableService, outdoor: false, map: 3, seed: true,
            entityId: "917783a5-da9c-4c55-ac51-0ac1f8253131",
            dining: DM(price: .upscale)),
+
+        // The Starbucks on Hollywood Boulevard (disneyworld.disney.go.com lists it
+        // there). ThemeParks.wiki lists it as "The Trolley Car Café"; its position
+        // and entity id come from there (see MapCoordinates.json).
+        MA("Trolley Car Café",
+           park: .hollywoodStudios, land: "Hollywood Boulevard",
+           type: .snackStand, outdoor: false, map: 3, seed: true,
+           entityId: "f27c4d19-bfb4-42c6-a73b-ac474676a806"),
 
         // ── Echo Lake ─────────────────────────────────────────────────────────
         MA("Backlot Express",
