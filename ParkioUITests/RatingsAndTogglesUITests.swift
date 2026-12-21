@@ -98,11 +98,20 @@ final class RatingsAndTogglesUITests: XCTestCase {
         // list scrolls, bring the row into view.
         let settled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: option)
         _ = XCTWaiter.wait(for: [settled], timeout: 3)
-        let list = element("parkio.rating.choices")
         for _ in 0..<4 where !option.isHittable {
-            if value == "0" || (Double(value) ?? 0) < 2.5 { list.swipeDown() } else { list.swipeUp() }
+            scrollChoices(down: value == "0" || (Double(value) ?? 0) < 2.5)
         }
         option.tap()
+    }
+
+    /// Drags inside the choices list. XCUIElement.swipeUp()/swipeDown() refuse the popover's
+    /// scroll view on iOS 27 ("visible frame is empty") even though it is on screen, so drag
+    /// by coordinate instead. `down` reveals the top of the list; otherwise the bottom.
+    private func scrollChoices(down: Bool) {
+        let list = element("parkio.rating.choices")
+        let from = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: down ? 0.2 : 0.8))
+        let to   = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: down ? 0.8 : 0.2))
+        from.press(forDuration: 0.05, thenDragTo: to)
     }
 
     private func assertConfirmation(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
@@ -144,7 +153,7 @@ final class RatingsAndTogglesUITests: XCTestCase {
         element("parkio.rating.mine").tap()
         let noRating = element("parkio.rating.option0")
         XCTAssertTrue(noRating.waitForExistence(timeout: timeout))
-        for _ in 0..<4 where !noRating.isHittable { element("parkio.rating.choices").swipeDown() }
+        for _ in 0..<4 where !noRating.isHittable { scrollChoices(down: true) }
         XCTAssertFalse(noRating.isEnabled, "No Rating must be greyed out for a rated restaurant")
     }
 
