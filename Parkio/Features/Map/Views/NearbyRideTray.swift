@@ -61,7 +61,7 @@ private struct NearbyRideCard: View {
             }
 
             // ── Ride name ──────────────────────────────────────────────────────
-            Text(ride.annotation.name)
+            Text(ride.annotation.displayName)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(AppColor.textPrimary)
                 .lineLimit(2)

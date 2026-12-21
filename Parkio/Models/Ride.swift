@@ -10,6 +10,8 @@ import SwiftData
 final class Ride {
     @Attribute(.unique) var id: String
     var name: String
+    /// `name` as shown to guests ("… (Starbucks)" for Starbucks venues). Never stored.
+    var displayName: String { VenueDisplayName.text(name, id: id) }
     var park: String
     var land: String
     var order: Int

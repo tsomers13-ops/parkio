@@ -50,12 +50,15 @@ struct MapPlaceSearchSheet: View {
                 }
             }
             .listStyle(.insetGrouped)
-            .searchable(
-                text: $query,
-                placement: .navigationBarDrawer(displayMode: .always),
-                prompt: "Rides, food, restrooms, Starbucks"
-            )
-            .autocorrectionDisabled()
+            // Our own field instead of .searchable: SwiftUI's search field
+            // ignores .textContentType(nil) and iOS offers AutoFill on it.
+            .safeAreaInset(edge: .top, spacing: 0) {
+                PlainSearchField(text: $query, placeholder: "Rides, food, restrooms, Starbucks")
+                    .frame(height: 36)
+                    .padding(.horizontal, AppSpacing.md)
+                    .padding(.vertical, AppSpacing.sm)
+                    .background(.bar)
+            }
             .navigationTitle("Find in \(parkName)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -78,7 +81,7 @@ struct MapPlaceSearchSheet: View {
                     .foregroundStyle(place.hasPin ? AppColor.brandPrimary : AppColor.textTertiary)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(place.name)
+                    Text(place.displayName)
                         .font(.body.weight(.semibold))
                         .foregroundStyle(AppColor.textPrimary)
                     Text(subtitle(for: place))
@@ -95,13 +98,82 @@ struct MapPlaceSearchSheet: View {
     }
 
     /// "Quick service · Discovery Island · Starbucks", plus a note when
-    /// the place has no exact pin yet.
+    /// the place has no exact pin yet. A place whose name already ends in
+    /// "(Starbucks)" does not repeat it.
     private func subtitle(for place: MapPlaceSearchResult) -> String {
         var parts = [place.kindLabel, place.land]
-        if let nickname = MapPlaceNicknames.nicknames(for: place.id).first(where: { $0 != "coffee" }) {
+        if let nickname = MapPlaceNicknames.nicknames(for: place.id).first(where: { $0 != "coffee" && !place.displayName.contains($0) }) {
             parts.append(nickname)
         }
         if !place.hasPin { parts.append("no exact pin yet") }
         return parts.joined(separator: " · ")
+    }
+}
+
+// MARK: - Plain search field
+
+/// A UITextField with every AutoFill / autocorrect / autocapitalize hint off,
+/// a magnifying glass on the left and a clear button on the right.
+private struct PlainSearchField: UIViewRepresentable {
+
+    @Binding var text: String
+    let placeholder: String
+
+    func makeUIView(context: Context) -> UITextField {
+        let field = UITextField()
+        field.borderStyle = .none
+        field.backgroundColor = .secondarySystemFill
+        field.layer.cornerRadius = 10
+        field.layer.cornerCurve = .continuous
+        field.font = .preferredFont(forTextStyle: .body)
+        field.adjustsFontForContentSizeCategory = true
+        field.placeholder = placeholder
+        field.clearButtonMode = .whileEditing
+
+        // Plain search: not a sign-in, address or one-time-code field.
+        field.textContentType = nil
+        field.autocorrectionType = .no
+        field.autocapitalizationType = .none
+        field.spellCheckingType = .no
+        field.smartQuotesType = .no
+        field.smartDashesType = .no
+        field.smartInsertDeleteType = .no
+        field.returnKeyType = .search
+        field.enablesReturnKeyAutomatically = false
+
+        let glass = UIImageView(image: UIImage(systemName: "magnifyingglass"))
+        glass.tintColor = .secondaryLabel
+        glass.contentMode = .scaleAspectFit
+        glass.frame = CGRect(x: 8, y: 0, width: 20, height: 20)
+        let holder = UIView(frame: CGRect(x: 0, y: 0, width: 34, height: 20))
+        holder.addSubview(glass)
+        field.leftView = holder
+        field.leftViewMode = .always
+
+        field.accessibilityIdentifier = "parkio.map.findField"
+        field.delegate = context.coordinator
+        field.addTarget(context.coordinator, action: #selector(Coordinator.textChanged(_:)), for: .editingChanged)
+        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        return field
+    }
+
+    func updateUIView(_ field: UITextField, context: Context) {
+        if field.text != text { field.text = text }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
+
+    final class Coordinator: NSObject, UITextFieldDelegate {
+        var text: Binding<String>
+        init(text: Binding<String>) { self.text = text }
+
+        @objc func textChanged(_ field: UITextField) {
+            text.wrappedValue = field.text ?? ""
+        }
+
+        func textFieldShouldReturn(_ field: UITextField) -> Bool {
+            field.resignFirstResponder()
+            return true
+        }
     }
 }

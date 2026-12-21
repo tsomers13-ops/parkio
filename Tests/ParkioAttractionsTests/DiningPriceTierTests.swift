@@ -13,12 +13,14 @@ final class DiningPriceTierTests: XCTestCase {
         RideMasterData.all.filter { $0.type.isDining }
     }
 
-    func testExactly175VenuesHaveATierAnd21HaveNone() {
+    // 197 venues: the 196 before Trolley Car Café (Hollywood Studios' Starbucks)
+    // was added, with no price tier because none is published in our data yet.
+    func testExactly175VenuesHaveATierAnd22HaveNone() {
         let tiered = diningVenues.filter { $0.dining?.priceTier != nil }
         let blank = diningVenues.filter { $0.dining?.priceTier == nil }
-        XCTAssertEqual(diningVenues.count, 196)
+        XCTAssertEqual(diningVenues.count, 197)
         XCTAssertEqual(tiered.count, 175)
-        XCTAssertEqual(blank.count, 21)
+        XCTAssertEqual(blank.count, 22)
     }
 
     func testSpotCheckTiers() {
@@ -38,7 +40,7 @@ final class DiningPriceTierTests: XCTestCase {
 
     func testBlankTierRendersNoDollarText() {
         let blanks = diningVenues.filter { $0.dining?.priceTier == nil }
-        XCTAssertEqual(blanks.count, 21)
+        XCTAssertEqual(blanks.count, 22)
         for venue in blanks {
             let text = RideMasterData.diningPriceText(stableID: venue.stableID)
             XCTAssertNil(text, "\(venue.name) should render no price text")

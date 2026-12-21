@@ -1414,7 +1414,7 @@ private struct AttractionRow: View {
                 // ── Venue / ride name + secondary info ───────────────────
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: AppSpacing.xs) {
-                        Text(ride.name)
+                        Text(ride.displayName)
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(
                                 isOpen ? AppColor.textPrimary : AppColor.textTertiary
