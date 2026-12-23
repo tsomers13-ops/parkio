@@ -63,12 +63,13 @@ final class CommunityRatingNavigationUITests: XCTestCase {
         XCTAssertTrue(detail.waitForExistence(timeout: timeout),
                       "Dining detail never appeared")
 
-        // 3 — the Community CTA. Waiting on it also lets the detail settle,
-        // which is what the separate first-tap defect is sensitive to.
-        let rateCTA = element("parkio.community.rateCTA")
+        // 3 — the link to the full form (Taste, Value and Quality). Waiting on it
+        // also lets the detail settle, which is what the separate first-tap
+        // defect is sensitive to.
+        let rateCTA = element("parkio.rating.details")
         XCTAssertTrue(rateCTA.waitForExistence(timeout: timeout),
-                      "Community CTA never appeared — venue may not be Community-eligible")
-        XCTAssertTrue(rateCTA.isHittable, "Community CTA is not hittable")
+                      "Community details link never appeared — venue may not be Community-eligible")
+        XCTAssertTrue(rateCTA.isHittable, "Community details link is not hittable")
         rateCTA.tap()
 
         // 4 — the form is really there. Identifier AND a real control, so a

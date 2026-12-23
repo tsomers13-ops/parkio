@@ -174,7 +174,7 @@ final class HolidayFestivalEntryUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
         // Tap the card heading above the field (the footer can sit under the keyboard).
         let heading = app.staticTexts["My photos"].exists && app.staticTexts["My photos"].isHittable
-            ? app.staticTexts["My photos"] : app.staticTexts["My rating"]
+            ? app.staticTexts["My photos"] : app.staticTexts["Private notes"]
         if heading.exists && heading.isHittable {
             heading.tap()
         } else {

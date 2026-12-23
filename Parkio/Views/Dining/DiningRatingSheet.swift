@@ -1,7 +1,6 @@
-// DiningRatingSheet.swift — Sheet for entering or editing a personal dining rating.
+// DiningRatingSheet.swift — Sheet for entering or editing a private dining note.
 //
 // Captures:
-//   • Star rating   (1–5, required)
 //   • Favourite     (Bool toggle)
 //   • Notes         (optional, ≤ 200 chars with live counter)
 //
@@ -28,7 +27,6 @@ struct DiningRatingSheet: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
 
-    @State private var rating:     Double
     @State private var isFavorite: Bool
     @State private var notes:      String
 
@@ -40,7 +38,6 @@ struct DiningRatingSheet: View {
         self.ride        = ride
         self.existing    = existing
         self.accentColor = accentColor
-        _rating     = State(initialValue: existing?.rating     ?? 3)
         _isFavorite = State(initialValue: existing?.isFavorite ?? false)
         _notes      = State(initialValue: existing?.notes      ?? "")
     }
@@ -53,23 +50,6 @@ struct DiningRatingSheet: View {
                 AppColor.background.ignoresSafeArea()
 
                 Form {
-
-                    // ── Stars ──────────────────────────────────────────────────
-                    Section {
-                        HStack {
-                            Spacer()
-                            StarRatingView(
-                                rating:      $rating,
-                                starFont:    .largeTitle,
-                                activeColor: accentColor
-                            )
-                            Spacer()
-                        }
-                        .padding(.vertical, AppSpacing.sm)
-                        .listRowBackground(AppColor.card)
-                    } header: {
-                        Text("Your private rating")
-                    }
 
                     // ── Favourite toggle ───────────────────────────────────────
                     Section {
@@ -141,7 +121,9 @@ struct DiningRatingSheet: View {
 
         let newRating = DiningRating(
             attractionID: ride.id,
-            rating:       rating,
+            // The rating is the public one now, set from the Parkio Community
+            // stars; this sheet keeps whatever is stored.
+            rating:       existing?.rating,
             isFavorite:   isFavorite,
             notes:        notes.trimmingCharacters(in: .whitespacesAndNewlines),
             lastVisited:  ride.mostRecentDate,  // reflects any auto-log above

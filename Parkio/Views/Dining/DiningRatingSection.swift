@@ -19,7 +19,8 @@
 //       Makes no claim about rating status in either system: a Community
 //       Rating may exist even though DiningRatingStore has no private one.)
 //
-// DiningRatingSection (existing) — stars, heart, label, notes, date, edit.
+// DiningRatingSection (existing) — heart, notes, date, edit. The stars moved to
+// the public Parkio Community rating; this section no longer shows them.
 //
 // This is the PRIVATE journal: it lives in UserDefaults, feeds
 // DiningRecommendationService, and never leaves the device. It is not the
@@ -168,22 +169,12 @@ struct DiningRatingSection: View {
 
     @ViewBuilder
     private var content: some View {
-        if let existing = currentRating {
+        // A stored rating alone is not a private note: since ratings became
+        // public, the store also holds the guest's Parkio Community rating.
+        if let existing = currentRating, existing.isFavorite || !existing.notes.isEmpty {
             ratedView(existing)
         } else {
             unratedView
-        }
-    }
-
-    // MARK: - Rating label helper
-
-    private func ratingLabel(for stars: Double) -> String {
-        switch stars {
-        case 5...:   return "Loved it"
-        case 4..<5:  return "Great"
-        case 3..<4:  return "Good"
-        case 2..<3:  return "Just OK"
-        default:     return "Wouldn't Return"
         }
     }
 
@@ -193,28 +184,12 @@ struct DiningRatingSection: View {
     private func ratedView(_ rating: DiningRating) -> some View {
         VStack(alignment: .leading, spacing: AppSpacing.md) {
 
-            // Stars + favourite icon
-            HStack(alignment: .center) {
-                StarRatingView(
-                    rating:      .constant(rating.rating),
-                    starFont:    .title3,
-                    activeColor: accentColor,
-                    interactive: false
-                )
-
-                Spacer()
-
-                if rating.isFavorite {
-                    Image(systemName: "heart.fill")
-                        .foregroundStyle(AppColor.error)
-                        .accessibilityLabel("Marked as favourite")
-                }
+            // Favourite (the rating itself is public now, in Parkio Community)
+            if rating.isFavorite {
+                Label("Favourite", systemImage: "heart.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppColor.error)
             }
-
-            // Descriptive label beneath the stars
-            Text(ratingLabel(for: rating.rating))
-                .font(.caption)
-                .foregroundStyle(AppColor.textSecondary)
 
             // Notes
             if !rating.notes.isEmpty {

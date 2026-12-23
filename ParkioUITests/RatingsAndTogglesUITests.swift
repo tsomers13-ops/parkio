@@ -85,16 +85,33 @@ final class RatingsAndTogglesUITests: XCTestCase {
 
     // MARK: - Confirmation after a shared rating
 
-    private func rate(star identifier: String, button: String) {
-        let cta = element("parkio.community.rateCTA")
-        XCTAssertTrue(cta.waitForExistence(timeout: timeout), "Rate button missing")
-        cta.tap()
-        let star = element(identifier)
-        XCTAssertTrue(star.waitForExistence(timeout: timeout), "star \(identifier) missing")
-        star.tap()
-        let submit = app.buttons[button]
-        XCTAssertTrue(submit.waitForExistence(timeout: timeout), "\(button) button missing")
-        submit.tap()
+    /// Taps the My Rating stars and picks a value from the list ("0" is No Rating).
+    private func choose(_ value: String) {
+        let mine = element("parkio.rating.mine")
+        XCTAssertTrue(mine.waitForExistence(timeout: timeout), "My Rating stars missing")
+        let ready = expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: mine)
+        wait(for: [ready], timeout: timeout)
+        mine.tap()
+        let option = element("parkio.rating.option\(value)")
+        XCTAssertTrue(option.waitForExistence(timeout: timeout), "menu row \(value) missing")
+        // Let the popover finish appearing, then, on a short screen where the
+        // list scrolls, bring the row into view.
+        let settled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: option)
+        _ = XCTWaiter.wait(for: [settled], timeout: 3)
+        for _ in 0..<4 where !option.isHittable {
+            scrollChoices(down: value == "0" || (Double(value) ?? 0) < 2.5)
+        }
+        option.tap()
+    }
+
+    /// Drags inside the choices list. XCUIElement.swipeUp()/swipeDown() refuse the popover's
+    /// scroll view on iOS 27 ("visible frame is empty") even though it is on screen, so drag
+    /// by coordinate instead. `down` reveals the top of the list; otherwise the bottom.
+    private func scrollChoices(down: Bool) {
+        let list = element("parkio.rating.choices")
+        let from = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: down ? 0.2 : 0.8))
+        let to   = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: down ? 0.8 : 0.2))
+        from.press(forDuration: 0.05, thenDragTo: to)
     }
 
     private func assertConfirmation(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
@@ -106,11 +123,15 @@ final class RatingsAndTogglesUITests: XCTestCase {
     func testFestivalItemRatingConfirmsThenUpdates() {
         openFestivalItem(searching: "Cheese Fondue")
 
-        rate(star: "parkio.festival.community.overall.star4.5", button: "Submit")
+        choose("4.5")
         assertConfirmation("Thanks, your rating is saved.")
 
-        rate(star: "parkio.festival.community.overall.star5", button: "Update")
+        choose("5")
         assertConfirmation("Rating updated.")
+
+        // Festival ratings can be taken back.
+        choose("0")
+        assertConfirmation("Rating removed.")
     }
 
     func testRestaurantRatingConfirmsThenUpdates() {
@@ -122,11 +143,18 @@ final class RatingsAndTogglesUITests: XCTestCase {
         venue.tap()
         XCTAssertTrue(element("parkio.dining.detail").waitForExistence(timeout: timeout))
 
-        rate(star: "Overall rating: 4 out of 5", button: "Submit")
+        choose("4")
         assertConfirmation("Thanks, your rating is saved.")
 
-        rate(star: "Overall rating: 3.5 out of 5", button: "Update")
+        choose("3.5")
         assertConfirmation("Rating updated.")
+
+        // A restaurant rating can be changed but not removed.
+        element("parkio.rating.mine").tap()
+        let noRating = element("parkio.rating.option0")
+        XCTAssertTrue(noRating.waitForExistence(timeout: timeout))
+        for _ in 0..<4 where !noRating.isHittable { scrollChoices(down: true) }
+        XCTAssertFalse(noRating.isEnabled, "No Rating must be greyed out for a rated restaurant")
     }
 
     // MARK: - Ride detail
@@ -149,19 +177,17 @@ final class RatingsAndTogglesUITests: XCTestCase {
         let notYet = app.staticTexts["Not yet ridden"]
         XCTAssertTrue(notYet.waitForExistence(timeout: timeout), "detail did not open")
 
-        // Overall only: no Taste / Value / Quality in the form.
-        rate(star: "parkio.ride.community.overall.star4.5", button: "Submit")
+        // Overall only: no link to Taste / Value / Quality.
+        choose("4.5")
         assertConfirmation("Thanks, your rating is saved.")
         XCTAssertTrue(app.staticTexts["Not yet ridden"].exists, "rating a ride must not log it")
-        XCTAssertTrue(app.staticTexts["4.5"].waitForExistence(timeout: timeout), "shared average not shown")
+        let all = element("parkio.rating.all")
+        let averaged = expectation(for: NSPredicate(format: "label CONTAINS '4.5'"), evaluatedWith: all)
+        wait(for: [averaged], timeout: timeout)
+        XCTAssertFalse(element("parkio.rating.details").exists, "rides carry Overall only")
 
-        // Change it, then take it back.
-        element("parkio.community.rateCTA").tap()
-        XCTAssertFalse(app.staticTexts["Taste"].exists, "rides carry Overall only")
-        XCTAssertFalse(app.staticTexts["Quality"].exists)
-        let remove = element("parkio.community.removeRating")
-        XCTAssertTrue(remove.waitForExistence(timeout: timeout), "no way to remove the rating")
-        remove.tap()
+        // Take it back.
+        choose("0")
         assertConfirmation("Rating removed.")
         XCTAssertTrue(app.staticTexts["Not yet ridden"].exists)
     }
@@ -170,13 +196,13 @@ final class RatingsAndTogglesUITests: XCTestCase {
         openSpaceshipEarth(extra: ["-parkio-stub-ratings-down"])
         XCTAssertTrue(element("parkio.ride.rating.unavailable").waitForExistence(timeout: timeout))
         XCTAssertEqual(element("parkio.ride.rating.unavailable").label, "Ratings aren't available right now.")
-        XCTAssertFalse(element("parkio.community.rateCTA").exists, "no rate button when ratings are down")
+        XCTAssertFalse(element("parkio.rating.mine").exists, "no rating control when ratings are down")
         XCTAssertFalse(app.staticTexts["No guest ratings yet"].exists, "unavailable must never read as zero")
     }
 
     func testMyRideRatingsListsTheRatedRide() {
         openSpaceshipEarth()
-        rate(star: "parkio.ride.community.overall.star4", button: "Submit")
+        choose("4")
         assertConfirmation("Thanks, your rating is saved.")
 
         app.buttons["Done"].tap()

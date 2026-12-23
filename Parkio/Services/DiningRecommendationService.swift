@@ -117,7 +117,7 @@ enum DiningRecommendationService {
 
         // Tier 1/2/3: rating-based score + editorial tiebreaker.
         let favBonus  = r.isFavorite ? Weight.favorite : 0
-        let ratingPts = r.rating * Weight.perStar
+        let ratingPts = (r.rating ?? 0) * Weight.perStar
         return favBonus + ratingPts + editorial
     }
 
@@ -131,9 +131,12 @@ enum DiningRecommendationService {
         // how many stars the user awarded on that visit.
         if r.isFavorite { return .markedFavorite }
 
+        // A note with no rating says nothing about how it was.
+        guard let stars = r.rating else { return .neverTried }
+
         // Half stars fall to the whole star below (4.5 reads as 4★).
-        let whole = Int(r.rating.rounded(.down))
-        switch r.rating {
+        let whole = Int(stars.rounded(.down))
+        switch stars {
         case 5...:    return .lovedLastTrip
         case 3..<5:   return .highlyRated(whole)
         case 2..<3:   return .previouslyRated(whole)

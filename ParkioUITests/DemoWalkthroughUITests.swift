@@ -7,7 +7,7 @@
 //   2 EPCOT map       live waits, a gentle pinch
 //   3 Festival chip   zoom-to-fit, booth numbers and show letters, a count bubble
 //   4 Booth menu      booth 17 sheet, scroll to Melon Breeze and the cookie mark
-//   5 Tracker         Wished on the sheet, then Tasted, Favorite, 5 stars, a note
+//   5 Tracker         Wished on the sheet, then Tasted, Favorite, a 5.0 rating, a note
 //   6 Festival list   search "cookie", Cookie Stroll and Tasted filters
 //   7 My Day          Candlelight showtime and a booth, then the My Day tab
 //   8 Festival off    the map goes back to normal
@@ -169,7 +169,8 @@ final class DemoWalkthroughUITests: XCTestCase {
         tap(element("parkio.festival.item.tasted"))
         tap(element("parkio.festival.item.favorite"))
         hold(1)
-        tap(element("parkio.festival.item.star5"))
+        tap(element("parkio.rating.mine"))
+        tap(element("parkio.rating.option5"))
         hold(1.5)
 
         // The note; the photo picker is skipped.

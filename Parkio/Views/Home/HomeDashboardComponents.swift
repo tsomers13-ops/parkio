@@ -1540,8 +1540,8 @@ private struct HomeDiningVenueRow: View {
                         if let r = rating, !label.isUnvisited {
                             if case .markedFavorite = label {
                                 // favourite label replaces stars
-                            } else {
-                                compactStars(r.rating)
+                            } else if let stars = r.rating {
+                                compactStars(stars)
                             }
                         }
                         Text(secondary)

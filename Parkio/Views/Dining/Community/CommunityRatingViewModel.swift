@@ -107,6 +107,37 @@ final class CommunityRatingViewModel {
     /// Ride object and ModelContext already live.
     var onSubmitSucceeded: (() -> Void)?
 
+    /// Called with the guest's public Overall whenever it is known to have
+    /// changed: after `/me/` loads (only when there is a rating), after a save,
+    /// and with nil after a withdraw. Restaurants use it to keep the private
+    /// dining store in step, so recommendations and sorting keep working
+    /// offline. A closure for the same reason as `onSubmitSucceeded`: this type
+    /// stays free of persistence.
+    var onMyRatingChanged: ((Double?) -> Void)?
+
+    // MARK: - Choosing from the star menu
+
+    /// The value the guest just picked, shown at once while it is being saved.
+    private(set) var pendingOverall: Double?
+    private(set) var hasPendingChoice = false
+    /// A choice made while an earlier one was still being written. Only the
+    /// latest is kept. `.some(nil)` means "No Rating".
+    private var queuedChoice: Double??
+    private var isWritingChoice = false
+
+    /// What "My Rating" shows: the value being saved, else the saved one.
+    var displayedOverall: Double? {
+        hasPendingChoice ? pendingOverall : myRating?.overall
+    }
+
+    var isSaving: Bool { form == .submitting }
+
+    /// Whether "No Rating" can be chosen now. Restaurant ratings can be
+    /// changed but not removed, so for a rated restaurant it can't.
+    var canChooseNoRating: Bool {
+        target.canWithdraw || myRating == nil
+    }
+
     init(venueKey: String, service: CommunityRatingService) {
         self.target = .venue(venueKey)
         self.service = service
@@ -171,6 +202,7 @@ final class CommunityRatingViewModel {
 
             // Only asks if a credential already exists; never creates one.
             myRating = try? await service.myRating(for: target)
+            if let overall = myRating?.overall { onMyRatingChanged?(overall) }
         } catch {
             guard !Task.isCancelled else { return }
             load = .unavailable
@@ -208,10 +240,59 @@ final class CommunityRatingViewModel {
         confirmation = nil
     }
 
-    /// Takes this guest's rating back (rides). The server's aggregate replaces what
+    /// Saves a value picked from the star menu as the guest's public rating.
+    /// nil is "No Rating", which takes the rating back where that's possible.
+    ///
+    /// Taste, Value and Quality are sent again unchanged: the server replaces
+    /// the whole rating on every write, so leaving them out would erase them.
+    /// One write at a time; a choice made while one is running is sent after
+    /// it, and only the latest such choice.
+    func choose(_ overall: Double?) async {
+        guard overall != displayedOverall else { return }
+        if overall == nil, !canChooseNoRating { return }
+        if let overall, !DiningRatingSubmission.isValidStep(overall) { return }
+
+        clearConfirmation()
+        pendingOverall = overall
+        hasPendingChoice = true
+
+        if isWritingChoice {
+            queuedChoice = .some(overall)
+            return
+        }
+
+        isWritingChoice = true
+        var next: Double?? = .some(overall)
+        while let choice = next {
+            queuedChoice = nil
+            await write(choice)
+            if form == .failure { break }
+            next = queuedChoice
+            if let queued = next, queued == myRating?.overall { next = nil }
+        }
+        queuedChoice = nil
+        isWritingChoice = false
+        hasPendingChoice = false
+        pendingOverall = nil
+    }
+
+    private func write(_ overall: Double?) async {
+        guard let overall else {
+            await withdraw()
+            return
+        }
+        draftOverall = overall
+        draftTaste = myRating?.taste
+        draftValue = myRating?.value
+        draftQuality = myRating?.quality
+        await submit()
+    }
+
+    /// Takes this guest's rating back (rides and festival items; restaurant
+    /// ratings can only be changed). The server's aggregate replaces what
     /// was showing; the rating is only considered gone once the server says so.
     func withdraw() async {
-        guard target.isRide else { return }
+        guard target.canWithdraw else { return }
         formErrorMessage = nil
         form = .submitting
         do {
@@ -221,6 +302,7 @@ final class CommunityRatingViewModel {
             draftOverall = nil
             form = .success(.updated)
             show(.removed)
+            onMyRatingChanged?(nil)
         } catch {
             let known = error as? CommunityRatingError
             formErrorMessage = failureMessage(for: known)
@@ -276,6 +358,7 @@ final class CommunityRatingViewModel {
             // submission. logVisitIfNeeded's own idempotent guard (not this
             // closure) is what keeps an update from inflating the visit count.
             onSubmitSucceeded?()
+            onMyRatingChanged?(myRating?.overall ?? overall)
         } catch {
             // Selections are deliberately left intact so retry is one tap.
             //
