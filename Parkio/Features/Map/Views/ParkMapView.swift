@@ -52,9 +52,9 @@ enum ParkPOIKind {
     case restroom
     /// First aid, guest relations, baby care, lockers, ATM, accessibility.
     case service
-    /// Festival of the Holidays food booth (numbered on the festival map).
+    /// Festival food booth (numbered on the festival map).
     case festivalBooth
-    /// Festival of the Holidays show spot (lettered on the festival map).
+    /// Festival show spot (lettered on the festival map).
     case festivalShow
 
     init(_ category: RideCategory) {
@@ -69,7 +69,7 @@ enum ParkPOIKind {
         }
     }
 
-    /// Festival of the Holidays booth or show pin.
+    /// Festival booth or show pin.
     var isFestival: Bool { self == .festivalBooth || self == .festivalShow }
 
     var systemImage: String {

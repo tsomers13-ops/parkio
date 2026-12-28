@@ -1,10 +1,10 @@
-// FestivalMapViews.swift — the Festival of the Holidays pins and the sheet that
-// opens when one is tapped.
+// FestivalMapViews.swift — a festival's pins on the map and the sheet that opens
+// when one is tapped.
 //
-//   • FestivalBoothPin — a numbered circle (the booth's Holiday Kitchen number
+//   • FestivalBoothPin — a numbered circle (the booth's number
 //     on the official festival map board) or, for booths the board doesn't
 //     number, a smaller quieter circle.
-//   • FestivalShowPin  — a lettered rounded square (the board's show spots A…N).
+//   • FestivalShowPin  — a lettered rounded square (the board's show spots).
 //   • FestivalPinSheet — a booth's name, location and full menu with Add to My
 //     Day and the Wished / Tasted / Favorite toggles (the same private journal
 //     the festival screen uses), or a show's times and status. There is no Log
@@ -92,8 +92,8 @@ struct FestivalPinSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: AppSpacing.lg) {
                 switch pin.kind {
-                case .booth(let booth): FestivalBoothSheetContent(booth: booth, now: now ?? Date())
-                case .show(let spot):   FestivalShowSheetContent(spot: spot, now: now ?? Date())
+                case .booth(let booth): FestivalBoothSheetContent(festival: pin.festival, booth: booth, now: now ?? Date())
+                case .show(let spot):   FestivalShowSheetContent(festival: pin.festival, spot: spot, now: now ?? Date())
                 }
             }
             .padding(.horizontal, AppSpacing.screenEdge)
@@ -125,7 +125,8 @@ struct FestivalPinSheet: View {
 }
 
 private struct FestivalBoothSheetContent: View {
-    let booth: HolidayFestivalBooth
+    let festival: Festival
+    let booth: FestivalBooth
     let now: Date
 
     @Environment(MyDayStore.self) private var myDay
@@ -148,11 +149,11 @@ private struct FestivalBoothSheetContent: View {
             // The same Food / Drinks / Drinks with alcohol grouping as the festival list.
             ForEach(Array(booth.itemsByType.enumerated()), id: \.element.id) { groupIndex, group in
                 if groupIndex > 0 { Divider().padding(.vertical, AppSpacing.xs) }
-                HolidayItemGroupHeading(type: group.type)
+                FestivalItemGroupHeading(type: group.type)
                     .padding(.top, AppSpacing.sm)
                 ForEach(Array(group.items.enumerated()), id: \.element.id) { index, item in
                     if index > 0 { Divider() }
-                    FestivalSheetItemRow(item: item, entry: journal.entry(for: item.id), accent: accent,
+                    FestivalSheetItemRow(item: item, trail: festival.trail, entry: journal.entry(for: item.id), accent: accent,
                                          onWished: { journal.toggleWished(item.id) },
                                          onTasted: { journal.toggleTasted(item.id) },
                                          onFavorite: { journal.toggleFavorite(item.id) })
@@ -202,14 +203,14 @@ private struct FestivalBoothSheetContent: View {
 
     @ViewBuilder
     private var addToMyDay: some View {
-        if EpcotHolidayFestival.isActive(on: now) {
-            let key = EpcotHolidayShowtimes.boothKey(booth)
+        if festival.isRunning(on: now) {
+            let key = FestivalShowtimes.boothKey(booth, in: festival)
             let added = myDay.containsFestivalItem(key)
             Button {
                 if added {
                     myDay.removeFestivalItem(key)
                 } else {
-                    myDay.addFestivalItem(EpcotHolidayShowtimes.boothItem(booth), now: now)
+                    myDay.addFestivalItem(FestivalShowtimes.boothItem(booth, in: festival), now: now)
                 }
                 AppHaptic.light()
             } label: {
@@ -229,7 +230,8 @@ private struct FestivalBoothSheetContent: View {
 
 /// One menu item with its price, tags and the three tracker toggles.
 private struct FestivalSheetItemRow: View {
-    let item: HolidayFestivalItem
+    let item: FestivalItem
+    let trail: FestivalTrail?
     let entry: FestivalItemJournalEntry
     let accent: Color
     let onWished: () -> Void
@@ -275,7 +277,7 @@ private struct FestivalSheetItemRow: View {
                     Text(servedAt).font(.caption2).foregroundStyle(AppColor.textTertiary)
                 }
                 if item.plantBased { tag("Plant-based", .green) }
-                if item.cookieStroll { tag("🍪", .brown) }
+                if item.onTrail, let trail { tag(trail.mark, .brown) }
                 switch item.alcohol {
                 case .always:   tag("21+", .red)
                 case .optional: tag("21+ option", .red)
@@ -334,15 +336,16 @@ private struct FestivalSheetItemRow: View {
 }
 
 private struct FestivalShowSheetContent: View {
-    let spot: HolidayFestivalShowSpot
+    let festival: Festival
+    let spot: FestivalShowSpot
     let now: Date
 
-    private var entry: (title: String, text: String, row: HolidayShowRow?, section: HolidayShowSection?)? {
-        EpcotHolidayFestivalMap.showEntry(for: spot)
-    }
+    private var entry: FestivalShowEntry? { festival.showEntry(for: spot) }
+    private var status: FestivalShowStatus { entry?.row?.status(on: now) ?? .upcoming }
 
-    private var status: HolidayShowStatus {
-        entry?.row.map { EpcotHolidayFestival.status(of: $0, on: now) } ?? .upcoming
+    /// Who is on tonight, when the spot is a section with a lineup by date.
+    private var tonight: FestivalShowRow? {
+        entry?.section.flatMap { festival.tonight(in: $0, on: now) }
     }
 
     var body: some View {
@@ -373,12 +376,12 @@ private struct FestivalShowSheetContent: View {
 
         if let entry {
             VStack(alignment: .leading, spacing: AppSpacing.sm) {
-                if let narrator = narrator {
-                    Label("Tonight's narrator: \(narrator)", systemImage: "moon.stars.fill")
+                if let lineup = entry.section?.lineup, let tonight {
+                    Label("\(lineup.tonightLabel): \(tonight.text)", systemImage: "moon.stars.fill")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(AppColor.textPrimary)
                 }
-                Text(entry.row?.label ?? entry.title)
+                Text(entry.title)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(status == .ended ? AppColor.textTertiary : AppColor.textPrimary)
                 Text(entry.text)
@@ -387,11 +390,13 @@ private struct FestivalShowSheetContent: View {
                 if let queue = entry.section?.queueNote {
                     Text(queue).font(.caption).foregroundStyle(AppColor.textSecondary)
                 }
-                HolidayAddShowMenu(
-                    title: entry.row?.label ?? entry.title,
-                    times: entry.row.map(EpcotHolidayShowtimes.showtimes(for:))
-                        ?? entry.section.map(EpcotHolidayShowtimes.showtimes(for:)) ?? [],
-                    detail: narrator.map { "Narrator: \($0)" },
+                FestivalAddShowMenu(
+                    festival: festival,
+                    title: entry.title,
+                    times: entry.row.map(FestivalShowtimes.showtimes(for:))
+                        ?? entry.section.map(FestivalShowtimes.showtimes(for:)) ?? [],
+                    location: entry.row?.location ?? entry.section?.location,
+                    detail: entry.section?.detail(performer: tonight),
                     now: now
                 )
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -400,9 +405,5 @@ private struct FestivalShowSheetContent: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(AppColor.card, in: RoundedRectangle(cornerRadius: AppRadius.lg))
         }
-    }
-
-    private var narrator: String? {
-        spot.letter == "G" ? EpcotHolidayFestival.tonightsNarrator(on: now)?.text : nil
     }
 }

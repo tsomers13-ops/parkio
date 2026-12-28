@@ -44,7 +44,7 @@ private struct ShowTimeCapsules: View {
 }
 
 /// Calendar button that puts one of the show's remaining times today on My Day.
-/// Same pattern as HolidayAddShowMenu: a time already on My Day shows a check mark and
+/// Same pattern as FestivalAddShowMenu: a time already on My Day shows a check mark and
 /// taps off again; the icon is a checkmark badge when any time is on the list.
 private struct ShowAddToMyDayMenu: View {
     let entry: LiveShowEntry

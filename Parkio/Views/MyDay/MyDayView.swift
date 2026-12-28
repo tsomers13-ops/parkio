@@ -185,7 +185,7 @@ struct MyDayView: View {
         .navigationTitle("My Day")
         .navigationBarTitleDisplayMode(.large)
         .toolbar { toolbarContent }
-        // Festival of the Holidays items leave My Day after Dec 30.
+        // A festival's shows and booths leave Today once it is over.
         .onAppear { store.pruneFestivalItems(); clock = MyDayClock.now }
         .task {
             while !Task.isCancelled {

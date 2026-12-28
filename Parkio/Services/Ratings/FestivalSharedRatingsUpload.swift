@@ -10,8 +10,9 @@
 // It runs behind a UserDefaults flag (the same pattern as
 // FestivalItemJournalStore.migratedFlagKey) that is set only after every batch
 // has gone through. An item whose id the server rejects (400) is skipped rather
-// than failing the whole run. To drop this behaviour, remove the call in
-// ParkioApp and this file; there is no other trace of it.
+// than failing the whole run. All of them are from the 2026 Festival of the
+// Holidays, the only festival that ever had private ratings. To drop this behaviour,
+// remove the call in ParkioApp and this file; there is no other trace of it.
 
 import Foundation
 
@@ -34,7 +35,7 @@ enum FestivalSharedRatingsUpload {
     @discardableResult
     static func runIfNeeded(
         entries: [String: FestivalItemJournalEntry],
-        knownItemIDs: Set<String> = Set(HolidayFestivalTracker.allItems().map(\.id)),
+        knownItemIDs: Set<String> = EpcotHolidays2026.itemIDs,
         defaults: UserDefaults = .standard,
         pause: Duration = pauseBetweenBatches,
         singlePause: Duration = pauseBetweenSingles,

@@ -138,11 +138,11 @@ final class HalfStarAndFestivalRatingsTests: XCTestCase {
     // MARK: - Endpoint paths
 
     func testFestivalPathsEndInATrailingSlash() {
-        XCTAssertEqual(ParkioAPI.festivalRatingsPath(), "/api/festival-ratings/\(festival)/")
-        XCTAssertEqual(ParkioAPI.myFestivalRatingsPath(), "/api/festival-ratings/\(festival)/me/")
-        XCTAssertEqual(ParkioAPI.epcotHolidaysFestivalID, festival)
+        XCTAssertEqual(ParkioAPI.festivalRatingsPath(festivalID: festival), "/api/festival-ratings/\(festival)/")
+        XCTAssertEqual(ParkioAPI.myFestivalRatingsPath(festivalID: festival), "/api/festival-ratings/\(festival)/me/")
+        XCTAssertEqual(EpcotHolidays2026.festivalID, festival)
         XCTAssertEqual(
-            ParkioAPI.url(path: ParkioAPI.myFestivalRatingsPath(), base: testBaseURL)?.absoluteString,
+            ParkioAPI.url(path: ParkioAPI.myFestivalRatingsPath(festivalID: festival), base: testBaseURL)?.absoluteString,
             "https://preview.example.parkio.pages.dev/api/festival-ratings/\(festival)/me/"
         )
     }
@@ -159,7 +159,7 @@ final class HalfStarAndFestivalRatingsTests: XCTestCase {
 
     func testFestivalAggregatesDecodeWithNullAveragesForUnratedItems() async throws {
         let transport = FakeTransport(status: 200, body: aggregatesBody)
-        let all = try await makeService(transport).festivalAggregates()
+        let all = try await makeService(transport).festivalAggregates(festivalID: festival)
 
         let rated = try XCTUnwrap(all["yukon-holiday-kitchen/frozen-joffreys-coffee"])
         XCTAssertEqual(rated.ratingCount, 3)
@@ -178,21 +178,21 @@ final class HalfStarAndFestivalRatingsTests: XCTestCase {
         let transport = FakeTransport([.init(200, aggregatesBody), .init(200, aggregatesBody)])
         let service = makeService(transport)
         let t0 = Date(timeIntervalSince1970: 1_800_000_000)
-        _ = try await service.festivalAggregates(now: t0)
-        _ = try await service.festivalAggregates(now: t0.addingTimeInterval(59))
+        _ = try await service.festivalAggregates(festivalID: festival, now: t0)
+        _ = try await service.festivalAggregates(festivalID: festival, now: t0.addingTimeInterval(59))
         XCTAssertEqual(transport.requests.count, 1)
-        _ = try await service.festivalAggregates(now: t0.addingTimeInterval(61))
+        _ = try await service.festivalAggregates(festivalID: festival, now: t0.addingTimeInterval(61))
         XCTAssertEqual(transport.requests.count, 2)
     }
 
     func testAnItemTheServerListsAsUnratedIsAZeroAggregateInTheSharedViews() async throws {
         let service = makeService(FakeTransport(status: 200, body: aggregatesBody))
-        let zero = try await service.aggregate(for: .festivalItem("yukon-holiday-kitchen/seared-salmon"))
+        let zero = try await service.aggregate(for: .festivalItem("yukon-holiday-kitchen/seared-salmon", festivalID: festival))
         XCTAssertFalse(zero.hasRatings)
-        let missing = try await service.aggregate(for: .festivalItem("not-an-item"))
+        let missing = try await service.aggregate(for: .festivalItem("not-an-item", festivalID: festival))
         XCTAssertEqual(missing.ratingCount, 0)
         XCTAssertNil(missing.overallAverage)
-        let rated = try await service.aggregate(for: .festivalItem("yukon-holiday-kitchen/frozen-joffreys-coffee"))
+        let rated = try await service.aggregate(for: .festivalItem("yukon-holiday-kitchen/frozen-joffreys-coffee", festivalID: festival))
         XCTAssertEqual(rated.overallAverage, 4.5)
         XCTAssertEqual(rated.tasteCount, 2)
     }
@@ -202,12 +202,12 @@ final class HalfStarAndFestivalRatingsTests: XCTestCase {
 
         // No credential: an empty answer and no request at all.
         let none = FakeTransport(status: 200, body: mine)
-        let empty = try await makeService(none).myFestivalRatings()
+        let empty = try await makeService(none).myFestivalRatings(festivalID: festival)
         XCTAssertTrue(empty.isEmpty)
         XCTAssertTrue(none.requests.isEmpty)
 
         let transport = FakeTransport(status: 200, body: mine)
-        let ratings = try await makeService(transport, credentials: InMemoryRatingCredentialStore(credential: "v1.abc.sig")).myFestivalRatings()
+        let ratings = try await makeService(transport, credentials: InMemoryRatingCredentialStore(credential: "v1.abc.sig")).myFestivalRatings(festivalID: festival)
         XCTAssertEqual(ratings["a/b"]?.overall, 4.5)
         XCTAssertNil(ratings["a/b"]?.taste)
         XCTAssertEqual(ratings["a/b"]?.value, 3)
@@ -217,7 +217,7 @@ final class HalfStarAndFestivalRatingsTests: XCTestCase {
 
     func testAStaleCredentialOnTheFestivalReadIsDiscardedAndAnswersEmpty() async throws {
         let store = InMemoryRatingCredentialStore(credential: "v1.stale.sig")
-        let ratings = try await makeService(FakeTransport(status: 401, body: "{}"), credentials: store).myFestivalRatings()
+        let ratings = try await makeService(FakeTransport(status: 401, body: "{}"), credentials: store).myFestivalRatings(festivalID: festival)
         XCTAssertTrue(ratings.isEmpty)
         XCTAssertNil(try store.load())
     }
@@ -254,7 +254,7 @@ final class HalfStarAndFestivalRatingsTests: XCTestCase {
         let transport = FakeTransport(writeStubs())
         let result = try await makeService(transport).submitFestival([
             FestivalRatingSubmission(itemID: item, overall: 4.5, taste: 4)
-        ])
+        ], festivalID: festival)
 
         let sent = transport.requests[1]
         XCTAssertEqual(sent.httpMethod, "POST")
@@ -280,7 +280,7 @@ final class HalfStarAndFestivalRatingsTests: XCTestCase {
         _ = try await makeService(transport).submitFestival([
             FestivalRatingSubmission(itemID: item, overall: 4),
             FestivalRatingSubmission(itemID: latteItem, overall: 3.5),
-        ])
+        ], festivalID: festival)
         let object = try body(transport.requests[1])
         let batch = try XCTUnwrap(object["ratings"] as? [[String: Any]])
         XCTAssertEqual(batch.count, 2)
@@ -291,7 +291,7 @@ final class HalfStarAndFestivalRatingsTests: XCTestCase {
 
     func testTakingARatingBackSendsOverallNullAndNothingElse() async throws {
         let transport = FakeTransport(writeStubs(200))
-        _ = try await makeService(transport).submitFestival([.clear(itemID: item)])
+        _ = try await makeService(transport).submitFestival([.clear(itemID: item)], festivalID: festival)
         let object = try body(transport.requests[1])
         XCTAssertEqual(object.keys.sorted(), ["itemId", "overall"])
         XCTAssertTrue(object["overall"] is NSNull)
@@ -309,7 +309,7 @@ final class HalfStarAndFestivalRatingsTests: XCTestCase {
             (0..<21).map { FestivalRatingSubmission(itemID: "a/\($0)", overall: 4) },   // over the batch limit
         ] {
             do {
-                _ = try await service.submitFestival(bad)
+                _ = try await service.submitFestival(bad, festivalID: festival)
                 XCTFail("expected notRateable")
             } catch let error as CommunityRatingError {
                 XCTAssertEqual(error, .notRateable)
@@ -326,7 +326,7 @@ final class HalfStarAndFestivalRatingsTests: XCTestCase {
             .init(201, #"{"credential":"v1.fresh.sig"}"#),
             .init(200, #"{"festivalId":"x","ratings":{},"aggregates":null}"#),
         ])
-        _ = try await makeService(retry, credentials: store).submitFestival([FestivalRatingSubmission(itemID: item, overall: 4)])
+        _ = try await makeService(retry, credentials: store).submitFestival([FestivalRatingSubmission(itemID: item, overall: 4)], festivalID: festival)
         XCTAssertEqual(retry.requests.count, 3)
         XCTAssertEqual(retry.authorization(at: 2), "Bearer v1.fresh.sig")
 
@@ -334,7 +334,7 @@ final class HalfStarAndFestivalRatingsTests: XCTestCase {
         let keep = InMemoryRatingCredentialStore(credential: "v1.good.sig")
         let limited = FakeTransport(status: 429, body: "{}")
         do {
-            _ = try await makeService(limited, credentials: keep).submitFestival([FestivalRatingSubmission(itemID: item, overall: 4)])
+            _ = try await makeService(limited, credentials: keep).submitFestival([FestivalRatingSubmission(itemID: item, overall: 4)], festivalID: festival)
             XCTFail("expected rateLimited")
         } catch let error as CommunityRatingError {
             XCTAssertEqual(error, .rateLimited)
@@ -343,10 +343,29 @@ final class HalfStarAndFestivalRatingsTests: XCTestCase {
         XCTAssertEqual(try keep.load(), "v1.good.sig")
     }
 
+    /// Two festivals keep separate averages, and each request names its own festival.
+    func testEachFestivalHasItsOwnAveragesAndRoute() async throws {
+        let transport = FakeTransport([
+            .init(200, aggregatesBody),
+            .init(200, #"{"festivalId":"epcot-festival-of-the-arts-2027","ratings":{}}"#),
+        ])
+        let service = makeService(transport)
+        let holidays = try await service.festivalAggregates(festivalID: festival)
+        let arts = try await service.festivalAggregates(festivalID: "epcot-festival-of-the-arts-2027")
+        XCTAssertFalse(holidays.isEmpty)
+        XCTAssertTrue(arts.isEmpty)
+        XCTAssertTrue(transport.urls[0].hasSuffix("/api/festival-ratings/\(festival)/"))
+        XCTAssertTrue(transport.urls[1].hasSuffix("/api/festival-ratings/epcot-festival-of-the-arts-2027/"))
+        // Both answers are cached, each under its own festival.
+        let again = try await service.festivalAggregates(festivalID: festival)
+        XCTAssertEqual(again.count, holidays.count)
+        XCTAssertEqual(transport.urls.count, 2)
+    }
+
     func testFestivalServiceUnavailableIsNotZeros() async {
         let service = makeService(FakeTransport(status: 503, body: #"{"error":"ratings_unavailable"}"#))
         do {
-            _ = try await service.aggregate(for: .festivalItem(item))
+            _ = try await service.aggregate(for: .festivalItem(item, festivalID: festival))
             XCTFail("expected serviceUnavailable")
         } catch let error as CommunityRatingError {
             XCTAssertEqual(error, .serviceUnavailable)
@@ -355,7 +374,7 @@ final class HalfStarAndFestivalRatingsTests: XCTestCase {
 
     func testSubmittingThroughTheSharedTargetReturnsTheServersAggregateForTheItem() async throws {
         let transport = FakeTransport(writeStubs())
-        let result = try await makeService(transport).submit(DiningRatingSubmission(overall: 4.5, taste: 4), for: .festivalItem(item))
+        let result = try await makeService(transport).submit(DiningRatingSubmission(overall: 4.5, taste: 4), for: .festivalItem(item, festivalID: festival))
         XCTAssertEqual(result.outcome, .created)
         XCTAssertEqual(result.rating.overall, 4.5)
         XCTAssertEqual(result.aggregate?.ratingCount, 2)
@@ -506,7 +525,7 @@ final class HalfStarAndFestivalRatingsTests: XCTestCase {
 
     @MainActor
     func testTheFestivalFormOpensWithThePrivateRatingWhenThereIsNoSharedOne() {
-        let model = CommunityRatingViewModel(target: .festivalItem(item), service: makeService(FakeTransport([])))
+        let model = CommunityRatingViewModel(target: .festivalItem(item, festivalID: festival), service: makeService(FakeTransport([])))
         model.prefillOverall = { 3.5 }
         model.openForm()
         XCTAssertEqual(model.draftOverall, 3.5)

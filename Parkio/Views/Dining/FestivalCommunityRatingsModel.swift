@@ -23,8 +23,8 @@ final class FestivalCommunityRatingsModel {
 
     /// Asks the shared service (which reuses a recent answer) and publishes the
     /// result. A failure keeps whatever was already showing.
-    func refresh() async {
-        guard let all = try? await service.festivalAggregates() else { return }
+    func refresh(festivalID: String) async {
+        guard let all = try? await service.festivalAggregates(festivalID: festivalID) else { return }
         summaries = all.mapValues(\.summary)
     }
 }

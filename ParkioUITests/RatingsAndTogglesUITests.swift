@@ -10,11 +10,8 @@ final class RatingsAndTogglesUITests: XCTestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = false
-        var orlando = Calendar(identifier: .gregorian)
-        orlando.timeZone = TimeZone(identifier: "America/New_York")!
-        let firstHiddenDay = orlando.date(from: DateComponents(year: 2026, month: 12, day: 31))!
-        try XCTSkipIf(Date() >= firstHiddenDay, "The Festival of the Holidays is over")
         app = XCUIApplication()
+        app.launchArguments = ["-parkio-sample-festival"]
     }
 
     private func element(_ identifier: String) -> XCUIElement {
@@ -27,18 +24,18 @@ final class RatingsAndTogglesUITests: XCTestCase {
                                 "-parkio-stub-ratings"]
         app.launch()
 
-        let card = element("parkio.festival.holidays.homeCard")
+        let card = element("parkio.festival.homeCard")
         XCTAssertTrue(card.waitForExistence(timeout: timeout))
         card.tap()
 
-        let search = app.textFields["parkio.festival.holidays.search"]
-        XCTAssertTrue(element("parkio.festival.holidays.entertainment").waitForExistence(timeout: timeout))
+        let search = app.textFields["parkio.festival.search"]
+        XCTAssertTrue(element("parkio.festival.entertainment").waitForExistence(timeout: timeout))
         for _ in 0..<15 where !(search.exists && search.isHittable) { app.swipeUp() }
         XCTAssertTrue(search.exists && search.isHittable, "Search field missing")
         search.tap()
         search.typeText("\(text)\n")
 
-        let row = element("parkio.festival.holidays.item")
+        let row = element("parkio.festival.item")
         XCTAssertTrue(row.waitForExistence(timeout: timeout), "The matching item is not listed")
         row.tap()
         XCTAssertTrue(element("parkio.festival.item.screen").waitForExistence(timeout: timeout))

@@ -171,45 +171,7 @@ enum LiveShowtimes {
         return byName.values.sorted { ($0.next, $0.name) < ($1.next, $1.name) }
     }
 
-    // MARK: Festival matching
-
-    /// The live name for a festival show. `section` is the entertainment section
-    /// title; `row` is a row label for sections whose rows are separate shows.
-    /// Nil where the live list has no counterpart (Germany's Adventskalender,
-    /// the Goofy as Santa row, the narrator rows).
-    static func festivalLiveName(section: String, row: String? = nil) -> String? {
-        switch section {
-        case "Candlelight Processional":
-            guard row == nil else { return nil }          // the narrator rows have no live show
-            return "Candlelight Processional at EPCOT International Festival of the Holidays"
-        case "JOYFUL!":
-            guard row == nil else { return nil }
-            return "JOYFUL! A Celebration of the Season"
-        case "Voices of Liberty as Dickens Carolers":
-            guard row == nil else { return nil }
-            return "Voices of Liberty - Voices of the Season"
-        case "Meet Santa":
-            guard let row, row.hasPrefix("Santa Claus in CommuniCore Hall") else { return nil }
-            return "See Santa Claus in Communicore Hall"
-        case "Holiday storytellers":
-            guard let row else { return nil }
-            // "Between Morocco and France" must be checked before the countries.
-            let table: [(prefix: String, live: String)] = [
-                ("Between Morocco and France", "Between Morocco & France Pavilions – Hanukkah Storyteller"),
-                ("China", "China Pavilion – Chinese Lion Dancer"),
-                ("France", "France Pavilion – Père Noël"),
-                ("Italy", "Italy Pavilion – La Befana"),
-                ("Japan", "Japan Pavilion – Daruma Storyteller"),
-                ("Mexico", "Mexico Pavilion – Las Posadas Celebration"),
-                ("Norway", "Norway Pavilion – A Mischievous Magical Barn Santa"),
-                ("United Kingdom", "United Kingdom Pavilion – Father Christmas"),
-                ("Canada", "Canada Pavilion – Canadian Holiday Voyageurs"),
-            ]
-            return table.first { row.hasPrefix($0.prefix) }?.live
-        default:
-            return nil
-        }
-    }
+    // MARK: Matching a festival show (FestivalShowRow.liveName, FestivalShowSection.liveName)
 
     /// What the live list says about `liveName` today (case-insensitive match).
     static func lookup(liveName: String?, in events: [LiveEvent], park: Park, now: Date) -> LiveShowLookup {
@@ -235,12 +197,12 @@ enum LiveShowtimes {
     }
 
     /// Live times as menu entries for Add to My Day.
-    static func showtimes(from dates: [Date], zone: TimeZone) -> [HolidayShowtime] {
+    static func showtimes(from dates: [Date], zone: TimeZone) -> [FestivalShowtime] {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
         return dates.map { date in
             let parts = calendar.dateComponents([.hour, .minute], from: date)
-            return HolidayShowtime(hour: parts.hour ?? 0, minute: parts.minute ?? 0, label: label(date, in: zone))
+            return FestivalShowtime(hour: parts.hour ?? 0, minute: parts.minute ?? 0, label: label(date, in: zone))
         }
     }
 }

@@ -1,4 +1,4 @@
-// HolidayFestivalItemView.swift — one festival food or drink item: its booth,
+// FestivalItemView.swift — one festival food or drink item: its booth,
 // price and tags, its one public rating (My Rating / All Ratings, shared with
 // everyone using Parkio), and the guest's own Wished / Tasted / Favorite, notes
 // and photos, which are private and saved on the phone only
@@ -7,9 +7,10 @@
 import SwiftUI
 import PhotosUI
 
-struct HolidayFestivalItemView: View {
-    let booth: HolidayFestivalBooth
-    let item: HolidayFestivalItem
+struct FestivalItemView: View {
+    let festival: Festival
+    let booth: FestivalBooth
+    let item: FestivalItem
     var accent: Color = .accentColor
 
     @Environment(FestivalItemJournalStore.self) private var journal
@@ -27,7 +28,7 @@ struct HolidayFestivalItemView: View {
 
                 // The one rating, public: the guest's own and everyone's.
                 CommunityRatingSection(
-                    festivalItemID: itemID, itemName: item.name, accentColor: accent
+                    festivalItemID: itemID, festivalID: festival.id, itemName: item.name, accentColor: accent
                 )
                 .padding(.horizontal, AppSpacing.screenEdge)
 
@@ -110,7 +111,8 @@ struct HolidayFestivalItemView: View {
                         .font(.caption)
                         .foregroundStyle(AppColor.textSecondary)
                 }
-                Text(booth.area)
+                // Opened from Past festivals, it says which one this was.
+                Text(festival.isRetired || festival.isOver() ? "\(festival.name), \(festival.lastDay.year)" : booth.area)
                     .font(.caption)
                     .foregroundStyle(AppColor.textSecondary)
             }
@@ -122,8 +124,8 @@ struct HolidayFestivalItemView: View {
             HStack(spacing: 6) {
                 tag(item.isDrink ? "Drink" : "Food", color: .gray)
                 if item.plantBased { tag("Plant-based", color: .green) }
-                if item.cookieStroll {
-                    tag("🍪", color: .brown).accessibilityLabel("Holiday Cookie Stroll item")
+                if item.onTrail, let trail = festival.trail {
+                    tag(trail.mark, color: .brown).accessibilityLabel(trail.spokenMark)
                 }
                 switch item.alcohol {
                 case .always:   tag("21+", color: .red)

@@ -155,7 +155,7 @@ struct DiningRatingSubmissionResult: Equatable, Sendable {
 // MARK: - Festival item ratings
 //
 // Same community, same rules, different subject: a festival food or drink item
-// instead of a restaurant. Item ids are the app's own `HolidayFestivalItem.id`.
+// instead of a restaurant. Item ids are the app's own `FestivalItem.id`.
 
 /// The public aggregate for one festival item. Unrated items have count 0 and
 /// nil averages — never 0.0.
@@ -266,14 +266,15 @@ struct FestivalRatingWriteResult: Equatable, Sendable {
 /// serve festival items too.
 enum RatingTarget: Equatable, Sendable {
     case venue(String)
-    case festivalItem(String)
+    /// A festival food or drink item, by its item id and the festival it belongs to.
+    case festivalItem(String, festivalID: String)
     /// A ride, by its rideKey. Overall only.
     case ride(String)
 
     /// The venueKey, item id or rideKey.
     var key: String {
         switch self {
-        case .venue(let key), .festivalItem(let key), .ride(let key): return key
+        case .venue(let key), .festivalItem(let key, _), .ride(let key): return key
         }
     }
 

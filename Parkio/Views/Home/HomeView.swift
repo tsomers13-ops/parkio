@@ -230,17 +230,15 @@ struct HomeView: View {
         selectedDiningRide = parkRides.first { $0.id == recommendation.venue.stableID }
     }
 
-    /// Festival of the Holidays card and wish-list link (EPCOT only, through Dec 30).
+    /// The festival card and wish-list link, at a park with a festival on (EPCOT).
     @ViewBuilder
     private var homeFestivalBlock: some View {
-        // ── Festival of the Holidays (EPCOT, through Dec 30) ───
-        // Shows tonight's Candlelight narrator; renders nothing
-        // for other parks or once the festival is over.
-        if selectedPark == .epcot, EpcotHolidayFestival.isActive() {
-            HolidayFestivalHomeCard(park: selectedPark)
+        // Renders nothing for other parks or between festivals.
+        if let festival = Festivals.current(at: selectedPark) {
+            FestivalHomeCard(festival: festival)
                 .padding(.horizontal, AppSpacing.screenEdge)
             // Only when something is wished; sits under the card, which is unchanged.
-            HolidayFestivalWishListLink(park: selectedPark)
+            FestivalWishListLink(festival: festival)
                 .padding(.horizontal, AppSpacing.screenEdge)
         }
     }
@@ -639,7 +637,7 @@ struct HomeView: View {
                             .padding(.top, -AppSpacing.md)
 
                         // ── Card order ─────────────────────────────────────────
-                        // EPCOT: Log Park Day, Festival of the Holidays, Showtimes today,
+                        // EPCOT: Log Park Day, the festival when one is on, Showtimes today,
                         // Best Next Ride, Welcome.
                         // Every other park: Log Park Day, Best Next Ride, Welcome,
                         // Showtimes today. (The festival card is EPCOT-only.)

@@ -25,6 +25,20 @@ struct ProfileView: View {
     @State private var showResetAlert = false
     @Environment(\.modelContext) private var modelContext
     @Environment(AppAppearanceManager.self) private var appearanceManager
+    /// Festival wishes, notes and photos; missing only in previews.
+    @Environment(FestivalItemJournalStore.self) private var festivalJournal: FestivalItemJournalStore?
+    @State private var pastFestivalRatings = PastFestivalRatingsModel()
+
+    /// Only when something is saved from a festival that is over. Checked when Profile
+    /// appears, not live: clearing the last saved thing on a screen opened from this row
+    /// must not pull the row, and that screen, away.
+    @State private var showsPastFestivals = false
+
+    private func checkPastFestivals() {
+        showsPastFestivals = !PastFestivalNotes.all(
+            entries: festivalJournal?.entries ?? [:], ratings: pastFestivalRatings.ratings
+        ).isEmpty
+    }
 
     private var parkStats: [ParkStat] {
         Park.allCases.map { park in
@@ -86,6 +100,19 @@ struct ProfileView: View {
                             )
                         }
                         .accessibilityIdentifier("parkio.profile.myRideRatings")
+
+                        if showsPastFestivals {
+                            NavigationLink {
+                                PastFestivalsView(ratings: pastFestivalRatings)
+                            } label: {
+                                ProfileInfoRow(
+                                    icon: "fork.knife",
+                                    label: "Past festivals",
+                                    value: ""
+                                )
+                            }
+                            .accessibilityIdentifier("parkio.profile.pastFestivals")
+                        }
                     }
                     .listRowBackground(AppColor.card)
 
@@ -184,6 +211,13 @@ struct ProfileView: View {
                 }
                 .listStyle(.insetGrouped)
                 .scrollContentBackground(.hidden)
+                .onAppear { checkPastFestivals() }
+                .task {
+                    // Ratings live on the server: ask once per launch, for the row's sake.
+                    guard pastFestivalRatings.ratings.isEmpty else { return }
+                    await pastFestivalRatings.refresh()
+                    checkPastFestivals()
+                }
             }
             .navigationTitle("Profile")
             .navigationBarTitleDisplayMode(.large)

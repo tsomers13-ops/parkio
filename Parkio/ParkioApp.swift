@@ -108,7 +108,11 @@ struct ParkioApp: App {
                     try? await Task.sleep(for: .seconds(5))
                     await FestivalSharedRatingsUpload.runIfNeeded(
                         entries: festivalJournal.entries,
-                        submit: { try await CommunityRatingService.shared.submitFestival($0) }
+                        submit: {
+                            try await CommunityRatingService.shared.submitFestival(
+                                $0, festivalID: EpcotHolidays2026.festivalID
+                            )
+                        }
                     )
                     // Every rating is public now: send, once, the ratings still
                     // only on this phone (see LeftoverPrivateRatingsUpload).
@@ -116,8 +120,8 @@ struct ParkioApp: App {
                     await LeftoverPrivateRatingsUpload.runIfNeeded(
                         festivalRatings: festivalJournal.entries.compactMapValues { $0.rating },
                         restaurantRatings: LeftoverPrivateRatingsUpload.restaurantRatings(from: diningRatingStore.ratings),
-                        myFestivalRatings: { try await service.myFestivalRatings() },
-                        submitFestival: { try await service.submitFestival($0) },
+                        myFestivalRatings: { try await service.myFestivalRatings(festivalID: EpcotHolidays2026.festivalID) },
+                        submitFestival: { try await service.submitFestival($0, festivalID: EpcotHolidays2026.festivalID) },
                         myRestaurantRating: { try await service.myRating(venueKey: $0) },
                         submitRestaurant: { venueKey, overall in
                             _ = try await service.submit(DiningRatingSubmission(overall: overall), venueKey: venueKey)

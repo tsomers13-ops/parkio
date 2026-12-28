@@ -1,4 +1,4 @@
-// EpcotHolidayShowtimes.swift — turns the guide's showtime text into times
+// FestivalShowtimes.swift — turns the guide's showtime text into times
 // that can go on My Day, and builds the My Day items for festival shows and
 // food booths.
 //
@@ -6,12 +6,12 @@
 //   • "11:05 a.m., 12:00, 12:50, 2:35, 3:40, 5:15 p.m."  (a.m./p.m. only on some)
 //   • "at 4:45 p.m., 6:30 p.m., and 8 p.m. in the America Gardens Theatre"
 //   • "from 11:30 a.m. to 3:15 p.m. and from 4:10 p.m. to 6:45 p.m." (windows)
-// Festival items on My Day carry a `festivalKey` so they are not added twice
-// and are dropped after December 30, 2026 (Orlando time).
+// Festival items on My Day carry a `festivalKey` naming their festival, so they
+// are not added twice and leave Today once that festival is over (Orlando time).
 
 import Foundation
 
-struct HolidayShowtime: Identifiable, Hashable, Sendable {
+struct FestivalShowtime: Identifiable, Hashable, Sendable {
     let hour: Int      // 0–23
     let minute: Int
     /// What the menu shows: "11:05 AM", or "11:30 AM – 3:15 PM" for a window.
@@ -20,9 +20,7 @@ struct HolidayShowtime: Identifiable, Hashable, Sendable {
     var id: String { "\(hour):\(minute)" }
 }
 
-enum EpcotHolidayShowtimes {
-
-    static let festivalLand = "Festival of the Holidays"
+enum FestivalShowtimes {
 
     // MARK: - Parsing
 
@@ -90,18 +88,18 @@ enum EpcotHolidayShowtimes {
     }
 
     /// Every showtime in `text`, in order.
-    static func showtimes(in text: String) -> [HolidayShowtime] {
+    static func showtimes(in text: String) -> [FestivalShowtime] {
         resolved(tokens(in: text)).map {
-            HolidayShowtime(hour: $0 / 60, minute: $0 % 60, label: label($0))
+            FestivalShowtime(hour: $0 / 60, minute: $0 % 60, label: label($0))
         }
     }
 
     /// Showtimes for a show described as windows ("from 11:30 a.m. to 3:15 p.m.
     /// and from 4:10 p.m. to 6:45 p.m."): one entry per window, at its start.
-    static func windows(in text: String) -> [HolidayShowtime] {
+    static func windows(in text: String) -> [FestivalShowtime] {
         let times = resolved(tokens(in: text))
         return stride(from: 0, to: times.count - 1, by: 2).map { i in
-            HolidayShowtime(hour: times[i] / 60, minute: times[i] % 60,
+            FestivalShowtime(hour: times[i] / 60, minute: times[i] % 60,
                             label: "\(label(times[i])) – \(label(times[i + 1]))")
         }
     }
@@ -109,49 +107,48 @@ enum EpcotHolidayShowtimes {
     // MARK: - Which showtimes each show has
 
     /// Showtimes for a row of the entertainment list, or `[]` for rows that
-    /// aren't shows (the Candlelight narrator rows).
-    static func showtimes(for row: HolidayShowRow) -> [HolidayShowtime] {
-        guard !EpcotHolidayFestival.isNarratorRow(row) else { return [] }
-        return row.label.hasPrefix("Goofy as Santa") ? windows(in: row.text) : showtimes(in: row.text)
+    /// aren't shows (the performers of a lineup).
+    static func showtimes(for row: FestivalShowRow) -> [FestivalShowtime] {
+        guard !row.isPerformer else { return [] }
+        return row.timesAreWindows ? windows(in: row.text) : showtimes(in: row.text)
     }
 
-    /// Showtimes for a section whose times are written in its description
-    /// (Candlelight Processional, JOYFUL!, the Dickens Carolers).
-    static func showtimes(for section: HolidayShowSection) -> [HolidayShowtime] {
-        guard section.rows.isEmpty || section.title == EpcotHolidayFestival.candlelightTitle,
-              let intro = section.intro
-        else { return [] }
+    /// Showtimes for a section whose times are written in its description: one
+    /// with no rows, or one whose rows are the performers of a lineup.
+    static func showtimes(for section: FestivalShowSection) -> [FestivalShowtime] {
+        guard section.rows.isEmpty || section.lineup != nil, let intro = section.intro else { return [] }
         return showtimes(in: intro)
+    }
+
+    // MARK: - My Day keys
+
+    private static let keyPrefix = "festival:"
+
+    /// "festival:<festival id>:show:<title>|<hour>:<minute>"
+    static func showKey(_ title: String, _ time: FestivalShowtime, in festival: Festival) -> String {
+        "\(keyPrefix)\(festival.id):show:\(title)|\(time.id)"
+    }
+
+    /// "festival:<festival id>:booth:<booth id>"
+    static func boothKey(_ booth: FestivalBooth, in festival: Festival) -> String {
+        "\(keyPrefix)\(festival.id):booth:\(booth.id)"
+    }
+
+    /// The festival a My Day key belongs to. Keys saved up to version 1.0.9 name no
+    /// festival ("festival:show:…", "festival:booth:…"); only the 2026 Festival of
+    /// the Holidays existed then.
+    static func festivalID(forKey key: String) -> String? {
+        guard key.hasPrefix(keyPrefix) else { return nil }
+        let rest = key.dropFirst(keyPrefix.count)
+        if rest.hasPrefix("show:") || rest.hasPrefix("booth:") { return EpcotHolidays2026.festivalID }
+        return rest.split(separator: ":", maxSplits: 1).first.map(String.init)
     }
 
     // MARK: - My Day items
 
-    /// Where a show is, as the guide writes it: the theatre or stage named in
-    /// its description, the pavilion at the start of a storyteller's label.
-    static func location(forShowTitled title: String) -> String? {
-        switch title {
-        case EpcotHolidayFestival.candlelightTitle:      return "America Gardens Theatre"
-        case "JOYFUL!":                                  return "CommuniCore Plaza Stage"
-        case "Voices of Liberty as Dickens Carolers":    return nil   // the guide gives no location
-        case "Santa Claus in CommuniCore Hall":          return "CommuniCore Hall"
-        case "Goofy as Santa in The Odyssey Pavilion":   return "The Odyssey Pavilion"
-        default:
-            // "Mexico, Las Posadas Celebration (…)" → "Mexico"
-            return title.components(separatedBy: ", ").first
-        }
-    }
-
-    static func showKey(_ title: String, _ time: HolidayShowtime) -> String {
-        "festival:show:\(title)|\(time.id)"
-    }
-
-    static func boothKey(_ booth: HolidayFestivalBooth) -> String {
-        "festival:booth:\(booth.id)"
-    }
-
     /// Today's Orlando date at the showtime.
-    static func date(for time: HolidayShowtime, on day: Date = Date()) -> Date? {
-        let calendar = EpcotHolidayFestival.orlando
+    static func date(for time: FestivalShowtime, on day: Date = Date()) -> Date? {
+        let calendar = Festival.orlando
         var parts = calendar.dateComponents([.year, .month, .day], from: day)
         parts.hour = time.hour
         parts.minute = time.minute
@@ -159,18 +156,20 @@ enum EpcotHolidayShowtimes {
     }
 
     static func showItem(title: String, location: String?, detail: String?,
-                         time: HolidayShowtime, on day: Date = Date()) -> MyDayItem {
-        var item = MyDayItem(title: title, type: .show, land: location ?? festivalLand, parkId: "epcot")
+                         time: FestivalShowtime, in festival: Festival, on day: Date = Date()) -> MyDayItem {
+        var item = MyDayItem(title: title, type: .show, land: location ?? festival.name,
+                             parkId: festival.park.backendId)
         item.detail = detail
         item.scheduledTime = date(for: time, on: day)
-        item.festivalKey = showKey(title, time)
+        item.festivalKey = showKey(title, time, in: festival)
         return item
     }
 
-    static func boothItem(_ booth: HolidayFestivalBooth) -> MyDayItem {
-        var item = MyDayItem(title: booth.name, type: .food, land: booth.location ?? booth.area, parkId: "epcot")
-        item.detail = "\(festivalLand) · \(booth.area)"
-        item.festivalKey = boothKey(booth)
+    static func boothItem(_ booth: FestivalBooth, in festival: Festival) -> MyDayItem {
+        var item = MyDayItem(title: booth.name, type: .food, land: booth.location ?? booth.area,
+                             parkId: festival.park.backendId)
+        item.detail = "\(festival.name) · \(booth.area)"
+        item.festivalKey = boothKey(booth, in: festival)
         return item
     }
 }

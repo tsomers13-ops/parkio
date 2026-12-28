@@ -1,4 +1,4 @@
-// HolidayFestivalTracker.swift — the logic behind the festival list's search,
+// FestivalTracker.swift — the logic behind the festival list's search,
 // filters and budget summary. Pure: it takes the menu and the journal and
 // returns values, so it is fully unit tested.
 
@@ -6,19 +6,19 @@ import Foundation
 
 /// A festival item with the booth it is served at and the id it is saved under.
 struct FestivalListItem: Identifiable, Hashable, Sendable {
-    let booth: HolidayFestivalBooth
-    let item: HolidayFestivalItem
+    let booth: FestivalBooth
+    let item: FestivalItem
 
     /// The journal key: the item's stable id from the menu data.
     var id: String { item.id }
 
     /// The lower price: the first number when the guide gives two ("$6.29/$9.75",
     /// "$12.25 to $15.50", "$5.29 (non-alcoholic) or $14.75 (with …)").
-    var lowerPrice: Double { HolidayFestivalTracker.lowerPrice(of: item.price) }
+    var lowerPrice: Double { FestivalTracker.lowerPrice(of: item.price) }
 }
 
-enum HolidayFestivalFilter: String, CaseIterable, Identifiable, Sendable {
-    case wished, tasted, favorites, plantBased, cookieStroll, twentyOnePlus
+enum FestivalFilter: String, CaseIterable, Identifiable, Sendable {
+    case wished, tasted, favorites, plantBased, trail, twentyOnePlus
 
     var id: String { rawValue }
 
@@ -28,7 +28,7 @@ enum HolidayFestivalFilter: String, CaseIterable, Identifiable, Sendable {
         case .tasted:        return "Tasted"
         case .favorites:     return "Favorites"
         case .plantBased:    return "Plant-based"
-        case .cookieStroll:  return "Cookie Stroll"
+        case .trail:         return "Food trail"
         case .twentyOnePlus: return "21+"
         }
     }
@@ -39,9 +39,14 @@ enum HolidayFestivalFilter: String, CaseIterable, Identifiable, Sendable {
         case .tasted:        return "checkmark.circle.fill"
         case .favorites:     return "heart.fill"
         case .plantBased:    return "leaf.fill"
-        case .cookieStroll:  return "circle.dotted"
+        case .trail:         return "circle.dotted"
         case .twentyOnePlus: return "wineglass.fill"
         }
+    }
+
+    /// The chip's title at a festival; its food trail goes by its own name.
+    func title(at festival: Festival) -> String {
+        self == .trail ? (festival.trail?.name ?? title) : title
     }
 
     /// Wished, Tasted and Favorites describe the guest's own list.
@@ -62,12 +67,12 @@ struct FestivalBudgetSummary: Equatable, Sendable {
     let all: FestivalBudgetLine
 }
 
-enum HolidayFestivalTracker {
+enum FestivalTracker {
 
     // MARK: Items
 
     /// Every item on the menu, in menu order.
-    static func allItems(booths: [HolidayFestivalBooth] = EpcotHolidayFestival.booths) -> [FestivalListItem] {
+    static func allItems(booths: [FestivalBooth]) -> [FestivalListItem] {
         booths.flatMap { booth in booth.items.map { FestivalListItem(booth: booth, item: $0) } }
     }
 
@@ -97,7 +102,7 @@ enum HolidayFestivalTracker {
     static func filter(
         _ items: [FestivalListItem],
         search: String,
-        filters: Set<HolidayFestivalFilter>,
+        filters: Set<FestivalFilter>,
         entries: [String: FestivalItemJournalEntry]
     ) -> [FestivalListItem] {
         let query = normalized(search.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -123,7 +128,7 @@ enum HolidayFestivalTracker {
                 if !inAny { return false }
             }
             if filters.contains(.plantBased), !listItem.item.plantBased { return false }
-            if filters.contains(.cookieStroll), !listItem.item.cookieStroll { return false }
+            if filters.contains(.trail), !listItem.item.onTrail { return false }
             if filters.contains(.twentyOnePlus), !listItem.item.isTwentyOnePlus { return false }
             return true
         }
@@ -132,9 +137,9 @@ enum HolidayFestivalTracker {
     /// The booths with only their matching items, in menu order; booths with
     /// no match are left out.
     static func booths(
-        _ booths: [HolidayFestivalBooth],
+        _ booths: [FestivalBooth],
         keeping matches: [FestivalListItem]
-    ) -> [HolidayFestivalBooth] {
+    ) -> [FestivalBooth] {
         let keep = Set(matches.map(\.id))
         return booths.compactMap { booth in
             let items = booth.items.filter { keep.contains(booth.itemID(for: $0)) }
@@ -149,12 +154,12 @@ enum HolidayFestivalTracker {
     /// With `hideTasted`, items already tasted are left out; booths with nothing
     /// left are dropped.
     static func wishList(
-        booths: [HolidayFestivalBooth] = EpcotHolidayFestival.booths,
+        in festival: Festival,
         entries: [String: FestivalItemJournalEntry],
         hideTasted: Bool = false
-    ) -> [HolidayFestivalBooth] {
-        let areaOrder = Dictionary(uniqueKeysWithValues: EpcotHolidayFestival.areas.enumerated().map { ($1, $0) })
-        let ordered = booths.enumerated().sorted {
+    ) -> [FestivalBooth] {
+        let areaOrder = Dictionary(uniqueKeysWithValues: festival.areas.enumerated().map { ($1, $0) })
+        let ordered = festival.booths.enumerated().sorted {
             let a = areaOrder[$0.element.area] ?? .max, b = areaOrder[$1.element.area] ?? .max
             return (a, $0.offset) < (b, $1.offset)
         }.map(\.element)
@@ -170,10 +175,10 @@ enum HolidayFestivalTracker {
     /// "6 wished · 2 tasted · $38.50 to go": how many items are wished, how many
     /// of those are tasted, and what the ones not yet tasted cost (lower prices).
     static func wishSummary(
-        booths: [HolidayFestivalBooth] = EpcotHolidayFestival.booths,
+        in festival: Festival,
         entries: [String: FestivalItemJournalEntry]
     ) -> (wished: Int, tasted: Int, toGo: Double) {
-        let s = summary(of: allItems(booths: booths), entries: entries)
+        let s = summary(of: allItems(booths: festival.booths), entries: entries)
         return (s.wished.count, s.wished.count - s.wishesRemaining.count, s.wishesRemaining.total)
     }
 

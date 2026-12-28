@@ -47,7 +47,7 @@ enum LeftoverPrivateRatingsUpload {
     static func runIfNeeded(
         festivalRatings: [String: Double],
         restaurantRatings: [String: Double],
-        knownItemIDs: Set<String> = Set(HolidayFestivalTracker.allItems().map(\.id)),
+        knownItemIDs: Set<String> = EpcotHolidays2026.itemIDs,
         defaults: UserDefaults = .standard,
         pause: Duration = pauseBetweenBatches,
         restaurantPause: Duration = pauseBetweenRestaurantWrites,

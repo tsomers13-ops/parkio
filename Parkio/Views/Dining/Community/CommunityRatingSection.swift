@@ -11,7 +11,7 @@
 // app the user IS a guest, so "Guest Rating" reads as "my rating" — precisely
 // the private feature sitting further down the same screen.
 //
-// The same views serve a Festival of the Holidays item: `target` says whether
+// The same views serve a festival food or drink item: `target` says whether
 // the subject is a restaurant or a festival item, and `style` whether it sits in
 // a List (restaurants) or in a card on a ScrollView screen (festival items).
 //
@@ -81,17 +81,17 @@ struct CommunityRatingSection: View {
         ))
     }
 
-    /// A Festival of the Holidays item. `prefillOverall` supplies the guest's own
+    /// A festival food or drink item. `prefillOverall` supplies the guest's own
     /// private rating, so the form starts with it the first time they rate.
-    init(festivalItemID: String, itemName: String, accentColor: Color,
+    init(festivalItemID: String, festivalID: String, itemName: String, accentColor: Color,
          prefillOverall: (() -> Double?)? = nil) {
-        self.target = .festivalItem(festivalItemID)
+        self.target = .festivalItem(festivalItemID, festivalID: festivalID)
         self.venueName = itemName
         self.accentColor = accentColor
         self.ride = nil
         self.style = .card
         self.formFooter = "Your rating helps other Parkio guests decide what to try."
-        let model = CommunityRatingViewModel(target: .festivalItem(festivalItemID), service: CommunityRatingService.shared)
+        let model = CommunityRatingViewModel(target: target, service: CommunityRatingService.shared)
         model.prefillOverall = prefillOverall
         _model = State(wrappedValue: model)
     }

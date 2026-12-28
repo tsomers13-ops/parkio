@@ -50,7 +50,7 @@ struct MapOverlayFilterBar: View {
                 FilterChip(label: "My Plan Only", isOn: $vm.filters.planOnly)
                 FilterChip(label: "< 30 Min",     isOn: $vm.filters.onlyLowWait)
 
-                // Festival of the Holidays (EPCOT, through Dec 30): numbered
+                // While an EPCOT festival with a map is on: numbered
                 // booth pins and lettered show pins from the festival map board.
                 if mapVM.isFestivalAvailable() {
                     FilterChip(label: "Festival", isOn: $vm.filters.festival)

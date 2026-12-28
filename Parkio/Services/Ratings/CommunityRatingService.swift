@@ -55,7 +55,7 @@ actor CommunityRatingService {
     /// The bulk festival aggregates are cached about a minute (the server caches
     /// them too), so the item screen and the booth list don't each re-ask.
     static let festivalCacheLifetime: TimeInterval = 60
-    private var festivalCache: (fetched: Date, ratings: [String: FestivalRatingAggregate])?
+    private var festivalCache: [String: (fetched: Date, ratings: [String: FestivalRatingAggregate])] = [:]
     /// Same one-minute cache for the ride aggregates, which arrive for every ride at once.
     private var rideCache: (fetched: Date, ratings: [String: RideRatingAggregate])?
 
@@ -186,25 +186,25 @@ actor CommunityRatingService {
 
     // MARK: - Festival item ratings
 
-    /// Aggregates for every festival item in ONE request. Public: sends no
+    /// Aggregates for every item of one festival in ONE request. Public: sends no
     /// credential and provisions none.
-    func festivalAggregates(now: Date = Date()) async throws -> [String: FestivalRatingAggregate] {
-        if let cache = festivalCache, now.timeIntervalSince(cache.fetched) < Self.festivalCacheLifetime {
+    func festivalAggregates(festivalID: String, now: Date = Date()) async throws -> [String: FestivalRatingAggregate] {
+        if let cache = festivalCache[festivalID], now.timeIntervalSince(cache.fetched) < Self.festivalCacheLifetime {
             return cache.ratings
         }
-        let request = try makeRequest(path: ParkioAPI.festivalRatingsPath(), method: "GET")
+        let request = try makeRequest(path: ParkioAPI.festivalRatingsPath(festivalID: festivalID), method: "GET")
         let (data, http) = try await perform(request)
         try check(http, data: data, venueKey: nil)
         let ratings = try decode(FestivalRatingAggregatesResponse.self, from: data).ratings
-        festivalCache = (now, ratings)
+        festivalCache[festivalID] = (now, ratings)
         return ratings
     }
 
-    /// This guest's festival ratings (only items they rated). Empty without any
+    /// This guest's ratings at one festival (only items they rated). Empty without any
     /// network call when the device has no credential; never creates one.
-    func myFestivalRatings() async throws -> [String: PersonalDiningRating] {
+    func myFestivalRatings(festivalID: String) async throws -> [String: PersonalDiningRating] {
         guard let credential = try? credentials.load(), !credential.isEmpty else { return [:] }
-        var request = try makeRequest(path: ParkioAPI.myFestivalRatingsPath(), method: "GET")
+        var request = try makeRequest(path: ParkioAPI.myFestivalRatingsPath(festivalID: festivalID), method: "GET")
         authorize(&request, credential: credential)
         let (data, http) = try await perform(request)
         if http.statusCode == 401 {
@@ -220,7 +220,9 @@ actor CommunityRatingService {
 
     /// Rate (or withdraw) one festival item, or up to 20 in a batch. Provisions an
     /// identity on demand; retries once, and only after a 401 (nothing was written).
-    func submitFestival(_ submissions: [FestivalRatingSubmission]) async throws -> FestivalRatingWriteResult {
+    func submitFestival(
+        _ submissions: [FestivalRatingSubmission], festivalID: String
+    ) async throws -> FestivalRatingWriteResult {
         guard !submissions.isEmpty,
               submissions.count <= Self.festivalBatchLimit,
               submissions.allSatisfy(\.isValid)
@@ -228,11 +230,11 @@ actor CommunityRatingService {
 
         let credential = try await currentOrNewCredential()
         do {
-            return try await sendFestival(submissions, credential: credential)
+            return try await sendFestival(submissions, festivalID: festivalID, credential: credential)
         } catch CommunityRatingError.invalidCredential {
             try? credentials.delete()
             let fresh = try await provisionCredential()
-            return try await sendFestival(submissions, credential: fresh)
+            return try await sendFestival(submissions, festivalID: festivalID, credential: fresh)
         }
     }
 
@@ -240,9 +242,10 @@ actor CommunityRatingService {
 
     private func sendFestival(
         _ submissions: [FestivalRatingSubmission],
+        festivalID: String,
         credential: String
     ) async throws -> FestivalRatingWriteResult {
-        var request = try makeRequest(path: ParkioAPI.festivalRatingsPath(), method: "POST")
+        var request = try makeRequest(path: ParkioAPI.festivalRatingsPath(festivalID: festivalID), method: "POST")
         authorize(&request, credential: credential)
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         // One rating is sent as itself; more than one as a batch.
@@ -256,9 +259,9 @@ actor CommunityRatingService {
         let body = try decode(FestivalRatingsWriteResponse.self, from: data)
         let aggregates = body.aggregates ?? [:]
         // Fold the authoritative aggregates into the cached list.
-        if var cache = festivalCache {
+        if var cache = festivalCache[festivalID] {
             for (id, aggregate) in aggregates { cache.ratings[id] = aggregate }
-            festivalCache = cache
+            festivalCache[festivalID] = cache
         }
         return FestivalRatingWriteResult(
             outcome: http.statusCode == 201 ? .created : .updated,
@@ -485,8 +488,8 @@ extension CommunityRatingService {
         switch target {
         case .venue(let venueKey):
             return try await aggregate(venueKey: venueKey)
-        case .festivalItem(let id):
-            let all = try await festivalAggregates()
+        case .festivalItem(let id, let festivalID):
+            let all = try await festivalAggregates(festivalID: festivalID)
             return (all[id] ?? FestivalRatingAggregate(
                 ratingCount: 0, overallAverage: nil, tasteAverage: nil, tasteCount: 0,
                 valueAverage: nil, valueCount: 0, qualityAverage: nil, qualityCount: 0
@@ -501,7 +504,8 @@ extension CommunityRatingService {
     func myRating(for target: RatingTarget) async throws -> PersonalDiningRating? {
         switch target {
         case .venue(let venueKey):     return try await myRating(venueKey: venueKey)
-        case .festivalItem(let id):    return try await myFestivalRatings()[id]
+        case .festivalItem(let id, let festivalID):
+            return try await myFestivalRatings(festivalID: festivalID)[id]
         case .ride(let rideKey):
             guard let mine = try await myRideRatings()[rideKey] else { return nil }
             return PersonalDiningRating(overall: mine.overall, taste: nil, value: nil, quality: nil)
@@ -517,8 +521,8 @@ extension CommunityRatingService {
         case .ride(let rideKey):
             let result = try await submitRides([.clear(rideKey: rideKey)])
             return result.aggregates[rideKey]?.community(rideKey: rideKey)
-        case .festivalItem(let id):
-            let result = try await submitFestival([.clear(itemID: id)])
+        case .festivalItem(let id, let festivalID):
+            let result = try await submitFestival([.clear(itemID: id)], festivalID: festivalID)
             return result.aggregates[id]?.community(itemID: id)
         case .venue:
             throw CommunityRatingError.notRateable
@@ -529,12 +533,12 @@ extension CommunityRatingService {
         switch target {
         case .venue(let venueKey):
             return try await submit(submission, venueKey: venueKey)
-        case .festivalItem(let id):
+        case .festivalItem(let id, let festivalID):
             guard submission.isValid else { throw CommunityRatingError.notRateable }
             let result = try await submitFestival([
                 FestivalRatingSubmission(itemID: id, overall: submission.overall, taste: submission.taste,
                                          value: submission.value, quality: submission.quality)
-            ])
+            ], festivalID: festivalID)
             let confirmed = (result.ratings[id] ?? nil) ?? PersonalDiningRating(
                 overall: submission.overall, taste: submission.taste,
                 value: submission.value, quality: submission.quality

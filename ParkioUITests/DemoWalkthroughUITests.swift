@@ -27,10 +27,6 @@ final class DemoWalkthroughUITests: XCTestCase {
     override func setUpWithError() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["PARKIO_DEMO"] == "1",
                           "Demo recording only: set PARKIO_DEMO=1")
-        var orlando = Calendar(identifier: .gregorian)
-        orlando.timeZone = TimeZone(identifier: "America/New_York")!
-        let firstHiddenDay = orlando.date(from: DateComponents(year: 2026, month: 12, day: 31))!
-        try XCTSkipIf(Date() >= firstHiddenDay, "The Festival of the Holidays is over")
         continueAfterFailure = false
 
         // A location prompt would show on camera; the recording script grants
@@ -43,7 +39,7 @@ final class DemoWalkthroughUITests: XCTestCase {
             return false
         }
         app = XCUIApplication()
-        app.launchArguments += ["-parkio-uitests", "-parkio-select-epcot"]
+        app.launchArguments += ["-parkio-uitests", "-parkio-select-epcot", "-parkio-sample-festival"]
     }
 
     // MARK: - Tests
@@ -78,7 +74,7 @@ final class DemoWalkthroughUITests: XCTestCase {
 
     private func scene1Home() {
         app.launch()
-        let card = element("parkio.festival.holidays.homeCard")
+        let card = element("parkio.festival.homeCard")
         XCTAssertTrue(card.waitForExistence(timeout: timeout), "festival card missing on EPCOT home")
         hold(2.5)                                   // tonight's Candlelight narrator card
         scroll(.down, times: 3)                     // what else is on Home
@@ -153,11 +149,11 @@ final class DemoWalkthroughUITests: XCTestCase {
                        withVelocity: .default, thenHoldForDuration: 0)
         }
         tapTab("Home")
-        let card = element("parkio.festival.holidays.homeCard")
+        let card = element("parkio.festival.homeCard")
         XCTAssertTrue(card.waitForExistence(timeout: timeout))
         tap(card)
         search("Coffee-Mocha")
-        let row = element("parkio.festival.holidays.item")
+        let row = element("parkio.festival.item")
         // On a small screen the matching booth starts below the fold; scroll to it.
         for _ in 0..<6 where !(row.exists && row.isHittable) { scroll(.down, times: 1) }
         XCTAssertTrue(row.waitForExistence(timeout: timeout) && row.isHittable, "cookie item not listed")
@@ -186,7 +182,7 @@ final class DemoWalkthroughUITests: XCTestCase {
     }
 
     private func scene6FestivalList() {
-        let searchField = app.textFields["parkio.festival.holidays.search"]
+        let searchField = app.textFields["parkio.festival.search"]
         for _ in 0..<12 where !(searchField.exists && searchField.isHittable) { scroll(.down, times: 1) }
         hold(1.5)
         // Replace the earlier search with "cookie".
@@ -197,9 +193,9 @@ final class DemoWalkthroughUITests: XCTestCase {
         hold(1.5)
         searchField.typeText("\n")                  // closes the keyboard
         hold(1)
-        tap(element("parkio.festival.holidays.filter.cookieStroll"))
+        tap(element("parkio.festival.filter.trail"))
         hold(2)
-        tap(element("parkio.festival.holidays.filter.tasted"))
+        tap(element("parkio.festival.filter.tasted"))
         hold(2.5)                                   // "Showing X of Y items"
         scroll(.up, times: 1)                       // the budget summary above the search
         hold(2.5)
@@ -207,7 +203,7 @@ final class DemoWalkthroughUITests: XCTestCase {
 
     private func scene7MyDay() {
         // Top of the festival screen: the Candlelight card and its calendar menu.
-        for _ in 0..<30 where !element("parkio.festival.holidays.entertainment").isHittable { scroll(.up, times: 1) }
+        for _ in 0..<30 where !element("parkio.festival.entertainment").isHittable { scroll(.up, times: 1) }
         hold(1.5)
         let addShow = app.descendants(matching: .any).matching(NSPredicate(
             format: "label BEGINSWITH 'Add Candlelight'")).firstMatch
@@ -221,7 +217,7 @@ final class DemoWalkthroughUITests: XCTestCase {
         hold(1.5)
 
         // A booth, with its plus button.
-        let plus = element("parkio.festival.holidays.addBooth")
+        let plus = element("parkio.festival.addBooth")
         for _ in 0..<30 where !(plus.exists && plus.isHittable) { scroll(.down, times: 1) }
         XCTAssertTrue(plus.exists && plus.isHittable, "booth plus button missing")
         hold(1.5)
@@ -284,8 +280,8 @@ final class DemoWalkthroughUITests: XCTestCase {
 
     private func search(_ text: String) {
         // The field sits below the entertainment cards in a lazy list.
-        let field = app.textFields["parkio.festival.holidays.search"]
-        XCTAssertTrue(element("parkio.festival.holidays.entertainment").waitForExistence(timeout: timeout))
+        let field = app.textFields["parkio.festival.search"]
+        XCTAssertTrue(element("parkio.festival.entertainment").waitForExistence(timeout: timeout))
         for _ in 0..<15 where !(field.exists && field.isHittable) { scroll(.down, times: 1) }
         XCTAssertTrue(field.exists && field.isHittable, "search field missing")
         tap(field)

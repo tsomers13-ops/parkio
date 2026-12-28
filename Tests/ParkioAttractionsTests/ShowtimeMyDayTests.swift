@@ -21,7 +21,7 @@ final class ShowtimeMyDayTests: XCTestCase {
     /// A fixed December afternoon in Orlando.
     private let day = Date(timeIntervalSince1970: 1_796_000_000)
     private func at(_ hour: Int, _ minute: Int = 0) -> Date {
-        EpcotHolidayShowtimes.date(for: HolidayShowtime(hour: hour, minute: minute, label: ""), on: day)!
+        FestivalShowtimes.date(for: FestivalShowtime(hour: hour, minute: minute, label: ""), on: day)!
     }
 
     private func entry(_ name: String, id: String = "evt-1", meet: Bool = false, times: [Date]) -> LiveShowEntry {
@@ -110,9 +110,9 @@ final class ShowtimeMyDayTests: XCTestCase {
 
     func testAFestivalShowAtTheSameTitleAndTimeCountsAsAddedAndIsNotDuplicated() {
         let store = MyDayStore(saveURL: url)
-        let time = HolidayShowtime(hour: 20, minute: 0, label: "8:00 PM")
-        var festival = EpcotHolidayShowtimes.showItem(title: "JOYFUL!", location: nil, detail: nil, time: time, on: day)
-        festival.festivalKey = EpcotHolidayShowtimes.showKey("JOYFUL!", time)
+        let time = FestivalShowtime(hour: 20, minute: 0, label: "8:00 PM")
+        var festival = FestivalShowtimes.showItem(title: "JOYFUL!", location: nil, detail: nil, time: time, in: .sample, on: day)
+        festival.festivalKey = FestivalShowtimes.showKey("JOYFUL!", time, in: .sample)
         store.add(festival)   // as if added from the festival screen
 
         let live = ShowtimeMyDay.item(for: entry("joyful!", times: [at(20)]), at: at(20), park: .epcot)
@@ -127,8 +127,8 @@ final class ShowtimeMyDayTests: XCTestCase {
 
     func testADifferentTimeOrTitleIsNotTreatedAsAdded() {
         let store = MyDayStore(saveURL: url)
-        let time = HolidayShowtime(hour: 20, minute: 0, label: "8:00 PM")
-        store.add(EpcotHolidayShowtimes.showItem(title: "JOYFUL!", location: nil, detail: nil, time: time, on: day))
+        let time = FestivalShowtime(hour: 20, minute: 0, label: "8:00 PM")
+        store.add(FestivalShowtimes.showItem(title: "JOYFUL!", location: nil, detail: nil, time: time, in: .sample, on: day))
         XCTAssertFalse(store.containsShowtime(ShowtimeMyDay.item(for: entry("JOYFUL!", times: [at(21)]), at: at(21), park: .epcot)))
         XCTAssertFalse(store.containsShowtime(ShowtimeMyDay.item(for: entry("Other", times: [at(20)]), at: at(20), park: .epcot)))
     }
@@ -146,8 +146,7 @@ final class ShowtimeMyDayTests: XCTestCase {
         let old = """
         [{"id":"6E1D3D52-0F4A-4B58-9C53-2C1F7E0B9A11","title":"Space Mountain","type":"ride",
           "land":"Tomorrowland","parkId":"magic-kingdom","rideId":"Magic Kingdom|Tomorrowland|Space Mountain",
-          "isChecked":false,"addedAt":780000000,"scheduledTime":780003600,
-          "festivalKey":"festival:show:JOYFUL!|20:0"}]
+          "isChecked":false,"addedAt":780000000,"scheduledTime":780003600}]
         """
         try Data(old.utf8).write(to: url)
         let store = MyDayStore(saveURL: url)

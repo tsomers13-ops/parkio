@@ -5,9 +5,9 @@ import CoreLocation
 @testable import Parkio
 
 @MainActor
-final class EpcotHolidayFestivalMapTests: XCTestCase {
+final class FestivalMapTests: XCTestCase {
 
-    private let pins = EpcotHolidayFestivalMap.pins()
+    private let pins = FestivalMap.pins(for: .sample)
 
     private var boothPins: [FestivalMapPin] {
         pins.filter { if case .booth = $0.kind { return true } else { return false } }
@@ -17,7 +17,7 @@ final class EpcotHolidayFestivalMapTests: XCTestCase {
     }
 
     private func orlando(_ y: Int, _ m: Int, _ d: Int, _ h: Int = 12, _ min: Int = 0) -> Date {
-        EpcotHolidayFestival.orlando.date(from: DateComponents(year: y, month: m, day: d, hour: h, minute: min))!
+        Festival.orlando.date(from: DateComponents(year: y, month: m, day: d, hour: h, minute: min))!
     }
 
     private func mapVM(parkId: String) throws -> MapViewModel {
@@ -102,7 +102,7 @@ final class EpcotHolidayFestivalMapTests: XCTestCase {
     }
 
     func testCandlelightIsAtAmericaGardensTheatreAndJoyfulAtCommuniCore() throws {
-        let venues = EpcotHolidayFestivalMap.venueCoordinates()
+        let venues = FestivalMap.venueCoordinates()
         let g = try XCTUnwrap(showPins.first { $0.label == "G" })
         XCTAssertLessThan(meters(g.coordinate, try XCTUnwrap(venues["The American Adventure"])), 60)
         let m = try XCTUnwrap(showPins.first { $0.label == "M" })
@@ -114,33 +114,32 @@ final class EpcotHolidayFestivalMapTests: XCTestCase {
         XCTAssertTrue(exact.contains("Sommerfest"))
         XCTAssertTrue(exact.contains("Block & Hans"))
         XCTAssertFalse(exact.contains("Season's Eatings"))
-        let estimated = EpcotHolidayFestivalMap.estimatedPinNames()
+        let estimated = FestivalMap.estimatedPinNames(for: .sample)
         XCTAssertEqual(estimated.count, pins.count - exact.count)
         XCTAssertTrue(estimated.contains("Season's Eatings"))
         XCTAssertTrue(estimated.contains("G · Candlelight Processional"))
     }
 
     func testEveryShowSpotLinksToItsEntertainmentEntry() throws {
-        for spot in EpcotHolidayFestival.showSpots {
-            XCTAssertNotNil(EpcotHolidayFestivalMap.showEntry(for: spot), "no entry for \(spot.letter) \(spot.name)")
+        for spot in Festival.sample.showSpots {
+            XCTAssertNotNil(Festival.sample.showEntry(for: spot), "no entry for \(spot.letter) \(spot.name)")
         }
-        let candlelight = try XCTUnwrap(EpcotHolidayFestivalMap.showEntry(
-            for: try XCTUnwrap(EpcotHolidayFestival.showSpots.first { $0.letter == "G" })))
+        let candlelight = try XCTUnwrap(Festival.sample.showEntry(for: try XCTUnwrap(Festival.sample.showSpots.first { $0.letter == "G" })))
         XCTAssertNotNil(candlelight.section?.queueNote)
-        let goofy = try XCTUnwrap(EpcotHolidayFestivalMap.showEntry(
-            for: try XCTUnwrap(EpcotHolidayFestival.showSpots.first { $0.letter == "A" })))
+        let goofy = try XCTUnwrap(Festival.sample.showEntry(for: try XCTUnwrap(Festival.sample.showSpots.first { $0.letter == "A" })))
         XCTAssertTrue(goofy.title.hasPrefix("Goofy as Santa"))
     }
 
     func testFestivalPinIdsAreRecognised() throws {
-        XCTAssertTrue(pins.allSatisfy { EpcotHolidayFestivalMap.isFestivalPinID($0.id) })
-        XCTAssertFalse(EpcotHolidayFestivalMap.isFestivalPinID("EPCOT|World Showcase|Spice Road Table"))
+        XCTAssertTrue(pins.allSatisfy { FestivalMap.isFestivalPinID($0.id) })
+        XCTAssertFalse(FestivalMap.isFestivalPinID("EPCOT|World Showcase|Spice Road Table"))
     }
 
     // MARK: The Festival chip: where and when it appears
 
     func testChipIsOfferedOnlyAtEpcotAndOnlyDuringTheFestival() throws {
         let epcot = try mapVM(parkId: "epcot")
+        epcot.festivals = [.sample]
         XCTAssertTrue(epcot.isFestivalAvailable(on: orlando(2026, 11, 29)))
         XCTAssertTrue(epcot.isFestivalAvailable(on: orlando(2026, 11, 27, 0, 0)))
         XCTAssertTrue(epcot.isFestivalAvailable(on: orlando(2026, 12, 30, 23, 59)))
@@ -148,16 +147,50 @@ final class EpcotHolidayFestivalMapTests: XCTestCase {
         XCTAssertFalse(epcot.isFestivalAvailable(on: orlando(2026, 12, 31, 0, 0)), "after Dec 30, Orlando time")
 
         let magicKingdom = try mapVM(parkId: "magic-kingdom")
+        magicKingdom.festivals = [.sample]
         XCTAssertFalse(magicKingdom.isFestivalAvailable(on: orlando(2026, 11, 29)))
     }
 
     func testPinsAreShownOnlyWhileTheChipIsOnAndAvailable() throws {
         let epcot = try mapVM(parkId: "epcot")
+        epcot.festivals = [Festival.sample.running(around: Date())]
         XCTAssertFalse(epcot.showsFestivalPins, "off by default")
         epcot.filters.festival = true
         XCTAssertTrue(epcot.showsFestivalPins)
+        XCTAssertEqual(epcot.festivalPins.count, 46)
         epcot.parkId = "magic-kingdom"
         XCTAssertFalse(epcot.showsFestivalPins, "a leftover Festival flag does nothing outside EPCOT")
+    }
+
+    /// What this version ships: no festival with a map, so no chip on any date, and a
+    /// Festival filter left on does nothing.
+    func testBetweenFestivalsThereIsNoChipAndNoPins() throws {
+        let epcot = try mapVM(parkId: "epcot")
+        epcot.festivals = Festivals.shipped
+        for date in [orlando(2026, 12, 29), orlando(2026, 12, 31), orlando(2027, 1, 20)] {
+            XCTAssertFalse(epcot.isFestivalAvailable(on: date))
+        }
+        epcot.filters.festival = true
+        XCTAssertFalse(epcot.showsFestivalPins)
+        XCTAssertTrue(epcot.festivalPins.isEmpty)
+    }
+
+    /// A festival with a menu but no placements has no chip; a booth without a placement,
+    /// or on a place the coordinate file doesn't have, has no pin.
+    func testNoPlacementMeansNoPin() throws {
+        var festival = Festival.sample
+        festival.boothPlacements = [
+            "sommerfest": FestivalPlacement(anchors: ["Sommerfest"], exact: true),
+            "uk-beer-cart": FestivalPlacement(anchors: ["No Such Place"]),
+        ]
+        festival.showPlacements = [:]
+        XCTAssertEqual(FestivalMap.pins(for: festival).map(\.name), ["Sommerfest"])
+
+        festival.boothPlacements = [:]
+        XCTAssertFalse(festival.hasMap)
+        let epcot = try mapVM(parkId: "epcot")
+        epcot.festivals = [festival]
+        XCTAssertFalse(epcot.isFestivalAvailable(on: orlando(2026, 12, 10)))
     }
 
     func testTurningTheChipOffRestoresTheDefaultFilters() throws {

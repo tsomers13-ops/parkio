@@ -2,23 +2,19 @@ import XCTest
 
 @testable import Parkio
 
-final class EpcotHolidayFestivalTests: XCTestCase {
+/// The retired 2026 holiday menu, which still names what guests saved, and the shows and
+/// map spots the sample festival adds to it.
+final class EpcotHolidays2026MenuTests: XCTestCase {
 
-    private var allItems: [HolidayFestivalItem] { EpcotHolidayFestival.booths.flatMap(\.items) }
+    private var allItems: [FestivalItem] { Festival.sample.booths.flatMap(\.items) }
 
-    private func item(_ name: String, in booth: String? = nil) throws -> HolidayFestivalItem {
-        let booths = EpcotHolidayFestival.booths.filter { booth == nil || $0.name == booth }
+    private func item(_ name: String, in booth: String? = nil) throws -> FestivalItem {
+        let booths = Festival.sample.booths.filter { booth == nil || $0.name == booth }
         return try XCTUnwrap(booths.flatMap(\.items).first { $0.name == name }, "missing item \(name)")
     }
 
-    private func booth(_ name: String) throws -> HolidayFestivalBooth {
-        try XCTUnwrap(EpcotHolidayFestival.booths.first { $0.name == name }, "missing booth \(name)")
-    }
-
-    private func orlando(_ y: Int, _ m: Int, _ d: Int, _ h: Int, _ min: Int = 0) -> Date {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "America/New_York")!
-        return calendar.date(from: DateComponents(year: y, month: m, day: d, hour: h, minute: min))!
+    private func booth(_ name: String) throws -> FestivalBooth {
+        try XCTUnwrap(Festival.sample.booths.first { $0.name == name }, "missing booth \(name)")
     }
 
     // MARK: Countries and descriptions
@@ -30,9 +26,9 @@ final class EpcotHolidayFestivalTests: XCTestCase {
     }
 
     func testTheDetailTablesMatchTheMenuExactly() {
-        XCTAssertEqual(Set(EpcotHolidayFestival.itemDescriptions.keys), Set(allItems.map(\.id)))
-        XCTAssertEqual(EpcotHolidayFestival.itemDescriptions.count, 172)
-        XCTAssertTrue(Set(EpcotHolidayFestival.boothCountries.keys).isSubset(of: Set(EpcotHolidayFestival.booths.map(\.id))))
+        XCTAssertEqual(Set(EpcotHolidays2026.itemDescriptions.keys), Set(allItems.map(\.id)))
+        XCTAssertEqual(EpcotHolidays2026.itemDescriptions.count, 172)
+        XCTAssertTrue(Set(EpcotHolidays2026.boothCountries.keys).isSubset(of: Set(Festival.sample.booths.map(\.id))))
     }
 
     func testTheSalmonBurgerDescription() throws {
@@ -45,7 +41,7 @@ final class EpcotHolidayFestivalTests: XCTestCase {
         XCTAssertEqual(try booth("Le Marché de Noël Holiday Kitchen").country, "France")
         XCTAssertNil(try booth("Holiday Hearth Desserts").country)
         XCTAssertNil(try booth("Joffrey's Coffee & Tea Company").country)
-        XCTAssertEqual(EpcotHolidayFestival.booths.filter { $0.country != nil }.count, 21)
+        XCTAssertEqual(Festival.sample.booths.filter { $0.country != nil }.count, 21)
     }
 
     func testTheHeadlineIsTheCountryAndTheSpokenNameHasBoth() throws {
@@ -58,13 +54,13 @@ final class EpcotHolidayFestivalTests: XCTestCase {
     }
 
     func testALocationThatRepeatsTheCountryIsDropped() {
-        let repeats = HolidayFestivalBooth(id: "x", area: "World Showcase", name: "Las Posadas", location: "Mexico",
+        let repeats = FestivalBooth(id: "x", area: "World Showcase", name: "Las Posadas", location: "Mexico",
                                            mapNumber: nil, note: nil, legacyName: nil, items: [], country: "Mexico")
         XCTAssertNil(repeats.locationBelowHeadline)
-        let other = HolidayFestivalBooth(id: "y", area: "World Showcase", name: "Yukon", location: "Canada Pavilion",
+        let other = FestivalBooth(id: "y", area: "World Showcase", name: "Yukon", location: "Canada Pavilion",
                                          mapNumber: nil, note: nil, legacyName: nil, items: [], country: "Canada")
         XCTAssertEqual(other.locationBelowHeadline, "Canada Pavilion")
-        let none = HolidayFestivalBooth(id: "z", area: "World Showcase", name: "Z", location: "Mexico",
+        let none = FestivalBooth(id: "z", area: "World Showcase", name: "Z", location: "Mexico",
                                         mapNumber: nil, note: nil, legacyName: nil, items: [])
         XCTAssertEqual(none.locationBelowHeadline, "Mexico")
     }
@@ -80,13 +76,13 @@ final class EpcotHolidayFestivalTests: XCTestCase {
     // MARK: Booths
 
     func testThereAre32BoothsAnd172Items() {
-        XCTAssertEqual(EpcotHolidayFestival.booths.count, 32)
+        XCTAssertEqual(Festival.sample.booths.count, 32)
         XCTAssertEqual(allItems.count, 172)
-        XCTAssertTrue(EpcotHolidayFestival.booths.allSatisfy { !$0.items.isEmpty })
+        XCTAssertTrue(Festival.sample.booths.allSatisfy { !$0.items.isEmpty })
     }
 
     func testBoothsThatHadNoItemsBeforeAreNowIncluded() throws {
-        let names = EpcotHolidayFestival.booths.map(\.name)
+        let names = Festival.sample.booths.map(\.name)
         XCTAssertTrue(names.contains("UK Beer Cart"))
         XCTAssertTrue(names.contains("La Poutinerie Hosted by Air Canada"))
         XCTAssertTrue(names.contains("Sommerfest"))
@@ -94,18 +90,18 @@ final class EpcotHolidayFestivalTests: XCTestCase {
     }
 
     func testEveryBoothIsInOneOfTheFiveAreasInOrder() {
-        XCTAssertEqual(EpcotHolidayFestival.areas,
+        XCTAssertEqual(Festival.sample.areas,
                        ["World Celebration", "World Discovery", "World Nature", "World Showcase", "Throughout the Park"])
-        XCTAssertTrue(EpcotHolidayFestival.booths.allSatisfy { EpcotHolidayFestival.areas.contains($0.area) })
+        XCTAssertTrue(Festival.sample.booths.allSatisfy { Festival.sample.areas.contains($0.area) })
         XCTAssertEqual(
-            EpcotHolidayFestival.areas.flatMap { EpcotHolidayFestival.booths(in: $0) }.count,
-            EpcotHolidayFestival.booths.count
+            Festival.sample.areas.flatMap { Festival.sample.booths(in: $0) }.count,
+            Festival.sample.booths.count
         )
     }
 
     func testBoothsKeepTheMenuDataOrder() {
-        XCTAssertEqual(EpcotHolidayFestival.booths.first?.id, "experimental-prototype-cookies-of-tomorrow")
-        XCTAssertEqual(EpcotHolidayFestival.booths.last?.name, "Joffrey's Coffee & Tea Company")
+        XCTAssertEqual(Festival.sample.booths.first?.id, "experimental-prototype-cookies-of-tomorrow")
+        XCTAssertEqual(Festival.sample.booths.last?.name, "Joffrey's Coffee & Tea Company")
     }
 
     func testJoffreysHasFourLattesAtFourLocations() throws {
@@ -136,25 +132,25 @@ final class EpcotHolidayFestivalTests: XCTestCase {
     }
 
     func testBoothMapNumbersAreTheBoardsOneToTwentyTwoAndUniqueOrNil() {
-        let numbers = EpcotHolidayFestival.booths.compactMap(\.mapNumber)
+        let numbers = Festival.sample.booths.compactMap(\.mapNumber)
         XCTAssertEqual(numbers.sorted(), Array(1...22))
-        XCTAssertEqual(EpcotHolidayFestival.booths.filter { $0.mapNumber == nil }.count, 10)
+        XCTAssertEqual(Festival.sample.booths.filter { $0.mapNumber == nil }.count, 10)
     }
 
     func testFourteenLetteredShowSpotsAToN() {
-        XCTAssertEqual(EpcotHolidayFestival.showSpots.map(\.letter), "ABCDEFGHIJKLMN".map(String.init))
-        XCTAssertEqual(EpcotHolidayFestival.showSpots.first { $0.letter == "G" }?.name, "Candlelight Processional")
+        XCTAssertEqual(Festival.sample.showSpots.map(\.letter), "ABCDEFGHIJKLMN".map(String.init))
+        XCTAssertEqual(Festival.sample.showSpots.first { $0.letter == "G" }?.name, "Candlelight Processional")
     }
 
     // MARK: Ids
 
     func testEveryItemIdAndBoothIdIsUnique() {
         XCTAssertEqual(Set(allItems.map(\.id)).count, allItems.count)
-        XCTAssertEqual(Set(EpcotHolidayFestival.booths.map(\.id)).count, EpcotHolidayFestival.booths.count)
+        XCTAssertEqual(Set(Festival.sample.booths.map(\.id)).count, Festival.sample.booths.count)
     }
 
     func testTheSameItemNameInTwoBoothsGetsTwoIds() {
-        let cocoa = EpcotHolidayFestival.booths.flatMap { b in
+        let cocoa = Festival.sample.booths.flatMap { b in
             b.items.filter { $0.name == "Hot Cocoa (non-alcoholic)" }
         }
         XCTAssertGreaterThanOrEqual(cocoa.count, 3)
@@ -189,12 +185,12 @@ final class EpcotHolidayFestivalTests: XCTestCase {
     }
 
     func testCookieStrollItemsAreExactlyTheNineTheMenuDataMarks() {
-        XCTAssertEqual(Set(allItems.filter(\.cookieStroll).map(\.name)), [
+        XCTAssertEqual(Set(allItems.filter(\.onTrail).map(\.name)), [
             "Ginger-Molasses Cookie", "Cranberry-Oatmeal Cookie", "Christmas Sugar Cookie",
             "Hazelnut Linzer Cookie", "Chocolate Cookie", "Mickey-shaped Almond Black and White Cookie",
             "Raspberry-Walnut Rugelach", "Maple Leaf Shortbread Cookie", "Coffee-Mocha Cookie",
         ])
-        XCTAssertEqual(allItems.filter(\.cookieStroll).count, 9)
+        XCTAssertEqual(allItems.filter(\.onTrail).count, 9)
     }
 
     func testDrinksThePassportMarksAsAlcoholicAreNowTwentyOnePlus() throws {
@@ -232,18 +228,5 @@ final class EpcotHolidayFestivalTests: XCTestCase {
                      "Frozen Merry Punch with Ole Smoky Blackberry Moonshine"] {
             XCTAssertFalse(names.contains(gone), gone)
         }
-    }
-
-    // MARK: Dec 30 cut-off (unchanged)
-
-    func testShownThroughTheEndOfDecember30() {
-        XCTAssertTrue(EpcotHolidayFestival.isActive(on: orlando(2026, 11, 29, 12)))
-        XCTAssertTrue(EpcotHolidayFestival.isActive(on: orlando(2026, 12, 30, 0, 1)))
-        XCTAssertTrue(EpcotHolidayFestival.isActive(on: orlando(2026, 12, 30, 23, 59)))
-    }
-
-    func testHiddenFromDecember31() {
-        XCTAssertFalse(EpcotHolidayFestival.isActive(on: orlando(2026, 12, 31, 0, 0)))
-        XCTAssertFalse(EpcotHolidayFestival.isActive(on: orlando(2027, 1, 15, 12)))
     }
 }

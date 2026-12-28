@@ -5,11 +5,11 @@ import XCTest
 /// Food / Drinks / Drinks with alcohol grouping, and the wish list built on the
 /// same journal the item screen uses.
 @MainActor
-final class HolidayFestivalGroupingAndWishListTests: XCTestCase {
+final class FestivalGroupingAndWishListTests: XCTestCase {
 
-    private let booths = EpcotHolidayFestival.booths
+    private let booths = Festival.sample.booths
 
-    private func booth(_ name: String) throws -> HolidayFestivalBooth {
+    private func booth(_ name: String) throws -> FestivalBooth {
         try XCTUnwrap(booths.first { $0.name == name }, "missing booth \(name)")
     }
 
@@ -37,7 +37,7 @@ final class HolidayFestivalGroupingAndWishListTests: XCTestCase {
     func testGroupsAreInOrderAndKeepTheMenuOrderInside() {
         for booth in booths {
             let types = booth.itemsByType.map(\.type)
-            XCTAssertEqual(types, HolidayFestivalItemType.allCases.filter(types.contains), booth.name)
+            XCTAssertEqual(types, FestivalItemType.allCases.filter(types.contains), booth.name)
             for group in booth.itemsByType {
                 let menuOrder = booth.items.filter { $0.type == group.type }.map(\.id)
                 XCTAssertEqual(group.items.map(\.id), menuOrder, "\(booth.name) \(group.type.title)")
@@ -68,15 +68,15 @@ final class HolidayFestivalGroupingAndWishListTests: XCTestCase {
     }
 
     func testAFilteredBoothStaysGroupedAndEmptyGroupsDisappear() throws {
-        let items = HolidayFestivalTracker.allItems()
-        let matches = HolidayFestivalTracker.filter(items, search: "yukon", filters: [], entries: [:])
-        let shown = HolidayFestivalTracker.booths(booths, keeping: matches)
+        let items = FestivalTracker.allItems(booths: Festival.sample.booths)
+        let matches = FestivalTracker.filter(items, search: "yukon", filters: [], entries: [:])
+        let shown = FestivalTracker.booths(booths, keeping: matches)
         XCTAssertEqual(shown.count, 1)
         XCTAssertEqual(shown[0].itemsByType.map(\.type), [.food, .drinks, .alcohol])
 
         // A 21+ filter hides the Food and Drinks groups entirely.
-        let only21 = HolidayFestivalTracker.filter(items, search: "yukon", filters: [.twentyOnePlus], entries: [:])
-        let narrowed = HolidayFestivalTracker.booths(booths, keeping: only21)
+        let only21 = FestivalTracker.filter(items, search: "yukon", filters: [.twentyOnePlus], entries: [:])
+        let narrowed = FestivalTracker.booths(booths, keeping: only21)
         XCTAssertEqual(narrowed.first?.itemsByType.map(\.type), [.alcohol])
     }
 
@@ -89,11 +89,11 @@ final class HolidayFestivalGroupingAndWishListTests: XCTestCase {
         let picks = [all.last!, all.first!, all[all.count / 2]]
         for (_, item) in picks { journal.setWished(true, for: item.id) }
 
-        let list = HolidayFestivalTracker.wishList(entries: journal.entries)
+        let list = FestivalTracker.wishList(in: .sample, entries: journal.entries)
         XCTAssertEqual(list.flatMap(\.items).count, 3)
 
         // Booths come out in area order, then menu order within an area.
-        let areaOrder = EpcotHolidayFestival.areas
+        let areaOrder = Festival.sample.areas
         let keys = list.map { areaOrder.firstIndex(of: $0.area) ?? .max }
         XCTAssertEqual(keys, keys.sorted())
         for area in areaOrder {
@@ -108,8 +108,8 @@ final class HolidayFestivalGroupingAndWishListTests: XCTestCase {
         let item = booths[0].items[0]
         journal.setWished(true, for: item.id)
         journal.setTasted(true, for: item.id)
-        XCTAssertEqual(HolidayFestivalTracker.wishList(entries: journal.entries).count, 1)
-        XCTAssertTrue(HolidayFestivalTracker.wishList(entries: journal.entries, hideTasted: true).isEmpty)
+        XCTAssertEqual(FestivalTracker.wishList(in: .sample, entries: journal.entries).count, 1)
+        XCTAssertTrue(FestivalTracker.wishList(in: .sample, entries: journal.entries, hideTasted: true).isEmpty)
     }
 
     func testSummaryCountsAndTheToGoTotalUseTheLowerPriceOfUntastedWishes() throws {
@@ -120,10 +120,10 @@ final class HolidayFestivalGroupingAndWishListTests: XCTestCase {
         journal.setTasted(true, for: one.id)
         journal.setTasted(true, for: booths[1].items[0].id)   // tasted but never wished: not counted
 
-        let summary = HolidayFestivalTracker.wishSummary(entries: journal.entries)
+        let summary = FestivalTracker.wishSummary(in: .sample, entries: journal.entries)
         XCTAssertEqual(summary.wished, 3)
         XCTAssertEqual(summary.tasted, 1)
-        let expected = HolidayFestivalTracker.lowerPrice(of: two.price) + HolidayFestivalTracker.lowerPrice(of: three.price)
+        let expected = FestivalTracker.lowerPrice(of: two.price) + FestivalTracker.lowerPrice(of: three.price)
         XCTAssertEqual(summary.toGo, expected, accuracy: 0.001)
     }
 
@@ -142,6 +142,6 @@ final class HolidayFestivalGroupingAndWishListTests: XCTestCase {
 
         // Swipe to remove: wished goes false and the item leaves the list.
         journal.setWished(false, for: item.id)
-        XCTAssertTrue(HolidayFestivalTracker.wishList(entries: journal.entries).isEmpty)
+        XCTAssertTrue(FestivalTracker.wishList(in: .sample, entries: journal.entries).isEmpty)
     }
 }

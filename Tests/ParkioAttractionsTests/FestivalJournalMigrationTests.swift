@@ -137,7 +137,7 @@ final class FestivalJournalMigrationTests: XCTestCase {
     ]
 
     private var newIDs: Set<String> {
-        Set(EpcotHolidayFestival.booths.flatMap { $0.items.map(\.id) })
+        Set(Festival.sample.booths.flatMap { $0.items.map(\.id) })
     }
 
     private func entry(_ tweak: (inout FestivalItemJournalEntry) -> Void) -> FestivalItemJournalEntry {
@@ -195,22 +195,22 @@ final class FestivalJournalMigrationTests: XCTestCase {
 
     func testRenamedBoothsAndItemsAreMatchedByTheirOldNames() throws {
         let mapping = FestivalJournalMigration.mapping()
-        let bavaria = try XCTUnwrap(EpcotHolidayFestival.booths.first { $0.name == "Bavaria Holiday Kitchen" })
+        let bavaria = try XCTUnwrap(Festival.sample.booths.first { $0.name == "Bavaria Holiday Kitchen" })
         let gluhwein = try XCTUnwrap(bavaria.items.first { $0.name == "Glühwein" })
         XCTAssertEqual(mapping["festival-2026|Bavaria|Glühwein"], [gluhwein.id])
 
-        let yukon = try XCTUnwrap(EpcotHolidayFestival.booths.first { $0.name == "Yukon Holiday Kitchen" })
+        let yukon = try XCTUnwrap(Festival.sample.booths.first { $0.name == "Yukon Holiday Kitchen" })
         let porter = try XCTUnwrap(yukon.items.first { $0.legacyID?.hasPrefix("81Bay") == true })
         XCTAssertEqual(mapping["festival-2026|Yukon Holiday Kitchen|81Bay Peanut Butter Banana Porter"], [porter.id])
 
-        let block = try XCTUnwrap(EpcotHolidayFestival.booths.first { $0.name == "Block & Hans" })
+        let block = try XCTUnwrap(Festival.sample.booths.first { $0.name == "Block & Hans" })
         let punch = try XCTUnwrap(block.items.first)
         XCTAssertEqual(mapping["festival-2026|Block and Hans|Frozen Merry Punch (non-alcoholic)"], [punch.id])
     }
 
     func testTheMovedLatteKeepsItsOldLocationInTheOldKey() throws {
         let mapping = FestivalJournalMigration.mapping()
-        let joffreys = try XCTUnwrap(EpcotHolidayFestival.booths.first { $0.name == "Joffrey's Coffee & Tea Company" })
+        let joffreys = try XCTUnwrap(Festival.sample.booths.first { $0.name == "Joffrey's Coffee & Tea Company" })
         let latte = try XCTUnwrap(joffreys.items.first { $0.name == "Sugar Sleigh Bells Latte" })
         // It used to be served at "World Discovery"; now near Guardians.
         XCTAssertEqual(mapping["festival-2026|Joffrey's Coffee & Tea Company|Sugar Sleigh Bells Latte|World Discovery"],

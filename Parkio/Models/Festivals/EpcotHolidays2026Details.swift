@@ -1,13 +1,13 @@
-// EpcotHolidayFestival+Details.swift — the country of each festival booth and a short
+// EpcotHolidays2026Details.swift — the country of each 2026 holiday booth and a short
 // description of each festival dish, compiled into the app (nothing is downloaded).
 //
-// Keyed by the stable booth and item ids in EpcotHolidayFestival.swift, which this file
+// Keyed by the stable booth and item ids in EpcotHolidays2026Menu.swift, which this file
 // never changes. A test checks that every dish has a description and that every id here
 // matches a booth or an item.
 
 import Foundation
 
-extension EpcotHolidayFestival {
+extension EpcotHolidays2026 {
 
     /// Booth id → country or region. Booths not listed (the dessert, cookie, nut and drink
     /// booths, Connections, Sunshine Seasons, Joffrey's) have none.

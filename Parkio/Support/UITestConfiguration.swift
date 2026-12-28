@@ -53,6 +53,16 @@ enum UITestConfiguration {
             && ProcessInfo.processInfo.arguments.contains("-parkio-stub-ratings")
     }
 
+    /// Have a complete sample festival on today (SampleFestival.swift), whatever the date.
+    /// Also works without `-parkio-uitests`, to look at the festival screens by hand.
+    static var runsSampleFestival: Bool {
+        #if DEBUG
+        return ProcessInfo.processInfo.arguments.contains("-parkio-sample-festival")
+        #else
+        return false
+        #endif
+    }
+
     /// Open EPCOT's dining list on launch — the surface the Community
     /// regression test starts from. EPCOT because its venues are inside the
     /// 62-venue Community pilot; the other parks' dining is deliberately not.

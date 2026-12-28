@@ -18,7 +18,7 @@ final class EpcotMapUITests: XCTestCase {
         continueAfterFailure = false
         app = XCUIApplication()
         // Deterministic entry: Map tab, EPCOT selected.
-        app.launchArguments += ["-parkio-uitests", "-parkio-open-epcot-map"]
+        app.launchArguments += ["-parkio-uitests", "-parkio-open-epcot-map", "-parkio-sample-festival"]
         app.launch()
     }
 
@@ -146,14 +146,7 @@ final class EpcotMapUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Hide Closed"].exists, "toggling a filter chip should not dismiss the map")
     }
 
-    // MARK: - Festival chip (EPCOT, through Dec 30)
-
-    private func skipIfFestivalOver() throws {
-        var orlando = Calendar(identifier: .gregorian)
-        orlando.timeZone = TimeZone(identifier: "America/New_York")!
-        let firstHiddenDay = orlando.date(from: DateComponents(year: 2026, month: 12, day: 31))!
-        try XCTSkipIf(Date() >= firstHiddenDay, "The Festival of the Holidays is over")
-    }
+    // MARK: - Festival chip (the sample festival is on)
 
     /// The Festival chip is offered on EPCOT; turning it on shows booth pin 17
     /// (Mele Kalikimaka) and opening it gives a booth sheet with no Log Ride.
@@ -173,8 +166,6 @@ final class EpcotMapUITests: XCTestCase {
     }
 
     func testFestivalChipShowsBoothPin17AndItsSheetHasNoLogRide() throws {
-        try skipIfFestivalOver()
-
         let chip = element("parkio.map.festivalChip")
         XCTAssertTrue(chip.waitForExistence(timeout: timeout), "The Festival chip is missing on EPCOT")
         XCTAssertFalse(element("parkio.map.festival.booth.17").exists, "festival pins show before the chip is on")
@@ -198,7 +189,6 @@ final class EpcotMapUITests: XCTestCase {
     /// (Tapping empty map dismisses it too; that is checked by hand because a
     /// UI test can't know which map point is free of pins.)
     func testBoothSheetOpensAtMediumAndDismissesBySwipingDown() throws {
-        try skipIfFestivalOver()
         let chip = element("parkio.map.festivalChip")
         XCTAssertTrue(chip.waitForExistence(timeout: timeout))
         chip.tap()
@@ -218,7 +208,6 @@ final class EpcotMapUITests: XCTestCase {
     /// The bubble holding booth 17 splits by tapping it alone (no pinch or pan),
     /// within a few taps; on iOS 26 it used to stop splitting after the first zoom.
     func testTappingTheBubbleHoldingBooth17SplitsItWithinFourTaps() throws {
-        try skipIfFestivalOver()
         let chip = element("parkio.map.festivalChip")
         XCTAssertTrue(chip.waitForExistence(timeout: timeout))
         chip.tap()
@@ -237,7 +226,6 @@ final class EpcotMapUITests: XCTestCase {
     }
 
     func testTurningTheFestivalChipOffRemovesTheFestivalPins() throws {
-        try skipIfFestivalOver()
         let chip = element("parkio.map.festivalChip")
         XCTAssertTrue(chip.waitForExistence(timeout: timeout))
         chip.tap()
@@ -300,7 +288,7 @@ final class EpcotFestivalNearbyCardsUITests: XCTestCase {
         // A resolved fix beside Morocco, set before launch.
         XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 28.36835, longitude: -81.55105))
         app = XCUIApplication()
-        app.launchArguments += ["-parkio-uitests", "-parkio-open-epcot-map"]
+        app.launchArguments += ["-parkio-uitests", "-parkio-open-epcot-map", "-parkio-sample-festival"]
         // Start from "not asked yet" whatever the simulator was left with, then
         // allow location the way a guest does. The app only asks from this button.
         app.resetAuthorizationStatus(for: .location)
@@ -332,10 +320,6 @@ final class EpcotFestivalNearbyCardsUITests: XCTestCase {
     }
 
     func testNearbyCardsShowWithFestivalOffAndHideWithItOn() throws {
-        var orlando = Calendar(identifier: .gregorian)
-        orlando.timeZone = TimeZone(identifier: "America/New_York")!
-        let firstHiddenDay = orlando.date(from: DateComponents(year: 2026, month: 12, day: 31))!
-        try XCTSkipIf(Date() >= firstHiddenDay, "The Festival of the Holidays is over")
 
         let tray = element("parkio.map.nearbyTray")
         XCTAssertTrue(tray.waitForExistence(timeout: timeout),

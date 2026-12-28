@@ -311,12 +311,10 @@ final class CommunityRatingViewModel {
     }
 
     private func failureMessage(for known: CommunityRatingError?) -> String {
-        // A festival item or ride whose route is down (or not deployed yet) says so
-        // plainly rather than offering a retry that cannot work.
-        if target.isFestivalItem, known == .serviceUnavailable {
-            return "Ratings aren't available right now."
-        }
-        if target.isRide, known == .serviceUnavailable || known?.isUnknownVenue == true {
+        // A festival item or ride whose route is down or not deployed yet (or a festival
+        // parkio.info doesn't take ratings for yet) says so plainly rather than offering
+        // a retry that cannot work.
+        if target.isFestivalItem || target.isRide, known == .serviceUnavailable || known?.isUnknownVenue == true {
             return "Ratings aren't available right now."
         }
         return known?.userMessage ?? CommunityRatingError.writeFailed.userMessage

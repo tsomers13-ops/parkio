@@ -109,8 +109,12 @@ final class LiveShowtimesTests: XCTestCase {
 
     // MARK: Festival matching
 
-    func testTheMatchTableCoversTheListedShows() {
-        let name = LiveShowtimes.festivalLiveName(section:row:)
+    func testTheSampleFestivalsShowsCarryTheirLiveNames() {
+        func name(_ title: String, _ rowLabel: String?) -> String? {
+            guard let section = Festival.sample.entertainment.first(where: { $0.title == title }) else { return nil }
+            guard let rowLabel else { return section.liveName }
+            return section.rows.first { $0.label == rowLabel }?.liveName
+        }
         XCTAssertEqual(name("Candlelight Processional", nil), "Candlelight Processional at EPCOT International Festival of the Holidays")
         XCTAssertEqual(name("JOYFUL!", nil), "JOYFUL! A Celebration of the Season")
         XCTAssertEqual(name("Voices of Liberty as Dickens Carolers", nil), "Voices of Liberty - Voices of the Season")
@@ -118,8 +122,8 @@ final class LiveShowtimesTests: XCTestCase {
         XCTAssertNil(name("Meet Santa", "Goofy as Santa in The Odyssey Pavilion"))
 
         // Every storyteller row except Germany's gets a live name, by its country.
-        let rows = EpcotHolidayFestival.entertainment.first { $0.title == "Holiday storytellers" }!.rows
-        let matched = rows.compactMap { row in name("Holiday storytellers", row.label).map { (row.label, $0) } }
+        let rows = Festival.sample.entertainment.first { $0.title == "Holiday storytellers" }!.rows
+        let matched: [(String, String)] = rows.compactMap { row in row.liveName.map { (row.label, $0) } }
         XCTAssertEqual(matched.count, rows.count - 1)
         XCTAssertNil(name("Holiday storytellers", rows.first { $0.label.hasPrefix("Germany") }!.label))
         let expected = ["China": "China Pavilion – Chinese Lion Dancer", "France": "France Pavilion – Père Noël",

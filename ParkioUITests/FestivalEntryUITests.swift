@@ -1,20 +1,17 @@
 import XCTest
 
-/// The Festival of the Holidays card on the EPCOT home screen and the smaller
-/// link on the EPCOT dining list. The festival ends December 30, 2026, so these
-/// are skipped once it is over (the card is then hidden by design).
-final class HolidayFestivalEntryUITests: XCTestCase {
+/// The festival card on the EPCOT home screen, the smaller link on the EPCOT dining
+/// list and the screens behind them, with the sample festival on
+/// (`-parkio-sample-festival`), so they run whatever the date.
+final class FestivalEntryUITests: XCTestCase {
 
     private var app: XCUIApplication!
     private let timeout: TimeInterval = 15
 
     override func setUpWithError() throws {
         continueAfterFailure = false
-        var orlando = Calendar(identifier: .gregorian)
-        orlando.timeZone = TimeZone(identifier: "America/New_York")!
-        let firstHiddenDay = orlando.date(from: DateComponents(year: 2026, month: 12, day: 31))!
-        try XCTSkipIf(Date() >= firstHiddenDay, "The Festival of the Holidays is over")
         app = XCUIApplication()
+        app.launchArguments = ["-parkio-sample-festival"]
     }
 
     private func element(_ identifier: String) -> XCUIElement {
@@ -25,12 +22,12 @@ final class HolidayFestivalEntryUITests: XCTestCase {
         app.launchArguments += ["-parkio-uitests", "-parkio-select-epcot", "-parkio-suppress-location"]
         app.launch()
 
-        let card = element("parkio.festival.holidays.homeCard")
+        let card = element("parkio.festival.homeCard")
         XCTAssertTrue(card.waitForExistence(timeout: timeout), "Festival card missing on the EPCOT home screen")
         XCTAssertTrue(card.label.contains("Festival of the Holidays"))
         card.tap()
 
-        XCTAssertTrue(element("parkio.festival.holidays.entertainment").waitForExistence(timeout: timeout),
+        XCTAssertTrue(element("parkio.festival.entertainment").waitForExistence(timeout: timeout),
                       "The festival screen did not open")
     }
 
@@ -38,26 +35,26 @@ final class HolidayFestivalEntryUITests: XCTestCase {
         app.launchArguments += ["-parkio-uitests", "-parkio-select-epcot", "-parkio-suppress-location"]
         app.launch()
 
-        let card = element("parkio.festival.holidays.homeCard")
+        let card = element("parkio.festival.homeCard")
         XCTAssertTrue(card.waitForExistence(timeout: timeout))
         card.tap()
 
         // The field sits below the entertainment cards in a lazy list, so it
         // only exists once it has been scrolled near.
-        let search = app.textFields["parkio.festival.holidays.search"]
-        XCTAssertTrue(element("parkio.festival.holidays.entertainment").waitForExistence(timeout: timeout))
+        let search = app.textFields["parkio.festival.search"]
+        XCTAssertTrue(element("parkio.festival.entertainment").waitForExistence(timeout: timeout))
         for _ in 0..<15 where !(search.exists && search.isHittable) { app.swipeUp() }
         XCTAssertTrue(search.exists && search.isHittable, "Search field missing")
         search.tap()
         search.typeText("Cheese Fondue")
 
-        let showing = element("parkio.festival.holidays.showing")
+        let showing = element("parkio.festival.showing")
         XCTAssertTrue(showing.waitForExistence(timeout: timeout))
         let narrowed = NSPredicate(format: "label BEGINSWITH 'Showing 1 of'")
         wait(for: [expectation(for: narrowed, evaluatedWith: showing)], timeout: timeout)
 
         search.typeText("\n")
-        let row = element("parkio.festival.holidays.item")
+        let row = element("parkio.festival.item")
         XCTAssertTrue(row.waitForExistence(timeout: timeout), "The matching item is not listed")
         row.tap()
 
@@ -75,10 +72,10 @@ final class HolidayFestivalEntryUITests: XCTestCase {
         app.launchArguments += ["-parkio-uitests", "-parkio-open-epcot-dining", "-parkio-suppress-location"]
         app.launch()
 
-        let link = element("parkio.festival.holidays.entry")
+        let link = element("parkio.festival.entry")
         XCTAssertTrue(link.waitForExistence(timeout: timeout), "Festival link missing on the dining list")
         link.tap()
-        XCTAssertTrue(element("parkio.festival.holidays.entertainment").waitForExistence(timeout: timeout))
+        XCTAssertTrue(element("parkio.festival.entertainment").waitForExistence(timeout: timeout))
     }
 
     /// Regression: adding a Candlelight showtime to My Day and then scrolling the
@@ -86,19 +83,19 @@ final class HolidayFestivalEntryUITests: XCTestCase {
     func testAddingAShowtimeThenScrollingTheFilteredListStaysResponsive() {
         app.launchArguments += ["-parkio-uitests", "-parkio-select-epcot", "-parkio-suppress-location"]
         app.launch()
-        let card = element("parkio.festival.holidays.homeCard")
+        let card = element("parkio.festival.homeCard")
         XCTAssertTrue(card.waitForExistence(timeout: timeout))
         card.tap()
 
-        let search = app.textFields["parkio.festival.holidays.search"]
-        XCTAssertTrue(element("parkio.festival.holidays.entertainment").waitForExistence(timeout: timeout))
+        let search = app.textFields["parkio.festival.search"]
+        XCTAssertTrue(element("parkio.festival.entertainment").waitForExistence(timeout: timeout))
         for _ in 0..<15 where !(search.exists && search.isHittable) { app.swipeUp() }
         XCTAssertTrue(search.exists && search.isHittable, "Search field missing")
 
         // Taste one item first, so the Tasted filter has something to show.
         search.tap()
         search.typeText("Coffee-Mocha\n")
-        let row = element("parkio.festival.holidays.item")
+        let row = element("parkio.festival.item")
         XCTAssertTrue(row.waitForExistence(timeout: timeout))
         row.tap()
         let tasted = element("parkio.festival.item.tasted")
@@ -112,14 +109,14 @@ final class HolidayFestivalEntryUITests: XCTestCase {
         if clear.exists { clear.tap() }
         search.tap()
         search.typeText("cookie\n")
-        for id in ["cookieStroll", "tasted"] {
-            let chip = element("parkio.festival.holidays.filter.\(id)")
+        for id in ["trail", "tasted"] {
+            let chip = element("parkio.festival.filter.\(id)")
             XCTAssertTrue(chip.waitForExistence(timeout: timeout))
             chip.tap()
         }
 
         // Back to the top and add Candlelight's first showtime to My Day.
-        for _ in 0..<15 where !element("parkio.festival.holidays.entertainment").isHittable { app.swipeDown() }
+        for _ in 0..<15 where !element("parkio.festival.entertainment").isHittable { app.swipeDown() }
         let addShow = app.descendants(matching: .any).matching(NSPredicate(
             format: "label BEGINSWITH 'Add Candlelight'")).firstMatch
         XCTAssertTrue(addShow.waitForExistence(timeout: timeout))
@@ -142,15 +139,15 @@ final class HolidayFestivalEntryUITests: XCTestCase {
     func testNotesKeyboardClosesWithDoneAndByTappingOutside() {
         app.launchArguments += ["-parkio-uitests", "-parkio-select-epcot", "-parkio-suppress-location"]
         app.launch()
-        let card = element("parkio.festival.holidays.homeCard")
+        let card = element("parkio.festival.homeCard")
         XCTAssertTrue(card.waitForExistence(timeout: timeout))
         card.tap()
-        let search = app.textFields["parkio.festival.holidays.search"]
-        XCTAssertTrue(element("parkio.festival.holidays.entertainment").waitForExistence(timeout: timeout))
+        let search = app.textFields["parkio.festival.search"]
+        XCTAssertTrue(element("parkio.festival.entertainment").waitForExistence(timeout: timeout))
         for _ in 0..<15 where !(search.exists && search.isHittable) { app.swipeUp() }
         search.tap()
         search.typeText("Cheese Fondue\n")
-        let row = element("parkio.festival.holidays.item")
+        let row = element("parkio.festival.item")
         XCTAssertTrue(row.waitForExistence(timeout: timeout))
         row.tap()
         XCTAssertTrue(element("parkio.festival.item.screen").waitForExistence(timeout: timeout))
@@ -191,17 +188,17 @@ final class HolidayFestivalEntryUITests: XCTestCase {
     func testWishListButtonOpensTheListAndTastedToggles() {
         app.launchArguments += ["-parkio-uitests", "-parkio-select-epcot", "-parkio-suppress-location"]
         app.launch()
-        let card = element("parkio.festival.holidays.homeCard")
+        let card = element("parkio.festival.homeCard")
         XCTAssertTrue(card.waitForExistence(timeout: timeout))
         card.tap()
 
         // Wish one item from its screen.
-        let search = app.textFields["parkio.festival.holidays.search"]
-        XCTAssertTrue(element("parkio.festival.holidays.entertainment").waitForExistence(timeout: timeout))
+        let search = app.textFields["parkio.festival.search"]
+        XCTAssertTrue(element("parkio.festival.entertainment").waitForExistence(timeout: timeout))
         for _ in 0..<15 where !(search.exists && search.isHittable) { app.swipeUp() }
         search.tap()
         search.typeText("Cheese Fondue\n")
-        let row = element("parkio.festival.holidays.item")
+        let row = element("parkio.festival.item")
         XCTAssertTrue(row.waitForExistence(timeout: timeout))
         row.tap()
         let wished = element("parkio.festival.item.wished")
@@ -210,7 +207,7 @@ final class HolidayFestivalEntryUITests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
 
         // The toolbar button is visible without scrolling and opens the list.
-        let button = element("parkio.festival.holidays.wishListButton")
+        let button = element("parkio.festival.wishListButton")
         XCTAssertTrue(button.waitForExistence(timeout: timeout), "wish list button missing")
         button.tap()
         XCTAssertTrue(element("parkio.festival.wishlist.screen").waitForExistence(timeout: timeout))
@@ -235,11 +232,11 @@ final class HolidayFestivalEntryUITests: XCTestCase {
     func testYukonBoothShowsThreeGroupsWithFrozenJoffreysCoffeeUnderDrinks() {
         app.launchArguments += ["-parkio-uitests", "-parkio-select-epcot", "-parkio-suppress-location"]
         app.launch()
-        let card = element("parkio.festival.holidays.homeCard")
+        let card = element("parkio.festival.homeCard")
         XCTAssertTrue(card.waitForExistence(timeout: timeout))
         card.tap()
-        let search = app.textFields["parkio.festival.holidays.search"]
-        XCTAssertTrue(element("parkio.festival.holidays.entertainment").waitForExistence(timeout: timeout))
+        let search = app.textFields["parkio.festival.search"]
+        XCTAssertTrue(element("parkio.festival.entertainment").waitForExistence(timeout: timeout))
         for _ in 0..<15 where !(search.exists && search.isHittable) { app.swipeUp() }
         search.tap()
         search.typeText("Yukon Holiday\n")
@@ -263,5 +260,63 @@ final class HolidayFestivalEntryUITests: XCTestCase {
         XCTAssertEqual(seen, ["food", "drinks", "alcohol"], "Yukon should show all three headings")
         XCTAssertTrue(coffee.exists, "Frozen Joffrey's Coffee is missing")
         XCTAssertTrue(alcohol.label.contains("Drinks with alcohol"))
+    }
+
+    // MARK: After a festival
+
+    /// What a guest saved during a festival is still theirs when it is over: no card or
+    /// link is left, and Profile ▸ Past festivals has the item, with its toggles.
+    func testSavedItemsAreInPastFestivalsOnceTheFestivalIsOver() {
+        // During the festival: wish one item.
+        app.launchArguments += ["-parkio-uitests", "-parkio-select-epcot", "-parkio-suppress-location"]
+        app.launch()
+        let card = element("parkio.festival.homeCard")
+        XCTAssertTrue(card.waitForExistence(timeout: timeout))
+        card.tap()
+        let search = app.textFields["parkio.festival.search"]
+        XCTAssertTrue(element("parkio.festival.entertainment").waitForExistence(timeout: timeout))
+        for _ in 0..<15 where !(search.exists && search.isHittable) { app.swipeUp() }
+        search.tap()
+        search.typeText("Pani Puri\n")
+        let row = element("parkio.festival.item")
+        XCTAssertTrue(row.waitForExistence(timeout: timeout))
+        row.tap()
+        let wished = element("parkio.festival.item.wished")
+        XCTAssertTrue(wished.waitForExistence(timeout: timeout))
+        if (wished.value as? String) != "on" { wished.tap() }
+
+        // Over: the app as shipped, with no festival on.
+        app.terminate()
+        app = XCUIApplication()
+        app.launchArguments = ["-parkio-uitests", "-parkio-select-epcot", "-parkio-suppress-location"]
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["Profile"].waitForExistence(timeout: timeout))
+        XCTAssertFalse(element("parkio.festival.homeCard").waitForExistence(timeout: 5), "a festival card is left on Home")
+        XCTAssertFalse(element("parkio.festival.homeWishLink").exists)
+
+        app.tabBars.buttons["Profile"].tap()
+        let past = element("parkio.profile.pastFestivals")
+        XCTAssertTrue(past.waitForExistence(timeout: timeout), "Past festivals is missing from Profile")
+        past.tap()
+        let saved = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == 'parkio.pastFestivals.item' AND label CONTAINS 'Pani Puri'")).firstMatch
+        XCTAssertTrue(saved.waitForExistence(timeout: timeout), "the saved item is not in Past festivals")
+        saved.tap()
+
+        // Same item screen, still editable; leave things as found.
+        let stillWished = element("parkio.festival.item.wished")
+        XCTAssertTrue(stillWished.waitForExistence(timeout: timeout))
+        XCTAssertEqual(stillWished.value as? String, "on")
+        stillWished.tap()
+        XCTAssertEqual(stillWished.value as? String, "off")
+        XCTAssertTrue(element("parkio.festival.item.screen").exists, "clearing the last thing saved closed the screen")
+    }
+
+    /// Between festivals the dining list and the map have no way in to an empty screen.
+    func testNoFestivalLinksBetweenFestivals() {
+        app.launchArguments = ["-parkio-uitests", "-parkio-open-epcot-dining", "-parkio-suppress-location"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Akershus Royal Banquet Hall"].firstMatch.waitForExistence(timeout: timeout))
+        XCTAssertFalse(element("parkio.festival.entry").exists)
     }
 }

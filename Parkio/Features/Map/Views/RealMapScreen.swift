@@ -453,9 +453,9 @@ struct RealMapScreen: View {
         // Empty by default — nothing renders until a guest turns on a category
         // via the Services filter (see MapOverlayFilterBar.swift).
         let services = mapVM.visibleGuestServiceAnnotations
-        // Festival of the Holidays pins (EPCOT, chip on): numbered booths and
+        // Festival pins (chip on): numbered booths and
         // lettered shows. Rides and services dim but stay tappable.
-        let festivalPins = mapVM.showsFestivalPins ? EpcotHolidayFestivalMap.allPins : []
+        let festivalPins = mapVM.showsFestivalPins ? mapVM.festivalPins : []
         let dimmed: Double = festivalPins.isEmpty ? 1 : 0.35
 
         MapReader { proxy in

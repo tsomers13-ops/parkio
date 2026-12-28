@@ -12,12 +12,12 @@ import UIKit
 
 // MARK: - Item identity
 
-extension HolidayFestivalBooth {
+extension FestivalBooth {
 
     /// The id a festival item is saved under: the item's own stable id from
     /// the menu data ("<booth-id>/<item-id>"), unique across the festival even
     /// when two booths sell an item with the same name.
-    func itemID(for item: HolidayFestivalItem) -> String { item.id }
+    func itemID(for item: FestivalItem) -> String { item.id }
 }
 
 /// The keys saved state used before the full menus:
@@ -42,7 +42,7 @@ enum FestivalJournalMigration {
 
     /// Old key → every new item id it now stands for. One old key can map to
     /// several new items; its state is then copied to each.
-    static func mapping(booths: [HolidayFestivalBooth] = EpcotHolidayFestival.booths) -> [String: [String]] {
+    static func mapping(booths: [FestivalBooth] = EpcotHolidays2026.booths) -> [String: [String]] {
         var result: [String: [String]] = [:]
         for booth in booths {
             let boothName = booth.legacyName ?? booth.name

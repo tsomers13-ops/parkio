@@ -1,4 +1,4 @@
-// HolidayFestivalWishListView.swift — every festival item marked Wished, in one
+// FestivalWishListView.swift — every festival item marked Wished, in one
 // place, plus the three ways into it (festival toolbar, a row at the top of the
 // festival screen, and a link under the card on the EPCOT home screen).
 // It reads and writes the same FestivalItemJournalStore, keyed by item id.
@@ -7,18 +7,18 @@ import SwiftUI
 
 // MARK: - Screen
 
-struct HolidayFestivalWishListView: View {
-    let park: Park
+struct FestivalWishListView: View {
+    let festival: Festival
 
     @Environment(FestivalItemJournalStore.self) private var journal
     @State private var hideTasted = false
 
     private var summary: (wished: Int, tasted: Int, toGo: Double) {
-        HolidayFestivalTracker.wishSummary(entries: journal.entries)
+        FestivalTracker.wishSummary(in: festival, entries: journal.entries)
     }
 
     var body: some View {
-        let booths = HolidayFestivalTracker.wishList(entries: journal.entries, hideTasted: hideTasted)
+        let booths = FestivalTracker.wishList(in: festival, entries: journal.entries, hideTasted: hideTasted)
         let totals = summary
         List {
             if totals.wished == 0 {
@@ -30,7 +30,7 @@ struct HolidayFestivalWishListView: View {
                 }
             } else {
                 Section {
-                    Text("\(totals.wished) wished · \(totals.tasted) tasted · \(HolidayFestivalTracker.formatted(totals.toGo)) to go")
+                    Text("\(totals.wished) wished · \(totals.tasted) tasted · \(FestivalTracker.formatted(totals.toGo)) to go")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(AppColor.textPrimary)
                         .accessibilityIdentifier("parkio.festival.wishlist.summary")
@@ -49,7 +49,7 @@ struct HolidayFestivalWishListView: View {
             ForEach(booths) { booth in
                 Section {
                     ForEach(booth.items) { item in
-                        WishRow(booth: booth, item: item, entry: journal.entry(for: item.id), accent: park.accentColor,
+                        WishRow(festival: festival, booth: booth, item: item, entry: journal.entry(for: item.id), accent: festival.park.accentColor,
                                 onTasted: { journal.toggleTasted(item.id) })
                             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                                 Button(role: .destructive) {
@@ -60,7 +60,7 @@ struct HolidayFestivalWishListView: View {
                             }
                     }
                 } header: {
-                    WishBoothHeader(booth: booth)
+                    WishBoothHeader(festival: festival, booth: booth)
                 }
             }
         }
@@ -71,7 +71,8 @@ struct HolidayFestivalWishListView: View {
 }
 
 private struct WishBoothHeader: View {
-    let booth: HolidayFestivalBooth
+    let festival: Festival
+    let booth: FestivalBooth
 
     var body: some View {
         HStack(alignment: .top) {
@@ -103,14 +104,15 @@ private struct WishBoothHeader: View {
             .accessibilityElement(children: .combine)
             .accessibilityLabel(booth.spokenName)
             Spacer(minLength: 0)
-            HolidayAddBoothButton(booth: booth)
+            FestivalAddBoothButton(festival: festival, booth: booth)
         }
     }
 }
 
 private struct WishRow: View {
-    let booth: HolidayFestivalBooth
-    let item: HolidayFestivalItem
+    let festival: Festival
+    let booth: FestivalBooth
+    let item: FestivalItem
     let entry: FestivalItemJournalEntry
     let accent: Color
     let onTasted: () -> Void
@@ -138,7 +140,7 @@ private struct WishRow: View {
             .accessibilityIdentifier("parkio.festival.wishlist.tasted")
 
             NavigationLink {
-                HolidayFestivalItemView(booth: booth, item: item, accent: accent)
+                FestivalItemView(festival: festival, booth: booth, item: item, accent: accent)
             } label: {
                 VStack(alignment: .leading, spacing: 3) {
                     if item.price.count > 14 || dynamicTypeSize.isAccessibilitySize {
@@ -148,7 +150,7 @@ private struct WishRow: View {
                             .font(.subheadline)
                             .foregroundStyle(AppColor.textPrimary)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        HolidayItemDescription(text: item.description)
+                        FestivalItemDescription(text: item.description)
                         Text(item.price)
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(AppColor.textPrimary)
@@ -164,11 +166,11 @@ private struct WishRow: View {
                                 .foregroundStyle(AppColor.textPrimary)
                                 .fixedSize(horizontal: true, vertical: false)
                         }
-                        HolidayItemDescription(text: item.description)
+                        FestivalItemDescription(text: item.description)
                     }
                     HStack(spacing: 6) {
                         if item.plantBased { tag("Plant-based", .green) }
-                        if item.cookieStroll { tag("🍪", .brown) }
+                        if item.onTrail, let trail = festival.trail { tag(trail.mark, .brown) }
                         switch item.alcohol {
                         case .always:   tag("21+", .red)
                         case .optional: tag("21+ option", .red)
@@ -197,20 +199,20 @@ private struct WishRow: View {
 
 /// The compact row at the very top of the festival screen. Only shown when
 /// something is wished.
-struct HolidayFestivalWishListRow: View {
-    let park: Park
+struct FestivalWishListRow: View {
+    let festival: Festival
 
     @Environment(FestivalItemJournalStore.self) private var journal
 
     var body: some View {
-        let totals = HolidayFestivalTracker.wishSummary(entries: journal.entries)
+        let totals = FestivalTracker.wishSummary(in: festival, entries: journal.entries)
         if totals.wished > 0 {
             NavigationLink {
-                HolidayFestivalWishListView(park: park)
+                FestivalWishListView(festival: festival)
             } label: {
                 HStack(spacing: AppSpacing.sm) {
                     Image(systemName: "bookmark.fill")
-                        .foregroundStyle(park.accentColor)
+                        .foregroundStyle(festival.park.accentColor)
                     Text("My wish list · \(totals.wished) item\(totals.wished == 1 ? "" : "s") · \(totals.tasted) tasted")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(AppColor.textPrimary)
@@ -220,25 +222,25 @@ struct HolidayFestivalWishListRow: View {
                         .foregroundStyle(AppColor.textTertiary)
                 }
                 .padding(AppSpacing.md)
-                .background(park.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: AppRadius.lg))
+                .background(festival.park.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: AppRadius.lg))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityIdentifier("parkio.festival.holidays.wishListRow")
+            .accessibilityIdentifier("parkio.festival.wishListRow")
         }
     }
 }
 
 /// The festival screen's toolbar button: always visible, with the wished count.
-struct HolidayFestivalWishListToolbarButton: View {
-    let park: Park
+struct FestivalWishListToolbarButton: View {
+    let festival: Festival
 
     @Environment(FestivalItemJournalStore.self) private var journal
 
     var body: some View {
-        let count = HolidayFestivalTracker.wishSummary(entries: journal.entries).wished
+        let count = FestivalTracker.wishSummary(in: festival, entries: journal.entries).wished
         NavigationLink {
-            HolidayFestivalWishListView(park: park)
+            FestivalWishListView(festival: festival)
         } label: {
             HStack(spacing: 3) {
                 Image(systemName: count > 0 ? "bookmark.fill" : "bookmark")
@@ -248,37 +250,36 @@ struct HolidayFestivalWishListToolbarButton: View {
             }
         }
         .accessibilityLabel(count > 0 ? "My wish list, \(count) items" : "My wish list")
-        .accessibilityIdentifier("parkio.festival.holidays.wishListButton")
+        .accessibilityIdentifier("parkio.festival.wishListButton")
     }
 }
 
-/// The small capsule under the Festival of the Holidays card on the EPCOT home
-/// screen. Shown only when something is wished; the card itself is untouched.
-struct HolidayFestivalWishListLink: View {
-    let park: Park
+/// The small capsule under the festival card on the EPCOT home screen. Shown only when something is wished; the card itself is untouched.
+struct FestivalWishListLink: View {
+    let festival: Festival
 
     @Environment(FestivalItemJournalStore.self) private var journal
 
     var body: some View {
-        let count = HolidayFestivalTracker.wishSummary(entries: journal.entries).wished
+        let count = FestivalTracker.wishSummary(in: festival, entries: journal.entries).wished
         if count > 0 {
             HStack {
                 NavigationLink {
-                    HolidayFestivalWishListView(park: park)
+                    FestivalWishListView(festival: festival)
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "bookmark.fill")
                         Text("My festival wish list (\(count))")
                     }
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(park.accentColor)
+                    .foregroundStyle(festival.park.accentColor)
                     .padding(.horizontal, AppSpacing.md)
                     .padding(.vertical, 7)
-                    .background(park.accentColor.opacity(0.12), in: Capsule())
+                    .background(festival.park.accentColor.opacity(0.12), in: Capsule())
                     .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
-                .accessibilityIdentifier("parkio.festival.holidays.homeWishLink")
+                .accessibilityIdentifier("parkio.festival.homeWishLink")
                 Spacer(minLength: 0)
             }
         }

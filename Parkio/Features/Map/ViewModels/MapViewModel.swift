@@ -156,7 +156,7 @@ struct MapFilterState: Equatable {
     var hideClosed:  Bool = false
     var planOnly:    Bool = false
     var onlyLowWait: Bool = false
-    /// EPCOT Festival of the Holidays: show the numbered booth pins and the
+    /// EPCOT festival: show the numbered booth pins and the
     /// lettered show pins (and dim the rides). Only offered during the festival.
     var festival:    Bool = false
 
@@ -319,10 +319,30 @@ final class MapViewModel {
 
     // ── Misc ───────────────────────────────────────────────────────────────────
     var isLoadingLiveData: Bool { waitTimeVM.isLoadingActivePark }
-    /// The Festival chip is offered only at EPCOT, from the festival's first
-    /// day through December 30, 2026 (Orlando time).
-    func isFestivalAvailable(on date: Date = Date()) -> Bool {
-        parkId == "epcot" && EpcotHolidayFestival.isInFestivalDates(on: date)
+    /// The festivals the map can offer; tests pass their own.
+    @ObservationIgnored var festivals: [Festival] = Festivals.all
+    @ObservationIgnored private var placedFestivalPins: (festivalID: String, pins: [FestivalMapPin])?
+
+    /// The festival whose pins the map can show: one that is on at this park, from its
+    /// first day through its last (Orlando time), and has pins.
+    func festival(on date: Date = Date()) -> Festival? {
+        guard let park = Park.fromBackendId(parkId),
+              let festival = Festivals.current(at: park, on: date, in: festivals),
+              festival.hasMap, festival.isRunning(on: date)
+        else { return nil }
+        return festival
+    }
+
+    /// Whether the Festival chip is offered.
+    func isFestivalAvailable(on date: Date = Date()) -> Bool { festival(on: date) != nil }
+
+    /// The festival's pins. Placed once: that reads the coordinate file.
+    var festivalPins: [FestivalMapPin] {
+        guard let festival = festival() else { return [] }
+        if let placed = placedFestivalPins, placed.festivalID == festival.id { return placed.pins }
+        let pins = FestivalMap.pins(for: festival)
+        placedFestivalPins = (festival.id, pins)
+        return pins
     }
 
     /// Festival pins are drawn (and rides dimmed) only while the chip is on
@@ -1031,12 +1051,11 @@ final class MapViewModel {
         }
     }
 
-    /// Zooms to fit every festival pin (booths 1, 2 and 19–22 and the show
-    /// spots lie outside World Showcase), clear of the controls.
+    /// Zooms to fit every festival pin, clear of the controls.
     func frameFestival() {
         followMode = .none
         currentlyFollowingHeading = false
-        let points = EpcotHolidayFestivalMap.allPins.map(\.coordinate)
+        let points = festivalPins.map(\.coordinate)
         let region = coverage.flatMap { ParkMapFraming.fit(points: points, coverage: $0) }
             ?? Self.boundingRegion(of: points)
         guard let region else { return }

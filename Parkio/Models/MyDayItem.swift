@@ -161,9 +161,9 @@ struct MyDayItem: Identifiable, Codable, Equatable {
     /// nil → .anytime section.
     var scheduledTime: Date? = nil
 
-    /// Set only for Festival of the Holidays items ("festival:show:…" /
-    /// "festival:booth:…"). Stops the same showtime or booth being added
-    /// twice, and marks the item for removal after December 30, 2026.
+    /// Set only for festival shows and booths; names the festival it belongs to
+    /// (FestivalShowtimes.showKey, boothKey). Stops the same showtime or booth being
+    /// added twice, and marks the item for removal once that festival is over.
     var festivalKey: String? = nil
 
     /// Set only for a show added from "Showtimes today" on Home
@@ -470,14 +470,14 @@ final class MyDayStore {
         save()
     }
 
-    // MARK: Festival of the Holidays
+    // MARK: Festivals
 
-    /// Add a festival show or booth. Does nothing once the festival is over
-    /// or when the same showtime / booth is already on the list.
+    /// Add a festival show or booth. Does nothing unless its festival is on, or
+    /// when the same showtime / booth is already on the list.
     @discardableResult
     func addFestivalItem(_ item: MyDayItem, now: Date = Date()) -> Bool {
         guard let key = item.festivalKey,
-              EpcotHolidayFestival.isActive(on: now),
+              Self.festival(forKey: key)?.isRunning(on: now) == true,
               !containsFestivalItem(key)
         else { return false }
         allItems.append(item)
@@ -494,31 +494,20 @@ final class MyDayStore {
         save()
     }
 
-    /// Booth items saved before the full menus are keyed by booth name
-    /// ("festival:booth:Bavaria"); re-key them by booth id so they still show
-    /// as added.
-    private func upgradeLegacyBoothKeys() {
-        let prefix = "festival:booth:"
-        var changed = false
-        for index in allItems.indices {
-            guard let key = allItems[index].festivalKey, key.hasPrefix(prefix) else { continue }
-            let name = String(key.dropFirst(prefix.count))
-            guard !EpcotHolidayFestival.booths.contains(where: { $0.id == name }),
-                  let booth = EpcotHolidayFestival.booths.first(where: { $0.name == name || $0.legacyName == name })
-            else { continue }
-            allItems[index].festivalKey = prefix + booth.id
-            changed = true
-        }
-        if changed { save() }
+    private static func festival(forKey key: String) -> Festival? {
+        FestivalShowtimes.festivalID(forKey: key).flatMap { Festivals.festival(id: $0) }
     }
 
-    /// Drops every festival item once the festival is over (after Dec 30,
-    /// Orlando time). Runs when the list loads and whenever My Day appears.
+    /// Takes a festival's shows and booths off Today once that festival is over
+    /// (midnight in Orlando): there is nothing left to go to. Runs when the list loads and
+    /// whenever My Day appears. A day that was planned by date keeps what was on it.
     func pruneFestivalItems(now: Date = Date()) {
-        guard !EpcotHolidayFestival.isActive(on: now),
-              allItems.contains(where: { $0.festivalKey != nil })
-        else { return }
-        allItems.removeAll { $0.festivalKey != nil }
+        func isOver(_ item: MyDayItem) -> Bool {
+            guard item.planDay == nil, let key = item.festivalKey else { return false }
+            return Self.festival(forKey: key)?.isOver(on: now) == true
+        }
+        guard allItems.contains(where: isOver) else { return }
+        allItems.removeAll(where: isOver)
         save()
     }
 
@@ -617,7 +606,6 @@ final class MyDayStore {
         allItems = decoded
         restoreMissingDays()
         correctItemTypes()
-        upgradeLegacyBoothKeys()
         pruneFestivalItems()
     }
 }

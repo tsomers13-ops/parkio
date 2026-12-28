@@ -10,6 +10,7 @@ final class OnePublicRatingTests: XCTestCase {
 
     private let venue = "ep-le-cellier"
     private let item = "yukon-holiday-kitchen/frozen-joffreys-coffee"
+    private let festival = EpcotHolidays2026.festivalID
 
     private let venueRated = """
     {"venueKey":"ep-le-cellier","ratingCount":3,"overallAverage":4.0,
@@ -130,7 +131,7 @@ final class OnePublicRatingTests: XCTestCase {
             .init(200, festivalCleared),
         ])
         let model = CommunityRatingViewModel(
-            target: .festivalItem(item),
+            target: .festivalItem(item, festivalID: festival),
             service: makeService(transport, credentials: InMemoryRatingCredentialStore(credential: "v1.abc.sig"))
         )
         model.loadIfNeeded()
