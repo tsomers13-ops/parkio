@@ -26,13 +26,32 @@ final class PlanTripUITests: XCTestCase {
         element.tap()
     }
 
+    /// Until the element has kept its place for a second (at most ten).
+    private func waitUntilStill(_ element: XCUIElement) {
+        var last: CGRect?
+        for _ in 0..<10 {
+            let now: CGRect? = (try? element.snapshot())?.frame
+            if let now, now == last { return }
+            last = now
+            _ = XCTWaiter.wait(for: [expectation(description: "a second passes")], timeout: 1)
+        }
+    }
+
     private func openAllAttractions(searching text: String) {
         let seeAll = app.buttons["See All"].firstMatch
-        XCTAssertTrue(seeAll.waitForExistence(timeout: timeout))
-        for _ in 0..<8 where !seeAll.isHittable { app.swipeUp() }
-        seeAll.tap()
         let search = app.textFields.matching(identifier: "parkio.attractions.search").firstMatch
-        XCTAssertTrue(search.waitForExistence(timeout: timeout), "attraction search is missing")
+        XCTAssertTrue(seeAll.waitForExistence(timeout: timeout))
+        // Home grows as its live sections load, and a tap can land on what moved under it
+        // (the My Plan shortcut sits just above). Wait for the button to hold still, and
+        // start again from Home if the tap still went elsewhere.
+        for _ in 0..<3 where !search.exists {
+            app.tabBars.buttons["Home"].tap()
+            for _ in 0..<8 where !(seeAll.exists && seeAll.isHittable) { app.swipeUp() }
+            waitUntilStill(seeAll)
+            if seeAll.exists { seeAll.tap() }
+            _ = search.waitForExistence(timeout: 8)
+        }
+        XCTAssertTrue(search.exists, "attraction search is missing")
         // A tap while the screen is still sliding in is lost, so tap until the field has the keyboard.
         let focused = NSPredicate(format: "hasKeyboardFocus == true")
         for _ in 0..<4 where !focused.evaluate(with: search) {
