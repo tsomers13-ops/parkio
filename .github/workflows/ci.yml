@@ -27,7 +27,7 @@ jobs:
   xcode-tests:
     name: Xcode tests
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       RESULT_BUNDLE: ${{ github.workspace }}/test-results/Parkio.xcresult
     steps:

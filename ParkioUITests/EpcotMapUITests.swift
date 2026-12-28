@@ -297,19 +297,15 @@ final class EpcotFestivalNearbyCardsUITests: XCTestCase {
     override func setUp() {
         super.setUp()
         continueAfterFailure = false
-        // Allow the location prompt if the simulator hasn't granted it yet.
-        addUIInterruptionMonitor(withDescription: "Location permission") { alert in
-            for label in ["Allow While Using App", "Allow Once", "Allow"] where alert.buttons[label].exists {
-                alert.buttons[label].tap()
-                return true
-            }
-            return false
-        }
         // A resolved fix beside Morocco, set before launch.
         XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 28.36835, longitude: -81.55105))
         app = XCUIApplication()
         app.launchArguments += ["-parkio-uitests", "-parkio-open-epcot-map"]
+        // Start from "not asked yet" whatever the simulator was left with, then
+        // allow location the way a guest does. The app only asks from this button.
+        app.resetAuthorizationStatus(for: .location)
         app.launch()
+        allowLocationFromTheMapButton()
     }
 
     override func tearDown() {
@@ -319,6 +315,20 @@ final class EpcotFestivalNearbyCardsUITests: XCTestCase {
 
     private func element(_ identifier: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    private func allowLocationFromTheMapButton() {
+        let button = element("parkio.map.location")
+        XCTAssertTrue(button.waitForExistence(timeout: timeout), "the location button is missing")
+        // The prompt belongs to the system, not the app, so it is answered there.
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow While Using App"]
+        // The first tap can land while the map is still settling.
+        for _ in 0..<3 where !allow.exists {
+            button.tap()
+            _ = allow.waitForExistence(timeout: 8)
+        }
+        XCTAssertTrue(allow.exists, "the location prompt did not appear")
+        allow.tap()
     }
 
     func testNearbyCardsShowWithFestivalOffAndHideWithItOn() throws {

@@ -293,6 +293,9 @@ final class MyDayStore {
     /// file instead, so tests start empty and never touch a real list (DEBUG only).
     nonisolated static var defaultSaveURL: URL {
         #if DEBUG
+        if let name = UITestConfiguration.myDayFileName {
+            return FileManager.default.temporaryDirectory.appending(path: "MyDayItems-uitest-\(name).json")
+        }
         if UITestConfiguration.stubsShowtimes {
             return FileManager.default.temporaryDirectory.appending(path: "MyDayItems-uitest-\(UUID().uuidString).json")
         }

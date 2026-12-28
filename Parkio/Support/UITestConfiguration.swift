@@ -38,6 +38,15 @@ enum UITestConfiguration {
             && ProcessInfo.processInfo.arguments.contains("-parkio-stub-showtimes")
     }
 
+    /// Keep My Day in this file (`-parkio-myday-file NAME`) instead of a new one per launch,
+    /// so a UI test can close the app and find its list again. nil unless set.
+    static var myDayFileName: String? {
+        guard isRunningUITests else { return nil }
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: "-parkio-myday-file"), i + 1 < args.count else { return nil }
+        return args[i + 1]
+    }
+
     /// Answer every ratings request from an in-memory stub instead of parkio.info.
     static var stubsRatings: Bool {
         isRunningUITests
