@@ -25,7 +25,7 @@ concurrency:
 
 jobs:
   upgrade:
-    name: Update from 1.0.9
+    name: Unit tests
     runs-on: macos-26
     timeout-minutes: 100
     steps:
@@ -44,41 +44,9 @@ jobs:
           build() { (cd "$1" && xcodebuild build-for-testing -quiet -project Parkio.xcodeproj -scheme Parkio -destination "$dest" -derivedDataPath "$2" CODE_SIGNING_ALLOWED=NO); }
           run() { local d="$1"; shift; xcodebuild test-without-building -xctestrun "$(find "$d" -name '*.xctestrun' | head -1)" -destination "$dest" "$@" 2>&1 | grep -E "Test Case .*(passed|failed|skipped)|error:|Executed|TEST EXECUTE|UPGRADE" || true; }
           app() { find "$1" -path '*Debug-iphonesimulator/Parkio.app' -type d | head -1; }
-          git worktree add "$RUNNER_TEMP/base" 66dab57
-          cat > "$RUNNER_TEMP/base/Tests/ParkioAttractionsTests/WriteOldListTests.swift" <<'SWIFT'
-          import XCTest
-          import UIKit
-          @testable import Parkio
-          @MainActor
-          final class WriteOldListTests: XCTestCase {
-              func testWriteTheList() throws {
-                  let journal = FestivalItemJournalStore()
-                  let booth = "experimental-prototype-cookies-of-tomorrow"
-                  journal.setWished(true, for: booth + "/prototype-cookie")
-                  journal.setNotes("Upgrade note", for: booth + "/prototype-cookie")
-                  let photo = UIGraphicsImageRenderer(size: CGSize(width: 20, height: 20)).image { $0.fill(CGRect(x: 0, y: 0, width: 20, height: 20)) }
-                  XCTAssertTrue(journal.addPhoto(try XCTUnwrap(photo.pngData()), for: booth + "/ginger-molasses-cookie"))
-                  journal.setFavorite(true, for: booth + "/jelly-doughnut-milkshake")
-                  let store = MyDayStore()
-                  let now = Date()
-                  store.addFestivalItem(EpcotHolidayShowtimes.boothItem(try XCTUnwrap(EpcotHolidayFestival.booths.first)), now: now)
-                  store.add(MyDayItem(title: "Upgrade Churro", type: .food))
-                  print("UPGRADE wrote \(FestivalItemJournalStore().entries.count) notes, \(store.items.count) in My Day")
-              }
-          }
-          SWIFT
-          build "$RUNNER_TEMP/base" "$dd-old" || exit 1
           build . "$dd" || exit 1
-          show() {
-            c="$(xcrun simctl get_app_container booted HHCQ35BDZY app)"; d="$(xcrun simctl get_app_container booted HHCQ35BDZY data)"
-            echo "installed: $(plutil -extract CFBundleShortVersionString raw "$c/Info.plist") ($(plutil -extract CFBundleVersion raw "$c/Info.plist"))"
-            ls -l "$d/Documents"; cat "$d/Documents/MyDayItems.json"; echo; cat "$d/Documents/FestivalItemJournal.json"; echo; ls -l "$d/Documents/FestivalPhotos"
-          }
-          run "$dd-old" -only-testing:ParkioTests/WriteOldListTests
-          show
           xcrun simctl install booted "$(app "$dd")"
-          show
-          run "$dd" -only-testing:ParkioUITests/UpgradeCheckUITests | tee out.txt
-          show
+          xcrun simctl privacy booted grant location HHCQ35BDZY
+          xcrun simctl location booted set 28.3747,-81.5494
+          run "$dd" -only-testing:ParkioTests | tee out.txt
           grep -q "TEST EXECUTE SUCCEEDED" out.txt
-
