@@ -48,7 +48,7 @@ jobs:
           xcrun simctl install booted "$(app "$dd")"
           xcrun simctl privacy booted grant location HHCQ35BDZY
           xcrun simctl location booted set 28.36835,-81.55105
-          run "$dd" -only-testing:ParkioUITests/PlanTripUITests/testAddToMyDayFromSeeAll -test-iterations 10 | tee out.txt
+          run "$dd" -only-testing:ParkioUITests/PlanTripUITests/testAddToMyDayFromSeeAll -only-testing:ParkioUITests/PlanTripUITests/testTappingTheRideCardStaysInTheApp -test-iterations 10 | tee out.txt
           grep -q "TEST EXECUTE SUCCEEDED" out.txt
 
   r:
@@ -75,6 +75,6 @@ jobs:
           xcrun simctl install booted "$(app "$dd")"
           xcrun simctl privacy booted revoke location HHCQ35BDZY
           xcrun simctl location booted set 28.36835,-81.55105
-          run "$dd" -only-testing:ParkioUITests/PlanTripUITests/testAddToMyDayFromSeeAll -test-iterations 10 | tee out.txt
+          run "$dd" -only-testing:ParkioUITests/PlanTripUITests/testAddToMyDayFromSeeAll -only-testing:ParkioUITests/PlanTripUITests/testTappingTheRideCardStaysInTheApp -test-iterations 10 | tee out.txt
           grep -q "TEST EXECUTE SUCCEEDED" out.txt
 
