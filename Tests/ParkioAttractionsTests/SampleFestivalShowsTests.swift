@@ -49,9 +49,11 @@ final class SampleFestivalShowsTests: XCTestCase {
     func testCandlelightHasAllFifteenNarratorRangesAsWritten() throws {
         let candlelight = try section("Candlelight Processional")
         XCTAssertEqual(candlelight.rows.count, 15)
-        XCTAssertEqual(candlelight.rows.first, FestivalShowRow(label: "Nov. 27-28", text: "Jordan Fisher"))
-        XCTAssertEqual(candlelight.rows[1], FestivalShowRow(label: "Nov. 29-Dec. 1", text: "Gary Sinise"))
-        XCTAssertEqual(candlelight.rows.last, FestivalShowRow(label: "Dec. 28-30", text: "Eva Longoria"))
+        let written = candlelight.rows.map { [$0.label, $0.text] }
+        XCTAssertEqual(written.first, ["Nov. 27-28", "Jordan Fisher"])
+        XCTAssertEqual(written[1], ["Nov. 29-Dec. 1", "Gary Sinise"])
+        XCTAssertEqual(written.last, ["Dec. 28-30", "Eva Longoria"])
+        XCTAssertTrue(candlelight.rows.allSatisfy { $0.isPerformer && $0.dates != nil })
         XCTAssertEqual(candlelight.rowsHeading, "Narrators by date:")
         XCTAssertTrue(try XCTUnwrap(candlelight.intro).contains("4:45 p.m., 6:30 p.m., and 8 p.m. in the America Gardens Theatre"))
         XCTAssertEqual(candlelight.note, "Narrators can change. Check Disney's festival page the day before you go.")
@@ -89,11 +91,11 @@ final class SampleFestivalShowsTests: XCTestCase {
 
     func testSantaAndGoofyAsWritten() throws {
         let santa = try section("Meet Santa")
-        XCTAssertEqual(santa.rows, [
-            FestivalShowRow(label: "Santa Claus in CommuniCore Hall",
-                           text: "Daily through December 24 at 10 a.m., 11:30 a.m., 1 p.m., 2:30 p.m., and 4 p.m."),
-            FestivalShowRow(label: "Goofy as Santa in The Odyssey Pavilion",
-                           text: "Daily for the whole festival, through December 30, from 11:30 a.m. to 3:15 p.m. and from 4:10 p.m. to 6:45 p.m."),
+        XCTAssertEqual(santa.rows.map { [$0.label, $0.text] }, [
+            ["Santa Claus in CommuniCore Hall",
+             "Daily through December 24 at 10 a.m., 11:30 a.m., 1 p.m., 2:30 p.m., and 4 p.m."],
+            ["Goofy as Santa in The Odyssey Pavilion",
+             "Daily for the whole festival, through December 30, from 11:30 a.m. to 3:15 p.m. and from 4:10 p.m. to 6:45 p.m."],
         ])
     }
 
