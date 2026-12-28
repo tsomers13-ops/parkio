@@ -30,8 +30,15 @@ final class PlanTripUITests: XCTestCase {
         let seeAll = app.buttons["See All"].firstMatch
         XCTAssertTrue(seeAll.waitForExistence(timeout: timeout))
         for _ in 0..<8 where !seeAll.isHittable { app.swipeUp() }
+        print("UPGRADE seeAll \(seeAll.frame) tabs \(app.tabBars.firstMatch.frame) window \(app.windows.firstMatch.frame)")
         seeAll.tap()
+        print("UPGRADE after tap seeAll \(seeAll.exists ? "\(seeAll.frame)" : "gone")")
         let search = app.textFields.matching(identifier: "parkio.attractions.search").firstMatch
+        if !search.waitForExistence(timeout: timeout) {
+            print("UPGRADE state \(app.state.rawValue) nav \(app.navigationBars.allElementsBoundByIndex.map(\.identifier)) tabs \(app.tabBars.buttons.allElementsBoundByIndex.map { "\($0.label):\($0.isSelected)" }) sheets \(app.sheets.count) seeAll \(seeAll.exists ? "\(seeAll.frame) \(seeAll.isHittable)" : "gone")")
+            print("UPGRADE texts \(app.staticTexts.allElementsBoundByIndex.prefix(40).map(\.label))")
+            print("UPGRADE fields \(app.textFields.count) search \(app.searchFields.count)")
+        }
         XCTAssertTrue(search.waitForExistence(timeout: timeout), "attraction search is missing")
         // A tap while the screen is still sliding in is lost, so tap until the field has the keyboard.
         let focused = NSPredicate(format: "hasKeyboardFocus == true")

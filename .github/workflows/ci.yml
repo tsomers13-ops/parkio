@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: seeall-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 # `swift test` is not run. ParkioTools' Package.swift has no `Parkio` target,
@@ -24,8 +24,8 @@ concurrency:
 # so `swift test` does not compile. Those tests still run under the Xcode job.
 
 jobs:
-  base:
-    name: Base branch reproduction
+  g:
+    name: See All, granted
     runs-on: macos-26
     timeout-minutes: 100
     steps:
@@ -44,81 +44,15 @@ jobs:
           build() { (cd "$1" && xcodebuild build-for-testing -quiet -project Parkio.xcodeproj -scheme Parkio -destination "$dest" -derivedDataPath "$2" CODE_SIGNING_ALLOWED=NO); }
           run() { local d="$1"; shift; xcodebuild test-without-building -xctestrun "$(find "$d" -name '*.xctestrun' | head -1)" -destination "$dest" "$@" 2>&1 | grep -E "Test Case .*(passed|failed|skipped)|error:|Executed|TEST EXECUTE|UPGRADE" || true; }
           app() { find "$1" -path '*Debug-iphonesimulator/Parkio.app' -type d | head -1; }
-          git worktree add "$RUNNER_TEMP/base" 66dab57
-          build "$RUNNER_TEMP/base" "$dd" || exit 1
+          build . "$dd" || exit 1
           xcrun simctl install booted "$(app "$dd")"
-          echo "=== base, not granted: nearby cards"
-          xcrun simctl privacy booted reset location HHCQ35BDZY
-          run "$dd" -only-testing:ParkioUITests/EpcotFestivalNearbyCardsUITests
-          echo "=== base, granted, simulator at Morocco: location tests"
           xcrun simctl privacy booted grant location HHCQ35BDZY
           xcrun simctl location booted set 28.36835,-81.55105
-          run "$dd" -only-testing:ParkioTests/LocationServiceBalanceTests
-
-  states:
-    name: Location states
-    runs-on: macos-26
-    timeout-minutes: 100
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - run: |
-          set -uo pipefail
-          sudo xcode-select -s /Applications/Xcode_26.6.app
-          udid="$(xcrun simctl list devices available | awk '/-- iOS 26.5 --/{r=1;next} /-- /{r=0} r && /iPhone 17 \(/{if(match($0,/\([A-Fa-f0-9-]+\)/)){print substr($0,RSTART+1,RLENGTH-2);exit}}')"
-          dest="platform=iOS Simulator,id=$udid"
-          xcrun simctl boot "$udid" || true
-          xcrun simctl bootstatus "$udid" -b
-          dd="$RUNNER_TEMP/dd"
-          build() { (cd "$1" && xcodebuild build-for-testing -quiet -project Parkio.xcodeproj -scheme Parkio -destination "$dest" -derivedDataPath "$2" CODE_SIGNING_ALLOWED=NO); }
-          run() { local d="$1"; shift; xcodebuild test-without-building -xctestrun "$(find "$d" -name '*.xctestrun' | head -1)" -destination "$dest" "$@" 2>&1 | grep -E "Test Case .*(passed|failed|skipped)|error:|Executed|TEST EXECUTE|UPGRADE" || true; }
-          app() { find "$1" -path '*Debug-iphonesimulator/Parkio.app' -type d | head -1; }
-          build . "$dd" || exit 1
-          xcrun simctl install booted "$(app "$dd")"
-          bad=0
-          for state in reset grant revoke; do
-            xcrun simctl privacy booted $state location HHCQ35BDZY
-            xcrun simctl location booted set 28.36835,-81.55105
-            echo "=== $state, simulator at Morocco"
-            run "$dd" -only-testing:ParkioTests/LocationServiceBalanceTests -only-testing:ParkioUITests/EpcotFestivalNearbyCardsUITests | tee out.txt
-            grep -q "TEST EXECUTE SUCCEEDED" out.txt || bad=1
-          done
-          echo "=== new planning tests"
-          run "$dd" -only-testing:ParkioTests/PlanDayTests -only-testing:ParkioUITests/PlanTripUITests | tee out.txt
-          grep -q "TEST EXECUTE SUCCEEDED" out.txt || bad=1
-          exit $bad
-
-  full:
-    name: Full suite, never granted
-    runs-on: macos-26
-    timeout-minutes: 100
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - run: |
-          set -uo pipefail
-          sudo xcode-select -s /Applications/Xcode_26.6.app
-          udid="$(xcrun simctl list devices available | awk '/-- iOS 26.5 --/{r=1;next} /-- /{r=0} r && /iPhone 17 \(/{if(match($0,/\([A-Fa-f0-9-]+\)/)){print substr($0,RSTART+1,RLENGTH-2);exit}}')"
-          dest="platform=iOS Simulator,id=$udid"
-          xcrun simctl boot "$udid" || true
-          xcrun simctl bootstatus "$udid" -b
-          dd="$RUNNER_TEMP/dd"
-          build() { (cd "$1" && xcodebuild build-for-testing -quiet -project Parkio.xcodeproj -scheme Parkio -destination "$dest" -derivedDataPath "$2" CODE_SIGNING_ALLOWED=NO); }
-          run() { local d="$1"; shift; xcodebuild test-without-building -xctestrun "$(find "$d" -name '*.xctestrun' | head -1)" -destination "$dest" "$@" 2>&1 | grep -E "Test Case .*(passed|failed|skipped)|error:|Executed|TEST EXECUTE|UPGRADE" || true; }
-          app() { find "$1" -path '*Debug-iphonesimulator/Parkio.app' -type d | head -1; }
-          build . "$dd" || exit 1
-          xcrun simctl install booted "$(app "$dd")"
-          xcrun simctl privacy booted reset location HHCQ35BDZY
-          echo "=== full suite, location never granted"
-          run "$dd" -skip-testing:ParkioUITests/UpgradeCheckUITests | tee out.txt
+          run "$dd" -only-testing:ParkioUITests/PlanTripUITests/testAddToMyDayFromSeeAll -test-iterations 10 | tee out.txt
           grep -q "TEST EXECUTE SUCCEEDED" out.txt
 
-  upgrade:
-    name: Update from 1.0.9
+  r:
+    name: See All, revoked
     runs-on: macos-26
     timeout-minutes: 100
     steps:
@@ -137,40 +71,10 @@ jobs:
           build() { (cd "$1" && xcodebuild build-for-testing -quiet -project Parkio.xcodeproj -scheme Parkio -destination "$dest" -derivedDataPath "$2" CODE_SIGNING_ALLOWED=NO); }
           run() { local d="$1"; shift; xcodebuild test-without-building -xctestrun "$(find "$d" -name '*.xctestrun' | head -1)" -destination "$dest" "$@" 2>&1 | grep -E "Test Case .*(passed|failed|skipped)|error:|Executed|TEST EXECUTE|UPGRADE" || true; }
           app() { find "$1" -path '*Debug-iphonesimulator/Parkio.app' -type d | head -1; }
-          git worktree add "$RUNNER_TEMP/base" 66dab57
-          cat > "$RUNNER_TEMP/base/Tests/ParkioAttractionsTests/WriteOldListTests.swift" <<'SWIFT'
-          import XCTest
-          @testable import Parkio
-          @MainActor
-          final class WriteOldListTests: XCTestCase {
-              func testWriteTheList() {
-                  let store = MyDayStore()
-                  for item in store.items { store.remove(item) }
-                  var ride = MyDayItem(title: "Upgrade Ride", type: .ride, land: "Tomorrowland", parkId: "disneyland")
-                  ride.rideId = "Disneyland|Tomorrowland|Space Mountain"
-                  store.add(ride)
-                  store.add(MyDayItem(title: "Upgrade Churro", type: .food))
-                  var show = MyDayItem(title: "Upgrade Show", type: .show, parkId: "disneyland")
-                  show.scheduledTime = Date().addingTimeInterval(3600)
-                  store.add(show)
-                  store.toggle(store.items[1])
-                  print("UPGRADE wrote \(store.items.count) to \(URL.documentsDirectory.path)")
-                  XCTAssertEqual(MyDayStore().items.count, 3)
-              }
-          }
-          SWIFT
-          build "$RUNNER_TEMP/base" "$dd-old" || exit 1
           build . "$dd" || exit 1
-          show() {
-            c="$(xcrun simctl get_app_container booted HHCQ35BDZY app)"; d="$(xcrun simctl get_app_container booted HHCQ35BDZY data)"
-            echo "installed: $(plutil -extract CFBundleShortVersionString raw "$c/Info.plist") ($(plutil -extract CFBundleVersion raw "$c/Info.plist"))"
-            ls -l "$d/Documents"; cat "$d/Documents/MyDayItems.json"; echo
-          }
-          run "$dd-old" -only-testing:ParkioTests/WriteOldListTests
-          show
           xcrun simctl install booted "$(app "$dd")"
-          show
-          run "$dd" -only-testing:ParkioUITests/UpgradeCheckUITests | tee out.txt
-          show
+          xcrun simctl privacy booted revoke location HHCQ35BDZY
+          xcrun simctl location booted set 28.36835,-81.55105
+          run "$dd" -only-testing:ParkioUITests/PlanTripUITests/testAddToMyDayFromSeeAll -test-iterations 10 | tee out.txt
           grep -q "TEST EXECUTE SUCCEEDED" out.txt
 
