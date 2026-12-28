@@ -327,7 +327,7 @@ struct MyDayView: View {
                             isTopPick:   item.id == topPickId,
                             isMissed:    item.isMissed(now: clock),
                             isPlannedAhead: plannedDay != nil,
-                            allowsCheckOff: allowsCheckOff,
+                            opensOn:     allowsCheckOff ? nil : plannedDay?.shortLabel,
                             onToggle:    { withAnimation(AppMotion.quick) { handleToggle(item: item) }; AppHaptic.light() },
                             onSetTime:   { editingTimeItem = item },
                             onShowOnMap: item.rideId != nil && isItemMapVisible(item)
@@ -347,7 +347,7 @@ struct MyDayView: View {
                                     if item.isChecked {
                                         Label("Undo", systemImage: "arrow.uturn.backward.circle.fill")
                                     } else {
-                                        Label("Done", systemImage: "checkmark.circle.fill")
+                                        Label(item.type == .ride ? "Log" : "Done", systemImage: "checkmark.circle.fill")
                                     }
                                 }
                                 .tint(item.isChecked ? Color.accentColor : .green)
@@ -748,155 +748,16 @@ struct MyDayView: View {
 
     // MARK: - RideLog bridge
 
-    /// Central toggle handler for all My Day checkmarks and swipe-to-complete actions.
-    ///
-    /// For `.ride` items:
-    ///   • Completing  → creates a RideLog in SwiftData (with duplicate guard).
-    ///   • Un-completing → removes the RideLog created by this My Day item.
-    /// For all other types the store toggle is called without touching SwiftData.
-    ///
-    /// Call sites must wrap this in `withAnimation` themselves so the animation
-    /// context is consistent with the surrounding swipe / button environment.
+    /// Every check-off and undo on the row. Call sites wrap it in `withAnimation`.
     private func handleToggle(item: MyDayItem) {
-        let wasChecked = item.isChecked     // capture BEFORE mutation
-        store.toggle(item)                  // flip isChecked, persist JSON
-
-        guard item.type == .ride else {
-            #if DEBUG
-            print("ℹ️ [MyDay] toggle '\(item.title)' type=.\(item.type.rawValue) — RideLog skipped (non-ride)")
-            #endif
-            return
-        }
-
-        let itemKey = item.id.uuidString
-
-        if !wasChecked {
-            // ── Completing: create a RideLog (duplicate guard first) ───────────
-            let existing = fetchRideLogs(myDayItemId: itemKey)
-            guard existing.isEmpty else {
-                #if DEBUG
-                print("⏩ [MyDay] RideLog already exists for '\(item.title)' — duplicate skipped")
-                #endif
-                return
-            }
-            guard let ride = matchedRide(for: item) else {
-                #if DEBUG
-                print("⚠️ [MyDay] Ride not found for rideId='\(item.rideId ?? "nil")' — RideLog not created")
-                #endif
-                return
-            }
-            // Checked off after its day is over: the visit belongs to that day.
-            let log = RideLog(date: item.visitDate(now: Date()), ride: ride, myDayItemId: itemKey)
-            modelContext.insert(log)
-            ride.logs.append(log)
-            try? modelContext.save()
-            #if DEBUG
-            print("✅ [MyDay] RideLog created — '\(ride.name)' \(log.date) [myDayItemId=\(itemKey)]")
-            #endif
-
-            // Upsert ParkVisit for the park-local calendar day of the ride.
-            if let park = Park(rawValue: ride.park) {
-                ParkVisitService.upsertParkVisit(for: park, rideDate: log.date, context: modelContext)
-            } else {
-                #if DEBUG
-                print("⚠️ [MyDay] Unknown park rawValue '\(ride.park)' — ParkVisit skipped")
-                #endif
-            }
-
-        } else {
-            // ── Un-completing: remove the associated RideLog ───────────────────
-            let toDelete = fetchRideLogs(myDayItemId: itemKey)
-            if toDelete.isEmpty {
-                #if DEBUG
-                print("ℹ️ [MyDay] No MyDay-sourced RideLog found to remove for '\(item.title)'")
-                #endif
-            } else {
-                // Capture park + date BEFORE deletion so the cleanup check
-                // can run against the post-deletion state of the store.
-                let deletionTargets: [(park: Park, date: Date)] = toDelete.compactMap { log in
-                    guard let ride = log.ride, let park = Park(rawValue: ride.park) else { return nil }
-                    return (park, log.date)
-                }
-
-                toDelete.forEach { modelContext.delete($0) }
-                try? modelContext.save()
-                #if DEBUG
-                print("🗑️ [MyDay] RideLog removed — '\(item.title)' [myDayItemId=\(itemKey)]")
-                #endif
-
-                // Cleanup ParkVisit for each affected park+day (retains if other
-                // RideLogs still exist for that park on that park-local day).
-                for target in deletionTargets {
-                    ParkVisitService.cleanupParkVisitIfNeeded(
-                        for:     target.park,
-                        rideDate: target.date,
-                        context: modelContext
-                    )
-                }
-            }
-        }
-    }
-
-    /// Fetches all RideLogs whose myDayItemId matches key.
-    /// Uses an in-memory filter after a full fetch to avoid SwiftData #Predicate
-    /// limitations with optional String comparisons across iOS 17 versions.
-    private func fetchRideLogs(myDayItemId key: String) -> [RideLog] {
-        let descriptor = FetchDescriptor<RideLog>()
-        let all = (try? modelContext.fetch(descriptor)) ?? []
-        return all.filter { $0.myDayItemId == key }
+        MyDayRideLog.toggle(item, ride: matchedRide(for: item), store: store, context: modelContext)
     }
 
     // MARK: - Delete
 
-    /// Single delete handler for ALL My Day item removal paths (trailing swipe,
-    /// edit-mode .onDelete). Mirrors the cleanup contract of handleToggle:
-    ///
-    ///   • Ride items that were completed (isChecked == true) will have a linked
-    ///     RideLog identified by myDayItemId. That log is deleted first, then
-    ///     ParkVisitService.cleanupParkVisitIfNeeded is called so the ParkVisit
-    ///     is removed only when no other RideLogs remain for that park+day.
-    ///   • Non-ride items and unchecked ride items (no linked RideLog) are
-    ///     removed from MyDayStore only — no SwiftData changes needed.
-    ///
-    /// store.remove(item) is always the final step so the UI update comes after
-    /// SwiftData writes are committed.
+    /// Every removal: trailing swipe, edit mode, deleting a day.
     private func handleDelete(item: MyDayItem) {
-        if item.type == .ride {
-            let itemKey    = item.id.uuidString
-            let linkedLogs = fetchRideLogs(myDayItemId: itemKey)
-
-            if !linkedLogs.isEmpty {
-                // Capture park+date BEFORE deletion so the cleanup check
-                // runs against the post-deletion state of the store.
-                let deletionTargets: [(park: Park, date: Date)] = linkedLogs.compactMap { log in
-                    guard let ride = log.ride,
-                          let park = Park(rawValue: ride.park) else { return nil }
-                    return (park, log.date)
-                }
-
-                linkedLogs.forEach { modelContext.delete($0) }
-                try? modelContext.save()
-
-                #if DEBUG
-                print("🗑️ [MyDay] Delete — \(linkedLogs.count) RideLog(s) removed for '\(item.title)' [myDayItemId=\(itemKey)]")
-                #endif
-
-                for target in deletionTargets {
-                    ParkVisitService.cleanupParkVisitIfNeeded(
-                        for:      target.park,
-                        rideDate: target.date,
-                        context:  modelContext
-                    )
-                }
-            } else {
-                #if DEBUG
-                print("ℹ️ [MyDay] Delete — no linked RideLog for '\(item.title)' (item was not completed)")
-                #endif
-            }
-        }
-
-        // Always remove from MyDayStore regardless of type or completion state.
-        store.remove(item)
+        MyDayRideLog.delete(item, store: store, context: modelContext)
     }
 
     private func deleteFromSection(offsets: IndexSet, sectionItems: [MyDayItem]) {
@@ -1063,10 +924,10 @@ private struct MyDayItemRow: View {
     var isMissed:    Bool          = false
     /// On a day planned ahead: no live waits, because they would be today's.
     var isPlannedAhead: Bool       = false
-    var allowsCheckOff: Bool       = true
-    /// Called when the user taps the checkmark button or triggers the leading swipe.
-    /// MyDayView owns this closure and routes it through handleToggle(item:) so that
-    /// RideLog creation/deletion is handled alongside the store.toggle() call.
+    /// The day this item can be logged on ("Wed, Jan 6"), while that is still ahead.
+    /// nil → it can be logged, and undone, now.
+    var opensOn:     String?       = nil
+    /// Logs a ride or marks anything else done, and undoes either.
     let onToggle:    () -> Void
     let onSetTime:   () -> Void
     let onShowOnMap: (() -> Void)?
@@ -1165,16 +1026,15 @@ private struct MyDayItemRow: View {
     var body: some View {
         HStack(spacing: AppSpacing.md) {
 
-            // ── Type icon ──────────────────────────────────────────────────────
-            ZStack {
-                Circle()
-                    .fill(item.type.color.opacity(item.isChecked ? 0.06 : 0.12))
-                    .frame(width: 40, height: 40)
-                Image(systemName: item.isChecked ? "checkmark" : item.type.systemImage)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(item.isChecked ? AppColor.textTertiary : item.type.color)
+            // ── Type icon: tap to log the ride or mark the item done ───────────
+            if opensOn == nil {
+                Button(action: onToggle) { typeIcon }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(actionLabel)
+                    .accessibilityIdentifier("parkio.myday.log")
+            } else {
+                typeIcon.accessibilityHidden(true)
             }
-            .animation(AppMotion.quick, value: item.isChecked)
 
             // ── Text column ────────────────────────────────────────────────────
             VStack(alignment: .leading, spacing: 3) {
@@ -1210,16 +1070,7 @@ private struct MyDayItemRow: View {
                 // Subtitle row: type · land · time
                 subtitleRow
 
-                // "Show on Map" button (ride items only)
-                if let showOnMap = onShowOnMap, !item.isChecked {
-                    Button(action: showOnMap) {
-                        Label("Show on Map", systemImage: "map")
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(Color.accentColor)
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.top, 1)
-                }
+                actionRow
             }
 
             Spacer(minLength: 0)
@@ -1236,17 +1087,19 @@ private struct MyDayItemRow: View {
             }
 
             // ── Check button ───────────────────────────────────────────────────
-            if allowsCheckOff {
-                Button {
-                    onToggle()
-                } label: {
+            // The same action as the icon, so VoiceOver reads only the icon.
+            if opensOn == nil {
+                Button(action: onToggle) {
                     Image(systemName: item.isChecked
                           ? "checkmark.circle.fill"
                           : "circle")
                         .font(.title3)
                         .foregroundStyle(item.isChecked ? AppColor.success : AppColor.textTertiary)
+                        .frame(width: 32, height: 44)
+                        .contentShape(Rectangle().inset(by: -6))
                 }
                 .buttonStyle(.plain)
+                .accessibilityHidden(true)
                 .animation(AppMotion.quick, value: item.isChecked)
             }
         }
@@ -1283,6 +1136,103 @@ private struct MyDayItemRow: View {
                     Label("Remove Time", systemImage: "clock.badge.xmark")
                 }
             }
+        }
+    }
+
+    // MARK: - Logging
+
+    private var isRide: Bool { item.type == .ride && matchedRide != nil }
+
+    /// Done, and the ride's log has the visit. The visit may have been deleted in History.
+    private var isLogged: Bool {
+        guard item.isChecked, let ride = matchedRide else { return false }
+        return MyDayRideLog.visit(for: item, ride: ride) != nil
+    }
+
+    private var actionLabel: String {
+        if item.isChecked {
+            return isRide ? "\(item.displayTitle), logged. Undo" : "\(item.displayTitle), done. Undo"
+        }
+        return isRide ? "Log \(item.displayTitle)" : "Mark \(item.displayTitle) done"
+    }
+
+    private var typeIcon: some View {
+        ZStack {
+            // No filled circle while it can't be tapped: that is what makes it look like a button.
+            if opensOn == nil {
+                Circle()
+                    .fill(item.type.color.opacity(item.isChecked ? 0.06 : 0.12))
+                    .frame(width: 40, height: 40)
+            }
+            Image(systemName: item.isChecked ? "checkmark" : item.type.systemImage)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(item.isChecked || opensOn != nil ? AppColor.textTertiary : item.type.color)
+        }
+        .frame(width: 44, height: 44)
+        .contentShape(Rectangle())
+        .animation(AppMotion.quick, value: item.isChecked)
+    }
+
+    /// Under the title: log the ride (or undo it) and find it on the map.
+    @ViewBuilder
+    private var actionRow: some View {
+        if let opensOn, isRide {
+            Label("Log it on \(opensOn)", systemImage: "calendar")
+                .font(.caption)
+                .foregroundStyle(AppColor.textSecondary)
+                .accessibilityIdentifier("parkio.myday.logOpens")
+        }
+        // Side by side, or stacked when large text or a wait time leaves no room.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: AppSpacing.lg) { actions }
+            VStack(alignment: .leading, spacing: AppSpacing.sm) { actions }
+        }
+        .padding(.top, 3)
+    }
+
+    @ViewBuilder
+    private var actions: some View {
+        if opensOn == nil && isRide {
+            if item.isChecked {
+                HStack(spacing: AppSpacing.sm) {
+                    Text(isLogged ? "Logged" : "Done")
+                        .foregroundStyle(AppColor.textSecondary)
+                        .accessibilityIdentifier("parkio.myday.logged")
+                    Button(action: onToggle) {
+                        Text("Undo")
+                            .foregroundStyle(Color.accentColor)
+                            .contentShape(Rectangle().inset(by: -12))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHidden(true)
+                }
+                .font(.caption.weight(.semibold))
+            } else {
+                Button(action: onToggle) {
+                    Label("Log ride", systemImage: "checkmark")
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                        .fixedSize()
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color.accentColor, in: Capsule())
+                        .contentShape(Rectangle().inset(by: -8))
+                }
+                .buttonStyle(.plain)
+                .accessibilityHidden(true)
+            }
+        }
+        if let showOnMap = onShowOnMap, !item.isChecked {
+            Button(action: showOnMap) {
+                Label("Show on Map", systemImage: "map")
+                    .font(.caption.weight(.medium))
+                    .lineLimit(1)
+                    .fixedSize()
+                    .foregroundStyle(Color.accentColor)
+                    .contentShape(Rectangle().inset(by: -8))
+            }
+            .buttonStyle(.plain)
         }
     }
 

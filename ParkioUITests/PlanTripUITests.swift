@@ -92,6 +92,12 @@ final class PlanTripUITests: XCTestCase {
         tapWhenReady(cafe, "Carnation Café")
         tapWhenReady(app.navigationBars.buttons["Add"].firstMatch, "Add")
         XCTAssertTrue(app.staticTexts["Carnation Café"].waitForExistence(timeout: timeout), "not on My Day")
+
+        // The icon on a food row works too.
+        let icon = element("parkio.myday.log")
+        XCTAssertEqual(icon.label, "Mark Carnation Café done")
+        icon.tap()
+        expectLabel("Carnation Café, done. Undo", on: icon)
     }
 
     /// Disneyland is covered above; these are the other parks, each with one of its restaurants.
@@ -115,6 +121,54 @@ final class PlanTripUITests: XCTestCase {
             XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", restaurant))
                 .firstMatch.waitForExistence(timeout: timeout), "no empty search result in \(park)")
         }
+    }
+
+    private func expectLabel(_ label: String, on element: XCUIElement) {
+        wait(for: [expectation(for: NSPredicate(format: "label == %@", label), evaluatedWith: element)], timeout: timeout)
+    }
+
+    // MARK: Logging
+
+    private func addSpaceMountainToToday() {
+        app.tabBars.buttons["My Day"].tap()
+        tapWhenReady(element("parkio.myday.add"), "the add button")
+        tapWhenReady(element("parkio.myday.select"), "Select a ride")
+        tapWhenReady(app.searchFields.firstMatch, "ride search")
+        app.searchFields.firstMatch.typeText("Space Mountain")
+        tapWhenReady(element("parkio.plan.choice"), "Space Mountain")
+        tapWhenReady(app.navigationBars.buttons["Add"].firstMatch, "Add")
+        XCTAssertTrue(element("parkio.myday.log").waitForExistence(timeout: timeout), "the ticket is not a button")
+    }
+
+    func testTheTicketLogsTheRideAndUndoesIt() {
+        addSpaceMountainToToday()
+        let ticket = element("parkio.myday.log")
+        XCTAssertEqual(ticket.label, "Log Space Mountain")
+        XCTAssertGreaterThanOrEqual(ticket.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(ticket.frame.height, 44)
+
+        ticket.tap()
+        expectLabel("Space Mountain, logged. Undo", on: ticket)
+        XCTAssertEqual(element("parkio.myday.logged").label, "Logged")
+
+        ticket.tap()
+        expectLabel("Log Space Mountain", on: ticket)
+        XCTAssertFalse(element("parkio.myday.logged").exists)
+    }
+
+    func testLoggingOnTheMapMarksTheMyDayRideLogged() {
+        addSpaceMountainToToday()
+        tapWhenReady(app.buttons["Show on Map"].firstMatch, "Show on Map")
+        let log = element("parkio.map.logRide")
+        XCTAssertTrue(log.waitForExistence(timeout: timeout), "Log Ride is missing on the map")
+        XCTAssertEqual(log.label, "Log Ride")
+        log.tap()
+        expectLabel("Log Again", on: log)
+
+        app.tabBars.buttons["My Day"].tap()
+        expectLabel("Space Mountain, logged. Undo", on: element("parkio.myday.log"))
+        element("parkio.myday.log").tap()
+        expectLabel("Log Space Mountain", on: element("parkio.myday.log"))
     }
 
     // MARK: See All
@@ -158,6 +212,11 @@ final class PlanTripUITests: XCTestCase {
             for _ in 0..<4 where !row.exists { app.swipeUp() }
             XCTAssertTrue(row.waitForExistence(timeout: timeout), "\(title) is not on the day")
         }
+
+        // Nothing can be logged before the day, and the ride's row says when it can.
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Log it on '")).firstMatch.exists,
+                      "the ride doesn't say when it can be logged")
+        XCTAssertFalse(element("parkio.myday.log").exists, "a planned item can be logged ahead of its day")
 
         // Today stays empty, and the card's credit link doesn't take taps from the card.
         app.swipeDown(); app.swipeDown()

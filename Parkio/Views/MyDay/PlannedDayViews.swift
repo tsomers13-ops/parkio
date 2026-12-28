@@ -113,7 +113,7 @@ struct PlannedDayCard: View {
                         .foregroundStyle(AppColor.textPrimary)
                         .accessibilityIdentifier("parkio.plan.hours")
                 }
-                Text("Wait times and showtimes are only out on the day itself. They'll show here then.")
+                Text("Wait times and showtimes are only out on the day itself. They'll show here then, and you can log rides and check things off.")
                     .font(.footnote)
                     .foregroundStyle(AppColor.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
