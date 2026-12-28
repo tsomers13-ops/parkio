@@ -32,7 +32,13 @@ final class PlanTripUITests: XCTestCase {
         for _ in 0..<8 where !seeAll.isHittable { app.swipeUp() }
         seeAll.tap()
         let search = app.textFields.matching(identifier: "parkio.attractions.search").firstMatch
-        tapWhenReady(search, "attraction search")
+        XCTAssertTrue(search.waitForExistence(timeout: timeout), "attraction search is missing")
+        // A tap while the screen is still sliding in is lost, so tap until the field has the keyboard.
+        let focused = NSPredicate(format: "hasKeyboardFocus == true")
+        for _ in 0..<4 where !focused.evaluate(with: search) {
+            search.tap()
+            _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: focused, object: search)], timeout: 4)
+        }
         search.typeText(text + "\n")
     }
 
