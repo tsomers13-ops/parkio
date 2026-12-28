@@ -1088,7 +1088,8 @@ private struct MyDayItemRow: View {
 
             // ── Check button ───────────────────────────────────────────────────
             // The same action as the icon, so VoiceOver reads only the icon.
-            if opensOn == nil {
+            // A ride not logged yet has its "Log ride" button instead.
+            if opensOn == nil && (!isRide || item.isChecked) {
                 Button(action: onToggle) {
                     Image(systemName: item.isChecked
                           ? "checkmark.circle.fill"
@@ -1173,11 +1174,21 @@ private struct MyDayItemRow: View {
         .animation(AppMotion.quick, value: item.isChecked)
     }
 
+    /// Not a Label: inside a List row a Label can lose its text where the width is measured.
+    private func iconText(_ text: String, _ systemImage: String) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: systemImage)
+            Text(text)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(text)
+    }
+
     /// Under the title: log the ride (or undo it) and find it on the map.
     @ViewBuilder
     private var actionRow: some View {
         if let opensOn, isRide {
-            Label("Log it on \(opensOn)", systemImage: "calendar")
+            iconText("Log it on \(opensOn)", "calendar")
                 .font(.caption)
                 .foregroundStyle(AppColor.textSecondary)
                 .accessibilityIdentifier("parkio.myday.logOpens")
@@ -1209,7 +1220,7 @@ private struct MyDayItemRow: View {
                 .font(.caption.weight(.semibold))
             } else {
                 Button(action: onToggle) {
-                    Label("Log ride", systemImage: "checkmark")
+                    iconText("Log ride", "checkmark")
                         .font(.caption.weight(.semibold))
                         .lineLimit(1)
                         .fixedSize()
@@ -1225,7 +1236,7 @@ private struct MyDayItemRow: View {
         }
         if let showOnMap = onShowOnMap, !item.isChecked {
             Button(action: showOnMap) {
-                Label("Show on Map", systemImage: "map")
+                iconText("Show on Map", "map")
                     .font(.caption.weight(.medium))
                     .lineLimit(1)
                     .fixedSize()
