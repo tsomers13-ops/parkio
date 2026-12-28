@@ -31,8 +31,8 @@
 //     (user can re-expand without re-tapping the pin)
 //
 // My Day integration (Phase 5):
-//   • addSelectedRideToMyDay() writes to MyDayStore via environment injection.
-//   • Guard against duplicate additions — MyDayStore.addRide() is idempotent.
+//   • The sheet's Add to My Day menu (AddToPlanMenu) writes to MyDayStore itself.
+//   • Guard against duplicate additions — MyDayStore.add(_:on:) is idempotent.
 //   • MyDayStore is injected at app root; no prop-drilling required here.
 //
 // Ride logging safety:
@@ -52,7 +52,6 @@ import SwiftData
 struct RideMapBottomSheetView: View {
     @Environment(MapViewModel.self)      private var mapVM
     @Environment(WaitTimeViewModel.self) private var waitTimeVM
-    @Environment(MyDayStore.self)        private var myDayStore
     @Environment(\.modelContext)         private var modelContext
 
     @Query private var allRides: [Ride]
@@ -107,7 +106,6 @@ struct RideMapBottomSheetView: View {
                 marker:       mapVM.selectedEnrichedMarker,
                 detent:       mapVM.sheetDetent,
                 onLogRide:    logSelectedRide,
-                onAddToMyDay: addSelectedRideToMyDay,
                 onDismiss:    { mapVM.dismiss() },
                 onExpandSheet: {
                     withAnimation(AppMotion.standard) {
@@ -225,33 +223,6 @@ struct RideMapBottomSheetView: View {
             showSaveError = true
             return false
         }
-    }
-
-    /// Add the selected place to My Day. Idempotent — duplicates are skipped.
-    /// A ride goes on as a ride; a restaurant as food, a shop as shopping.
-    private func addSelectedRideToMyDay() {
-        guard let marker = mapVM.selectedEnrichedMarker else { return }
-        let annotation = marker.annotation
-        if annotation.category.isRideLike {
-            myDayStore.addRide(
-                rideId:  annotation.id,
-                name:    annotation.rideName,
-                land:    annotation.land,
-                parkId:  annotation.parkId
-            )
-        } else if !myDayStore.containsRide(annotation.id) {
-            let type: MyDayItemType
-            switch annotation.category {
-            case .dining:   type = .food
-            case .shopping: type = .shopping
-            default:        type = .custom
-            }
-            var item = MyDayItem(title: annotation.rideName, type: type,
-                                 land: annotation.land, parkId: annotation.parkId)
-            item.rideId = annotation.id
-            myDayStore.add(item)
-        }
-        AppHaptic.light()
     }
 
     /// Resolves the selected ride to its SwiftData record.

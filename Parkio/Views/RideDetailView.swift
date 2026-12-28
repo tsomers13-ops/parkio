@@ -129,18 +129,12 @@ struct RideDetailView: View {
                             // Says only that the ride takes part; never today's
                             // availability, return time or price.
                             if let line = lightningLaneTier.detailLine {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Label(line, systemImage: "bolt.fill")
-                                        .font(.footnote)
-                                        .foregroundStyle(AppColor.textSecondary)
-                                        .labelStyle(LightningLaneLabelStyle())
-                                        .accessibilityIdentifier("parkio.detail.lightningLane")
-                                    Link("Powered by ThemeParks.wiki",
-                                         destination: URL(string: "https://www.themeparks.wiki")!)
-                                        .font(.caption2)
-                                        .foregroundStyle(AppColor.textTertiary)
-                                }
-                                .padding(.top, AppSpacing.xs)
+                                Label(line, systemImage: "bolt.fill")
+                                    .font(.footnote)
+                                    .foregroundStyle(AppColor.textSecondary)
+                                    .labelStyle(LightningLaneLabelStyle())
+                                    .accessibilityIdentifier("parkio.detail.lightningLane")
+                                    .padding(.top, AppSpacing.xs)
                             }
 
                             // ── Live wait time badge (rides/shows only) ────────
@@ -177,6 +171,29 @@ struct RideDetailView: View {
                             }
                         }
                         .padding(.vertical, AppSpacing.sm)
+                        .accessibilityElement(children: .contain)
+                        .accessibilityIdentifier("parkio.detail.hero")
+                    } footer: {
+                        // The credit sits under the card, not in it: a link inside a List
+                        // row takes every tap on the row, so tapping "Not yet ridden"
+                        // opened ThemeParks.wiki.
+                        if lightningLaneTier.detailLine != nil {
+                            ThemeParksAttribution()
+                        }
+                    }
+                    .listRowBackground(AppColor.card)
+
+                    // ── My Day ────────────────────────────────────
+                    Section {
+                        AddToPlanMenu(target: PlanTarget(ride: ride)) { isPlanned in
+                            Label(isPlanned ? "On My Day" : "Add to My Day",
+                                  systemImage: isPlanned ? "calendar.badge.checkmark" : "calendar.badge.plus")
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(isPlanned ? AppColor.success : accentColor)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityIdentifier("parkio.detail.addToMyDay")
                     }
                     .listRowBackground(AppColor.card)
 

@@ -269,7 +269,6 @@ struct HomeBestNextRideCard: View {
     let ride: Ride
     let state: LiveRideState
     let park: Park
-    let isPlanned: Bool
     var weather: ParkWeather? = nil
     var hours: ParkHours? = nil
     /// Straight-line distance from the user's current location to this ride, in metres.
@@ -283,7 +282,6 @@ struct HomeBestNextRideCard: View {
     /// @AppStorage flag inside this closure.
     var onNudgeDismiss: () -> Void = {}
     let onShowOnMap: () -> Void
-    let onAddToMyDay: () -> Void
 
     @State private var showDetail = false
 
@@ -462,10 +460,7 @@ struct HomeBestNextRideCard: View {
                 }
                 .buttonStyle(.plain)
 
-                Button {
-                    AppHaptic.light()
-                    onAddToMyDay()
-                } label: {
+                AddToPlanMenu(target: PlanTarget(ride: ride)) { isPlanned in
                     Label(isPlanned ? "Planned" : "Add to My Day",
                           systemImage: isPlanned ? "checkmark.circle.fill" : "plus.circle.fill")
                         .font(.subheadline.weight(.bold))
@@ -475,7 +470,6 @@ struct HomeBestNextRideCard: View {
                         .background((isPlanned ? AppColor.success : park.accentColor).opacity(0.11))
                         .clipShape(RoundedRectangle(cornerRadius: AppRadius.md))
                 }
-                .buttonStyle(.plain)
             }
 
             Button {
@@ -837,7 +831,6 @@ struct HomeUpNextPreviewCard: View {
     let rides: [(ride: Ride, state: LiveRideState?)]
     let park: Park
     let onShowOnMap: (Ride) -> Void
-    let onAddToMyDay: (Ride) -> Void
 
     var body: some View {
         VStack(spacing: 0) {
@@ -858,8 +851,7 @@ struct HomeUpNextPreviewCard: View {
                         ride: element.ride,
                         state: element.state,
                         park: park,
-                        onShowOnMap: { onShowOnMap(element.ride) },
-                        onAddToMyDay: { onAddToMyDay(element.ride) }
+                        onShowOnMap: { onShowOnMap(element.ride) }
                     )
 
                     if index < rides.count - 1 {
@@ -902,9 +894,10 @@ private struct HomeRidePreviewRow: View {
     let state: LiveRideState?
     let park: Park
     let onShowOnMap: () -> Void
-    let onAddToMyDay: () -> Void
 
     @State private var showDetail = false
+    @State private var picksDate = false
+    @Environment(MyDayStore.self) private var myDayStore
 
     /// Attraction type resolved from static master data — O(1), no allocation.
     private var attractionType: AttractionType {
@@ -987,11 +980,7 @@ private struct HomeRidePreviewRow: View {
                         Label("View on Map", systemImage: "map.fill")
                     }
 
-                    Button {
-                        onAddToMyDay()
-                    } label: {
-                        Label("Add to My Day", systemImage: "plus.circle.fill")
-                    }
+                    PlanDayMenuItems(target: PlanTarget(ride: ride), store: myDayStore) { picksDate = true }
                 } label: {
                     Image(systemName: "ellipsis.circle.fill")
                         .font(.title3)
@@ -1007,6 +996,7 @@ private struct HomeRidePreviewRow: View {
         .sheet(isPresented: $showDetail) {
             RideDetailView(ride: ride)
         }
+        .planDayPicker(for: PlanTarget(ride: ride), isPresented: $picksDate, store: myDayStore)
     }
 }
 

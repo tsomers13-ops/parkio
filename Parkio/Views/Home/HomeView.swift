@@ -305,7 +305,6 @@ struct HomeView: View {
                     ride: best.ride,
                     state: best.state,
                     park: selectedPark,
-                    isPlanned: myDayStore.containsRide(best.ride.id),
                     weather: weatherService.current,
                     hours: parkHoursService.current,
                     distanceMeters: bestNextRideDistance,
@@ -317,9 +316,6 @@ struct HomeView: View {
                     },
                     onShowOnMap: {
                         coordinator.showOnMap(rideId: best.ride.id)
-                    },
-                    onAddToMyDay: {
-                        addRideToMyDay(best.ride)
                     }
                 )
             } else {
@@ -685,8 +681,7 @@ struct HomeView: View {
                         HomeUpNextPreviewCard(
                             rides: upNextRides,
                             park: selectedPark,
-                            onShowOnMap: { coordinator.showOnMap(rideId: $0.id) },
-                            onAddToMyDay: { addRideToMyDay($0) }
+                            onShowOnMap: { coordinator.showOnMap(rideId: $0.id) }
                         )
                         .padding(.horizontal, AppSpacing.screenEdge)
 
@@ -842,8 +837,8 @@ struct HomeView: View {
                 RideDetailView(ride: ride)
             }
             .sheet(isPresented: $showAddItemSheet) {
-                AddMyDayItemSheet(park: selectedPark) { item in
-                    withAnimation(AppMotion.standard) { myDayStore.add(item) }
+                AddMyDayItemSheet(park: selectedPark) { item, day in
+                    withAnimation(AppMotion.standard) { myDayStore.add(item, on: day) }
                     AppHaptic.light()
                 }
             }
@@ -908,22 +903,6 @@ struct HomeView: View {
                 checkStreakMilestone(from: oldCount, to: newCount)
             }
         }
-    }
-
-    // MARK: - Helpers
-
-    private func addRideToMyDay(_ ride: Ride) {
-        guard !myDayStore.containsRide(ride.id) else {
-            AppHaptic.selection()
-            return
-        }
-        myDayStore.addRide(
-            rideId: ride.id,
-            name: ride.name,
-            land: ride.land.isEmpty ? nil : ride.land,
-            parkId: selectedPark.backendId
-        )
-        AppHaptic.success()
     }
 }
 

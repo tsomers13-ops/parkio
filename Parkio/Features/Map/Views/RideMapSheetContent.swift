@@ -86,7 +86,6 @@ struct RideMapSheetContent: View {
     let marker:        EnrichedMarker?
     let detent:        SheetDetent
     let onLogRide:     () -> Bool
-    let onAddToMyDay:  () -> Void
     let onDismiss:     () -> Void
     let onExpandSheet: () -> Void
 
@@ -107,7 +106,6 @@ struct RideMapSheetContent: View {
             SheetPeekContent(
                 marker:       marker,
                 onLogRide:    onLogRide,
-                onAddToMyDay: onAddToMyDay,
                 onDismiss:    onDismiss,
                 onExpand:     onExpandSheet
             )
@@ -115,7 +113,6 @@ struct RideMapSheetContent: View {
             SheetFullContent(
                 marker:       marker,
                 onLogRide:    onLogRide,
-                onAddToMyDay: onAddToMyDay,
                 onDismiss:    onDismiss,
                 onCollapse:   onExpandSheet
             )
@@ -173,11 +170,8 @@ private struct SheetCollapsedContent: View {
 private struct SheetPeekContent: View {
     let marker:       EnrichedMarker?
     let onLogRide:    () -> Bool
-    let onAddToMyDay: () -> Void
     let onDismiss:    () -> Void
     let onExpand:     () -> Void
-
-    @Environment(MyDayStore.self) private var myDayStore
 
     var body: some View {
         if let marker {
@@ -238,10 +232,17 @@ private struct SheetPeekContent: View {
 
             // ── Quick log button (rides) / Add to My Day (everything else) ───
             if marker.annotation.category.isRideLike {
-                LogRideButton(action: onLogRide)
+                HStack(spacing: AppSpacing.sm) {
+                    LogRideButton(action: onLogRide)
+                    AddToPlanMenu(target: PlanTarget(annotation: marker.annotation)) { isPlanned in
+                        AddToPlanIcon(isPlanned: isPlanned, color: AppColor.textPrimary)
+                            .frame(width: 52, height: 48)
+                            .background(AppColor.skeleton, in: RoundedRectangle(cornerRadius: AppRadius.md))
+                    }
+                    .accessibilityIdentifier("parkio.map.addToMyDay")
+                }
             } else {
-                AddToMyDayButton(isPlanned: myDayStore.containsRide(marker.annotation.id),
-                                 action: onAddToMyDay)
+                AddToMyDayButton(annotation: marker.annotation)
             }
         }
         .padding(.horizontal, AppSpacing.screenEdge)
@@ -268,20 +269,11 @@ private struct SheetPeekContent: View {
 private struct SheetFullContent: View {
     let marker:       EnrichedMarker?
     let onLogRide:    () -> Bool
-    let onAddToMyDay: () -> Void
     let onDismiss:    () -> Void
     let onCollapse:   () -> Void
 
-    // MyDayStore drives the "Add to My Day" button state so it reflects
-    // real plan membership, not just the marker snapshot.
-    @Environment(MyDayStore.self) private var myDayStore
-
     var body: some View {
         if let marker {
-            // Compute isPlanned from live store state — updates immediately
-            // when the user taps "Add to My Day" without a view re-build.
-            let isPlanned = myDayStore.containsRide(marker.annotation.id)
-
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
 
@@ -326,7 +318,7 @@ private struct SheetFullContent: View {
                         if marker.annotation.category.isRideLike {
                             LogRideButton(action: onLogRide)
                         }
-                        AddToMyDayButton(isPlanned: isPlanned, action: onAddToMyDay)
+                        AddToMyDayButton(annotation: marker.annotation)
                         DirectionsChip(destinationID: marker.annotation.id,
                                        coordinate: marker.annotation.coordinate,
                                        rideName: marker.annotation.rideName)
@@ -341,7 +333,6 @@ private struct SheetFullContent: View {
             SheetPeekContent(
                 marker:       nil,
                 onLogRide:    onLogRide,
-                onAddToMyDay: onAddToMyDay,
                 onDismiss:    onDismiss,
                 onExpand:     {}
             )
@@ -882,28 +873,39 @@ struct LogRideButton: View {
     }
 }
 
+/// Full-width "Add to My Day": today, a planned day or a new date.
 struct AddToMyDayButton: View {
-    let isPlanned: Bool
-    let action: () -> Void
+    let annotation: MapRideAnnotation
 
     var body: some View {
-        Button(action: action) {
-            Label(
-                isPlanned ? "Added to My Day" : "Add to My Day",
-                systemImage: isPlanned ? "checkmark" : "plus"
-            )
-            .font(.subheadline.weight(.semibold))
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 14)
-            .background(
-                isPlanned ? AppColor.skeleton : AppColor.textPrimary,
-                in: RoundedRectangle(cornerRadius: AppRadius.md)
-            )
-            .foregroundStyle(isPlanned ? AppColor.textSecondary : Color(.systemBackground))
+        AddToPlanMenu(target: PlanTarget(annotation: annotation)) { isPlanned in
+            Label(isPlanned ? "Added to My Day" : "Add to My Day",
+                  systemImage: isPlanned ? "checkmark" : "plus")
+                .font(.subheadline.weight(.semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+                .background(
+                    isPlanned ? AppColor.skeleton : AppColor.textPrimary,
+                    in: RoundedRectangle(cornerRadius: AppRadius.md)
+                )
+                .foregroundStyle(isPlanned ? AppColor.textSecondary : Color(.systemBackground))
         }
-        .buttonStyle(.plain)
-        .disabled(isPlanned)
-        .animation(AppMotion.quick, value: isPlanned)
+        .accessibilityIdentifier("parkio.map.addToMyDay")
+    }
+}
+
+extension PlanTarget {
+    /// A map pin. A shop isn't in the attraction data, so there the pin's category decides.
+    init(annotation: MapRideAnnotation) {
+        let type: MyDayItemType?
+        switch annotation.category {
+        case .dining:   type = .food
+        case .shopping: type = .shopping
+        default:        type = nil
+        }
+        self.init(stableID: annotation.id, name: annotation.rideName, land: annotation.land,
+                  parkId: annotation.parkId,
+                  type: type)
     }
 }
 
@@ -963,7 +965,6 @@ private struct DirectionsChip: View {
                 marker: marker,
                 detent: .full,
                 onLogRide: { false },
-                onAddToMyDay: {},
                 onDismiss: {},
                 onExpandSheet: {}
             )
@@ -998,7 +999,6 @@ private struct DirectionsChip: View {
                 marker: marker,
                 detent: .peek,
                 onLogRide: { false },
-                onAddToMyDay: {},
                 onDismiss: {},
                 onExpandSheet: {}
             )
@@ -1020,7 +1020,6 @@ private struct DirectionsChip: View {
                 marker: nil,
                 detent: .collapsed,
                 onLogRide: { false },
-                onAddToMyDay: {},
                 onDismiss: {},
                 onExpandSheet: {}
             )

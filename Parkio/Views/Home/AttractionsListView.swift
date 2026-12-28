@@ -10,7 +10,8 @@
 //   • Dining service: All / Quick service / Sit-down, shown only while the
 //     Dining category is selected. Default All. Does not change venue data.
 //   • By Land: LazyVStack(pinnedViews: [.sectionHeaders]) gives sticky land headers.
-//   • My Day: context menu per row with auto-dismiss toast.
+//   • My Day: a calendar button on every row (and the same entries in the context menu)
+//     adds it to today or a planned day; auto-dismiss toast.
 //   • Favorites: star-icon toggle; favorites always sort to the top in all modes.
 //     Persisted per-park in UserDefaults as a JSON-encoded Set<String>.
 //   • Recently Viewed: removed. Legacy `recentlyViewed_*` UserDefaults keys are left
@@ -115,10 +116,9 @@ private struct LandSection: Identifiable {
 
 /// All derived data computed once per body render.
 /// liveMap is keyed by ride.id and built from WaitTimeViewModel.fastLiveState(for:) —
-/// O(1) per ride.  plannedIds and favoriteIds use Sets for O(1) membership tests per row.
+/// O(1) per ride.  favoriteIds is a Set for O(1) membership tests per row.
 private struct RenderSnapshot {
     let liveMap:             [String: LiveRideState]   // ride.id → state
-    let plannedIds:          Set<String>               // planned ride IDs
     let favoriteIds:         Set<String>               // favorited ride IDs
     let openCount:           Int
     let totalRideCount:      Int                       // ride-only denominator, matches openCount's eligibility rule
@@ -138,7 +138,6 @@ struct AttractionsListView: View {
     // ── Data ─────────────────────────────────────────────────────────────────
     private let rides: [Ride]
     @Environment(WaitTimeViewModel.self)   private var waitTimeVM
-    @Environment(MyDayStore.self)          private var myDayStore
     @Environment(DiningRatingStore.self)   private var diningRatingStore
 
     // ── UI state ──────────────────────────────────────────────────────────────
@@ -222,9 +221,6 @@ struct AttractionsListView: View {
         for ride in rides {
             liveMap[ride.id] = waitTimeVM.fastLiveState(for: ride)
         }
-
-        // Planned-ID set — O(MyDayItems) once per render
-        let plannedIds = Set(myDayStore.items.compactMap(\.rideId))
 
         // Park-wide open count — rides only. Both sides of the ratio must use
         // the same eligibility rule (RideMasterData.typeByStableID == .ride);
@@ -345,7 +341,6 @@ struct AttractionsListView: View {
 
         return RenderSnapshot(
             liveMap:        liveMap,
-            plannedIds:     plannedIds,
             favoriteIds:    favSet,
             openCount:      openCount,
             totalRideCount: totalRideCount,
@@ -878,10 +873,9 @@ struct AttractionsListView: View {
                 AttractionRow(
                     ride:             ride,
                     liveState:        snap.liveMap[ride.id],
-                    isPlanned:        snap.plannedIds.contains(ride.id),
                     isFavorite:       snap.favoriteIds.contains(ride.id),
                     community:        communitySummary(for: ride),
-                    onToggleMyDay:    { toggleMyDay(for: ride) },
+                    onMyDayChange:    { showToast($0) },
                     onToggleFavorite: { toggleFavorite(for: ride) }
                 )
 
@@ -947,10 +941,9 @@ struct AttractionsListView: View {
                                 AttractionRow(
                                     ride:             ride,
                                     liveState:        snap.liveMap[ride.id],
-                                    isPlanned:        snap.plannedIds.contains(ride.id),
                                     isFavorite:       snap.favoriteIds.contains(ride.id),
                                     community:        communitySummary(for: ride),
-                                    onToggleMyDay:    { toggleMyDay(for: ride) },
+                                    onMyDayChange:    { showToast($0) },
                                     onToggleFavorite: { toggleFavorite(for: ride) }
                                 )
 
@@ -1090,10 +1083,9 @@ struct AttractionsListView: View {
                     AttractionRow(
                         ride:             ride,
                         liveState:        snap.liveMap[ride.id],
-                        isPlanned:        snap.plannedIds.contains(ride.id),
                         isFavorite:       snap.favoriteIds.contains(ride.id),
                         community:        communitySummary(for: ride),
-                        onToggleMyDay:    { toggleMyDay(for: ride) },
+                        onMyDayChange:    { showToast($0) },
                         onToggleFavorite: { toggleFavorite(for: ride) }
                     )
 
@@ -1130,26 +1122,6 @@ struct AttractionsListView: View {
         }
         .padding(.top, AppSpacing.xxxl)
         .frame(maxWidth: .infinity)
-    }
-
-    // MARK: - My Day toggle
-
-    private func toggleMyDay(for ride: Ride) {
-        AppHaptic.medium()
-        if myDayStore.containsRide(ride.id) {
-            if let item = myDayStore.items.first(where: { $0.rideId == ride.id }) {
-                myDayStore.remove(item)
-                showToast("Removed from My Day")
-            }
-        } else {
-            myDayStore.addRide(
-                rideId: ride.id,
-                name:   ride.name,
-                land:   ride.land.isEmpty ? nil : ride.land,
-                parkId: park.backendId
-            )
-            showToast("Added to My Day")
-        }
     }
 
     // MARK: - Toast
@@ -1237,18 +1209,20 @@ private struct AttractionRow: View {
 
     let ride:             Ride
     let liveState:        LiveRideState?
-    let isPlanned:        Bool
     let isFavorite:       Bool
     /// Server-owned Community aggregate, supplied by the list. nil for an
     /// ineligible venue, an unrated one, or when ratings could not be read.
     /// The row NEVER fetches this itself — 42 self-fetching rows would be 42
     /// requests.
     let community:        CommunityRatingSummary?
-    let onToggleMyDay:    () -> Void
+    /// Called with a short message after the row's item is added to or taken off a day.
+    let onMyDayChange:    (String) -> Void
     let onToggleFavorite: () -> Void
 
     @State private var showDetail = false
+    @State private var picksDate  = false
     @Environment(\.modelContext) private var modelContext
+    @Environment(MyDayStore.self) private var myDayStore
 
     // ── Phase 2: dining rating store for inline rating display ────────────────
     @Environment(DiningRatingStore.self) private var diningRatingStore
@@ -1342,15 +1316,26 @@ private struct AttractionRow: View {
 
     // MARK: - Body
 
-    /// Dining rows carry a check circle beside the row button (a sibling, never
-    /// nested inside it) so a tap on the circle never opens the detail sheet.
+    /// The My Day button, and on dining rows the check circle, sit beside the row button
+    /// (siblings, never nested inside it) so a tap on them never opens the detail sheet.
     var body: some View {
         HStack(spacing: 0) {
             rowButton
+            AddToPlanMenu(target: target, onChange: onMyDayChange) { isPlanned in
+                AddToPlanIcon(isPlanned: isPlanned, color: accentColor)
+            }
+            .accessibilityIdentifier("parkio.attraction.addToMyDay.\(ride.name)")
+            .padding(.trailing, attractionType.isDining ? 0 : AppSpacing.xs)
             if attractionType.isDining {
                 diningCheckButton
             }
         }
+    }
+
+    private var target: PlanTarget { PlanTarget(ride: ride) }
+
+    private var accentColor: Color {
+        Park(rawValue: ride.park)?.accentColor ?? AppColor.brandPrimary
     }
 
     /// One-tap visit, the same circle the detail screen shows. Logs today's
@@ -1483,7 +1468,7 @@ private struct AttractionRow: View {
 
                 Spacer(minLength: AppSpacing.sm)
 
-                // ── Right accessory: favourite / dining-heart / My Day / chevron ──
+                // ── Right accessory: favourite / dining-heart / chevron ──
                 HStack(spacing: AppSpacing.xs) {
                     // Dining-favourite heart (❤️) or ride-favourite star (⭐)
                     if attractionType.isDining {
@@ -1493,16 +1478,11 @@ private struct AttractionRow: View {
                             .font(.caption)
                             .foregroundStyle(Color.yellow)
                     }
-                    if isPlanned {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.caption)
-                            .foregroundStyle(AppColor.success)
-                    }
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(AppColor.textTertiary)
                 }
-                .padding(.trailing, attractionType.isDining ? AppSpacing.xs : AppSpacing.screenEdge)
+                .padding(.trailing, AppSpacing.xs)
             }
             .padding(.vertical, AppSpacing.md)
             .contentShape(Rectangle())
@@ -1527,18 +1507,8 @@ private struct AttractionRow: View {
             }
             // ── My Day ────────────────────────────────────────────────────
             Section {
-                if isPlanned {
-                    Button(role: .destructive) {
-                        onToggleMyDay()
-                    } label: {
-                        Label("Remove from My Day", systemImage: "minus.circle")
-                    }
-                } else {
-                    Button {
-                        onToggleMyDay()
-                    } label: {
-                        Label("Add to My Day", systemImage: "plus.circle.fill")
-                    }
+                PlanDayMenuItems(target: target, store: myDayStore, onChange: onMyDayChange) {
+                    picksDate = true
                 }
             }
             // ── Details ───────────────────────────────────────────────────
@@ -1553,6 +1523,7 @@ private struct AttractionRow: View {
         .sheet(isPresented: $showDetail) {
             RideDetailView(ride: ride)
         }
+        .planDayPicker(for: target, isPresented: $picksDate, store: myDayStore, onChange: onMyDayChange)
     }
 }
 

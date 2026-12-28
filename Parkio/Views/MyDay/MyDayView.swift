@@ -10,6 +10,9 @@
 //   • Stats row: x remaining, y done
 //   • "Show on Map" action for ride/show/character items with a map pin — switches to Map
 //   • Long-press row to set / change / remove the scheduled time
+//   • Day strip: Today, or a day planned ahead (PlanDay.swift, PlannedDayViews.swift).
+//     A planned day has no live waits, Smart sort or check-off until the day comes;
+//     then its items are simply part of Today.
 //
 // Sort modes (Anytime section only):
 //   Smart — rides first, open before closed/down, shorter waits before longer.
@@ -25,10 +28,9 @@
 //   • Empty state updated to surface Smart mode as a value prop.
 //
 // Add Item sheet pickers:
-//   • Ride      — RidePickerView (SwiftData @Query, seeded rides only)
-//   • Show      — MasterAttractionPickerView filtered by .show
-//   • Character — MasterAttractionPickerView filtered by .characterMeet
-//   • All other types (Food, Shopping, Note, Custom) — free-form text fields
+//   • Ride / Show / Character — PlanChoicePicker, one kind each (PlanCatalog)
+//   • Food — a restaurant from PlanChoicePicker, a food or drink, or both
+//   • All other types (Shopping, Note, Custom) — free-form text fields
 //
 // Data: @Environment(MyDayStore.self) — injected once at app root.
 // Navigation: @Environment(AppNavigationCoordinator.self) — for map handoff.
@@ -87,6 +89,12 @@ struct MyDayView: View {
     @State private var filter:            MyDayFilter    = .all
     @State private var sortMode:          SortMode       = .smart
     @State private var isAddingItem:      Bool           = false
+    /// The planned day on screen; nil → Today.
+    @State private var selectedDay:       String?        = nil
+    @State private var isBrowsing:        Bool           = false
+    @State private var isAddingDay:       Bool           = false
+    @State private var dayToMove:         PlanDay?       = nil
+    @State private var dayToDelete:       PlanDay?       = nil
     @State private var editingTimeItem:   MyDayItem?     = nil
     @State private var collapsedSections: Set<MyDaySection> = []
     /// Re-read every minute so a show that has gone past turns "Missed" without a relaunch.
@@ -100,43 +108,136 @@ struct MyDayView: View {
     /// so that liveState(matching: Ride) can be used instead of liveState(for: String).
     @Query private var allRides: [Ride]
 
+    // MARK: - Planned day
+
+    /// The planned day on screen, or nil for Today. A day that has arrived (or was
+    /// deleted) falls back to Today, where its items now are.
+    private var plannedDay: PlanDay? {
+        guard let day = store.day(selectedDay), day.key != MyDayStore.todayKey else { return nil }
+        return day
+    }
+
+    /// Nothing can be checked off before the day comes.
+    private var allowsCheckOff: Bool {
+        guard let plannedDay else { return true }
+        return plannedDay.key < MyDayStore.todayKey
+    }
+
+    private var dayItems: [MyDayItem] { store.items(on: plannedDay?.key) }
+
     // MARK: - Body
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                AppColor.background.ignoresSafeArea()
+            screen
+                .sheet(isPresented: $isAddingItem) {
+                    AddMyDayItemSheet(park: plannedDay?.park ?? selectedPark, day: plannedDay?.key) { item, day in
+                        withAnimation(AppMotion.standard) { store.add(item, on: day) }
+                        AppHaptic.light()
+                    }
+                }
+                .sheet(isPresented: $isBrowsing) {
+                    PlanBrowseView(day: plannedDay?.key, park: plannedDay?.park ?? selectedPark)
+                }
+                // Long-press time picker sheet.
+                .sheet(item: $editingTimeItem) { item in
+                    TimePickerSheet(item: item) { newTime in
+                        store.setScheduledTime(newTime, for: item)
+                    }
+                }
+        }
+        .sheet(isPresented: $isAddingDay) {
+            PlanDayPickerSheet(title: "Plan a day", confirm: "Plan", suggestedPark: selectedPark) { day in
+                store.addDay(day)
+                withAnimation(AppMotion.standard) { selectedDay = day.key }
+            }
+        }
+        .sheet(item: $dayToMove) { day in
+            PlanDayPickerSheet(title: "Change date", confirm: "Move", park: day.park, initialKey: day.key) { new in
+                store.moveDay(day.key, to: new.key)
+                withAnimation(AppMotion.standard) { selectedDay = new.key }
+            }
+        }
+        .confirmationDialog("Delete this day?", isPresented: isConfirmingDelete,
+                            titleVisibility: .visible, presenting: dayToDelete) { day in
+            Button("Delete \(day.shortLabel)", role: .destructive) { delete(day) }
+        } message: { day in
+            Text("Everything planned for \(day.longLabel) goes with it.")
+        }
+    }
 
-                if store.items.isEmpty {
+    private var screen: some View {
+        ZStack {
+            AppColor.background.ignoresSafeArea()
+
+            VStack(spacing: 0) {
+                PlanDayStrip(selection: $selectedDay) { isAddingDay = true }
+
+                if let plannedDay {
+                    plannedDayContent(plannedDay)
+                } else if store.items.isEmpty {
                     emptyState
                 } else {
                     listContent
                 }
             }
-            .navigationTitle("My Day")
-            .navigationBarTitleDisplayMode(.large)
-            .toolbar { toolbarContent }
-            // Festival of the Holidays items leave My Day after Dec 30.
-            .onAppear { store.pruneFestivalItems(); clock = MyDayClock.now }
-            .task {
-                while !Task.isCancelled {
-                    try? await Task.sleep(for: .seconds(60))
-                    clock = MyDayClock.now
-                }
-            }
-            .sheet(isPresented: $isAddingItem) {
-                AddMyDayItemSheet(park: selectedPark) { item in
-                    withAnimation(AppMotion.standard) { store.add(item) }
-                    AppHaptic.light()
-                }
-            }
-            // Long-press time picker sheet.
-            .sheet(item: $editingTimeItem) { item in
-                TimePickerSheet(item: item) { newTime in
-                    store.setScheduledTime(newTime, for: item)
-                }
+        }
+        .navigationTitle("My Day")
+        .navigationBarTitleDisplayMode(.large)
+        .toolbar { toolbarContent }
+        // Festival of the Holidays items leave My Day after Dec 30.
+        .onAppear { store.pruneFestivalItems(); clock = MyDayClock.now }
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(60))
+                clock = MyDayClock.now
             }
         }
+    }
+
+    private var isConfirmingDelete: Binding<Bool> {
+        Binding(get: { dayToDelete != nil }, set: { if !$0 { dayToDelete = nil } })
+    }
+
+    private func delete(_ day: PlanDay) {
+        withAnimation(AppMotion.standard) {
+            // Through handleDelete, so a past day's ride logs go with their items.
+            for item in store.items(on: day.key) { handleDelete(item: item) }
+            store.removeDay(day.key)
+            selectedDay = nil
+        }
+    }
+
+    // MARK: - Planned day content
+
+    private func plannedDayContent(_ day: PlanDay) -> some View {
+        List {
+            PlannedDayCard(
+                day: day,
+                onBrowse: { isBrowsing = true },
+                onChangeDate: { dayToMove = day },
+                onDelete: { dayToDelete = day }
+            )
+            .listRowInsets(EdgeInsets(top: 4, leading: AppSpacing.screenEdge,
+                                      bottom: AppSpacing.sm, trailing: AppSpacing.screenEdge))
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+
+            if dayItems.isEmpty {
+                Text("Nothing planned yet.")
+                    .font(.subheadline)
+                    .foregroundStyle(AppColor.textSecondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, AppSpacing.xl)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+            ForEach(MyDaySection.allCases, id: \.self) { section in
+                sectionContent(for: section)
+            }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
     }
 
     // MARK: - List content
@@ -213,7 +314,7 @@ struct MyDayView: View {
             // Identify the top smart-sort pick: first unchecked ride in the
             // Anytime section while smart sort is active. UUID comparison is
             // O(1) and avoids any string parsing at render time.
-            let topPickId: UUID? = (sortMode == .smart && section == .anytime)
+            let topPickId: UUID? = (plannedDay == nil && sortMode == .smart && section == .anytime)
                 ? sectionItems.first(where: { $0.type == .ride && !$0.isChecked })?.id
                 : nil
 
@@ -225,6 +326,8 @@ struct MyDayView: View {
                             matchedRide: matchedRide(for: item),
                             isTopPick:   item.id == topPickId,
                             isMissed:    item.isMissed(now: clock),
+                            isPlannedAhead: plannedDay != nil,
+                            allowsCheckOff: allowsCheckOff,
                             onToggle:    { withAnimation(AppMotion.quick) { handleToggle(item: item) }; AppHaptic.light() },
                             onSetTime:   { editingTimeItem = item },
                             onShowOnMap: item.rideId != nil && isItemMapVisible(item)
@@ -236,17 +339,19 @@ struct MyDayView: View {
                         // allowsFullSwipe: true so a full swipe completes or un-
                         // completes the item without having to reveal the button.
                         .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                            Button {
-                                withAnimation(AppMotion.quick) { handleToggle(item: item) }
-                                AppHaptic.light()
-                            } label: {
-                                if item.isChecked {
-                                    Label("Undo", systemImage: "arrow.uturn.backward.circle.fill")
-                                } else {
-                                    Label("Done", systemImage: "checkmark.circle.fill")
+                            if allowsCheckOff {
+                                Button {
+                                    withAnimation(AppMotion.quick) { handleToggle(item: item) }
+                                    AppHaptic.light()
+                                } label: {
+                                    if item.isChecked {
+                                        Label("Undo", systemImage: "arrow.uturn.backward.circle.fill")
+                                    } else {
+                                        Label("Done", systemImage: "checkmark.circle.fill")
+                                    }
                                 }
+                                .tint(item.isChecked ? Color.accentColor : .green)
                             }
-                            .tint(item.isChecked ? Color.accentColor : .green)
                         }
                         // ── Trailing swipe: Delete + Set Time ──────────────────
                         // allowsFullSwipe: false on the trailing edge so Delete
@@ -303,7 +408,9 @@ struct MyDayView: View {
     // MARK: - Filtered + sorted items per section
 
     private func items(for section: MyDaySection) -> [MyDayItem] {
-        let filtered = store.items.filter { $0.section == section && filterMatches($0) }
+        // The filter and sort menus are Today's; a planned day shows everything, in the
+        // order it was added.
+        let filtered = dayItems.filter { $0.section == section && (plannedDay != nil || filterMatches($0)) }
 
         if section != .anytime {
             // Timed sections — primary sort is always the user's scheduled time.
@@ -316,6 +423,8 @@ struct MyDayView: View {
                 return a < b
             }
         }
+
+        if plannedDay != nil { return filtered }
 
         // Anytime — apply selected sort mode.
         switch sortMode {
@@ -357,8 +466,8 @@ struct MyDayView: View {
         let sortedRides = rideItems.sorted { lhs, rhs in
             // Resolve via Ride model so liveState(matching:) can use name-based
             // alias matching rather than the unreliable rideId string lookup.
-            let lState = matchedRide(for: lhs).flatMap { waitTimeVM.liveState(matching: $0) }
-            let rState = matchedRide(for: rhs).flatMap { waitTimeVM.liveState(matching: $0) }
+            let lState = matchedRide(for: lhs).flatMap { waitTimeVM.liveState(for: lhs, ride: $0) }
+            let rState = matchedRide(for: rhs).flatMap { waitTimeVM.liveState(for: rhs, ride: $0) }
 
             // Open (rideable) rides before closed / down rides.
             let lOpen = lState?.status.isRideable == true
@@ -383,9 +492,9 @@ struct MyDayView: View {
 
         let sortedRides = rideItems.sorted { lhs, rhs in
             let lWait = matchedRide(for: lhs)
-                .flatMap { waitTimeVM.liveState(matching: $0)?.waitMinutes } ?? 999
+                .flatMap { waitTimeVM.liveState(for: lhs, ride: $0)?.waitMinutes } ?? 999
             let rWait = matchedRide(for: rhs)
-                .flatMap { waitTimeVM.liveState(matching: $0)?.waitMinutes } ?? 999
+                .flatMap { waitTimeVM.liveState(for: rhs, ride: $0)?.waitMinutes } ?? 999
             return lWait < rWait
         }
 
@@ -422,6 +531,8 @@ struct MyDayView: View {
 
     private func showOnMap(item: MyDayItem) {
         guard let rideId = item.rideId else { return }
+        // The map only holds the selected park's pins.
+        if let park = item.parkId.flatMap(Park.fromBackendId), park != selectedPark { selectedPark = park }
         coordinator.showOnMap(rideId: rideId)
         AppHaptic.light()
     }
@@ -552,6 +663,11 @@ struct MyDayView: View {
                     .background(Color.accentColor, in: Capsule())
             }
             .buttonStyle(.plain)
+
+            Button("Browse rides, food & shows") { isBrowsing = true }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.accentColor)
+                .buttonStyle(.plain)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -562,8 +678,11 @@ struct MyDayView: View {
     private var toolbarContent: some ToolbarContent {
         // Declaration order = left-to-right in the trailing area.
         // Filter (leftmost) → Sort (middle) → Add (rightmost).
-        ToolbarItem(placement: .navigationBarTrailing) { filterMenu }
-        ToolbarItem(placement: .navigationBarTrailing) { sortMenu }
+        // Filter and sort work on live waits and check marks, so they are Today's only.
+        if plannedDay == nil {
+            ToolbarItem(placement: .navigationBarTrailing) { filterMenu }
+            ToolbarItem(placement: .navigationBarTrailing) { sortMenu }
+        }
         ToolbarItem(placement: .navigationBarTrailing) {
             Button {
                 isAddingItem = true
@@ -571,6 +690,8 @@ struct MyDayView: View {
                 Image(systemName: "plus")
                     .font(.body.weight(.semibold))
             }
+            .accessibilityLabel("Add item")
+            .accessibilityIdentifier("parkio.myday.add")
         }
     }
 
@@ -664,7 +785,8 @@ struct MyDayView: View {
                 #endif
                 return
             }
-            let log = RideLog(date: Date(), ride: ride, myDayItemId: itemKey)
+            // Checked off after its day is over: the visit belongs to that day.
+            let log = RideLog(date: item.visitDate(now: Date()), ride: ride, myDayItemId: itemKey)
             modelContext.insert(log)
             ride.logs.append(log)
             try? modelContext.save()
@@ -782,6 +904,15 @@ struct MyDayView: View {
         withAnimation(AppMotion.standard) {
             for item in toDelete { handleDelete(item: item) }
         }
+    }
+}
+
+private extension WaitTimeViewModel {
+    /// Live data is loaded for one park at a time and matched by name, so another park's
+    /// Space Mountain would answer for this one. An item from another park has no live state.
+    func liveState(for item: MyDayItem, ride: Ride) -> LiveRideState? {
+        if let parkId = item.parkId, parkId != activeParkId { return nil }
+        return liveState(matching: ride)
     }
 }
 
@@ -930,6 +1061,9 @@ private struct MyDayItemRow: View {
     /// A past show or character item that was not marked done. Passed in (not read here)
     /// so the row redraws when the minute ticks over.
     var isMissed:    Bool          = false
+    /// On a day planned ahead: no live waits, because they would be today's.
+    var isPlannedAhead: Bool       = false
+    var allowsCheckOff: Bool       = true
     /// Called when the user taps the checkmark button or triggers the leading swipe.
     /// MyDayView owns this closure and routes it through handleToggle(item:) so that
     /// RideLog creation/deletion is handled alongside the store.toggle() call.
@@ -950,13 +1084,18 @@ private struct MyDayItemRow: View {
     /// the unreliable liveState(for: rideId) string lookup that was missing hits.
     private var liveRideState: LiveRideState? {
         guard item.type == .ride, let ride = matchedRide else { return nil }
-        return waitTimeVM.liveState(matching: ride)
+        return waitTimeVM.liveState(for: item, ride: ride)
     }
 
     /// Compact (label, color) pair derived from liveRideState.
     /// Covers all rideable and non-rideable states so nothing is silently hidden.
     private var liveStatusInfo: (label: String, color: Color)? {
         guard let state = liveRideState else { return nil }
+        if isPlannedAhead {
+            // The one thing today can say about another day, worded as today's.
+            guard state.status == .refurbishment else { return nil }
+            return ("Refurb today", AppColor.warning)
+        }
         if state.status.isRideable {
             if let mins = state.waitMinutes {
                 return (mins == 0 ? "Walk-on" : "\(mins) min", state.waitColor)
@@ -1097,17 +1236,19 @@ private struct MyDayItemRow: View {
             }
 
             // ── Check button ───────────────────────────────────────────────────
-            Button {
-                onToggle()
-            } label: {
-                Image(systemName: item.isChecked
-                      ? "checkmark.circle.fill"
-                      : "circle")
-                    .font(.title3)
-                    .foregroundStyle(item.isChecked ? AppColor.success : AppColor.textTertiary)
+            if allowsCheckOff {
+                Button {
+                    onToggle()
+                } label: {
+                    Image(systemName: item.isChecked
+                          ? "checkmark.circle.fill"
+                          : "circle")
+                        .font(.title3)
+                        .foregroundStyle(item.isChecked ? AppColor.success : AppColor.textTertiary)
+                }
+                .buttonStyle(.plain)
+                .animation(AppMotion.quick, value: item.isChecked)
             }
-            .buttonStyle(.plain)
-            .animation(AppMotion.quick, value: item.isChecked)
         }
         .padding(AppSpacing.md)
         .background(AppColor.card)
@@ -1198,8 +1339,15 @@ private struct TimePickerSheet: View {
     init(item: MyDayItem, onSave: @escaping (Date?) -> Void) {
         self.item   = item
         self.onSave = onSave
-        // Default to next round hour if no existing time.
-        _selectedTime = State(initialValue: item.scheduledTime ?? TimePickerSheet.defaultTime())
+        // The wheel works on this phone's clock; a time planned at a park in another
+        // time zone is shown as the same clock time (the store converts it back).
+        let onThisClock = item.scheduledTime.flatMap { time in
+            item.planDay == nil ? time
+                : PlanDates.sameClockTime(as: time, from: item.timeZone, on: MyDayStore.todayKey, in: .current)
+        }
+        // Default to next round hour if no existing time; 9 AM on a day planned ahead.
+        let fallback = item.planDay.flatMap { _ in PlanDates.date(MyDayStore.todayKey, hour: 9) }
+        _selectedTime = State(initialValue: onThisClock ?? fallback ?? TimePickerSheet.defaultTime())
     }
 
     var body: some View {
@@ -1282,24 +1430,38 @@ private struct TimePickerSheet: View {
 
 // MARK: - AddMyDayItemSheet
 
-/// Bottom sheet for manually adding any item type to the checklist.
-/// When the type is `.ride`, a searchable ride picker replaces the
-/// free-form name field so every ride item is linked to a real Ride record.
+/// Bottom sheet for adding any item type to today's list or a planned day. Rides, shows
+/// and characters come from a list of that kind; food takes a restaurant, a dish, or both.
 struct AddMyDayItemSheet: View {
 
-    /// The active park — used to scope the ride list.
-    let park:  Park
-    /// Called with the new item when the user taps Add.
-    let onAdd: (MyDayItem) -> Void
+    /// Called with the new item, and the planned day it goes on (nil → today).
+    let onAdd: (MyDayItem, String?) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(MyDayStore.self) private var store
 
+    /// The park the lists show. Starts at the active or planned park.
+    @State private var park:              Park
+    @State private var day:               String?
     @State private var selectedType:      MyDayItemType = .ride
     @State private var title:             String        = ""
     @State private var location:          String        = ""
     @State private var detail:            String        = ""
     @State private var hasScheduledTime:  Bool          = false
-    @State private var scheduledTime:     Date          = {
+    /// On this phone's clock. The store turns it into the park's time for a planned day.
+    @State private var scheduledTime:     Date
+    @State private var choice:            PlanChoice?   = nil
+    @State private var showPicker:        Bool          = false
+
+    init(park: Park, day: String? = nil, onAdd: @escaping (MyDayItem, String?) -> Void) {
+        self.onAdd = onAdd
+        _park = State(initialValue: park)
+        _day  = State(initialValue: day)
+        let nine = day.flatMap { _ in PlanDates.date(MyDayStore.todayKey, hour: 9) }
+        _scheduledTime = State(initialValue: nine ?? Self.nextHalfHour())
+    }
+
+    private static func nextHalfHour() -> Date {
         let cal    = Calendar.current
         let now    = Date()
         var comps  = cal.dateComponents([.year, .month, .day, .hour, .minute], from: now)
@@ -1308,23 +1470,26 @@ struct AddMyDayItemSheet: View {
         if minute >= 30 { comps.hour = (comps.hour ?? 0) + 1 }
         comps.second  = 0
         return cal.date(from: comps) ?? now
-    }()
-    @State private var selectedRide:        Ride?              = nil
-    @State private var showRidePicker:      Bool               = false
-    @State private var selectedAttraction:  MasterAttraction?  = nil
-    @State private var showAttractionPicker: Bool              = false
-
-    /// The AttractionType to filter MasterAttractionPickerView with.
-    /// Only meaningful when selectedType is .show or .character.
-    private var attractionFilterType: AttractionType {
-        selectedType == .show ? .show : .characterMeet
     }
+
+    /// The list behind the picker row; nil for the free-form types.
+    private var category: AttractionCategoryFilter? {
+        switch selectedType {
+        case .ride:      return .rides
+        case .food:      return .dining
+        case .show:      return .shows
+        case .character: return .characters
+        case .shopping, .note, .custom: return nil
+        }
+    }
+
+    private var hasTitle: Bool { !title.trimmingCharacters(in: .whitespaces).isEmpty }
 
     private var canAdd: Bool {
         switch selectedType {
-        case .ride:               return selectedRide != nil
-        case .show, .character:   return selectedAttraction != nil
-        default:                  return !title.trimmingCharacters(in: .whitespaces).isEmpty
+        case .ride, .show, .character: return choice != nil
+        case .food:                    return choice != nil || hasTitle
+        case .shopping, .note, .custom: return hasTitle
         }
     }
 
@@ -1341,84 +1506,41 @@ struct AddMyDayItemSheet: View {
 
                 // ── Details ──────────────────────────────────────────────────
                 Section {
-                    if selectedType == .ride {
-                        // Searchable ride picker row
-                        Button {
-                            showRidePicker = true
-                        } label: {
-                            HStack {
-                                Text(selectedRide?.name ?? "Select a ride…")
-                                    .foregroundStyle(
-                                        selectedRide == nil
-                                            ? AppColor.textTertiary
-                                            : AppColor.textPrimary
-                                    )
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(AppColor.textTertiary)
-                            }
+                    if let category {
+                        Picker("Park", selection: $park) {
+                            ForEach(Park.allCases) { Text($0.displayName).tag($0) }
                         }
-                        .buttonStyle(.plain)
-
-                        // Auto-filled land display (read-only)
-                        if let land = selectedRide?.land, !land.isEmpty {
-                            HStack {
-                                Text("Land")
-                                    .foregroundStyle(AppColor.textSecondary)
-                                Spacer()
-                                Text(land)
-                                    .foregroundStyle(AppColor.textTertiary)
-                            }
-                        }
-
-                        TextField("Notes (optional)", text: $detail)
-
-                    } else if selectedType == .show || selectedType == .character {
-                        // Searchable master-attraction picker row
-                        Button {
-                            showAttractionPicker = true
-                        } label: {
-                            HStack {
-                                Text(selectedAttraction?.name
-                                     ?? "Select a \(selectedType == .show ? "show" : "character")…")
-                                    .foregroundStyle(
-                                        selectedAttraction == nil
-                                            ? AppColor.textTertiary
-                                            : AppColor.textPrimary
-                                    )
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(AppColor.textTertiary)
-                            }
-                        }
-                        .buttonStyle(.plain)
-
-                        // Auto-filled land display (read-only)
-                        if let land = selectedAttraction?.land, !land.isEmpty {
-                            HStack {
-                                Text("Land")
-                                    .foregroundStyle(AppColor.textSecondary)
-                                Spacer()
-                                Text(land)
-                                    .foregroundStyle(AppColor.textTertiary)
-                            }
-                        }
-
-                        TextField("Notes (optional)", text: $detail)
-
-                    } else {
-                        TextField(selectedType.titlePlaceholder, text: $title)
-                        TextField("Location (optional)", text: $location)
-                        TextField("Notes (optional)", text: $detail)
+                        pickerRow(category)
                     }
+
+                    if selectedType == .food {
+                        TextField("Food or drink (optional)", text: $title)
+                            .accessibilityIdentifier("parkio.myday.food")
+                    } else if category == nil {
+                        TextField(selectedType.titlePlaceholder, text: $title)
+                    }
+
+                    // Auto-filled land (read-only), or a place of the guest's own.
+                    if let land = choice?.land {
+                        LabeledContent("Land", value: land)
+                    } else if category == nil || (selectedType == .food && choice == nil) {
+                        TextField("Location (optional)", text: $location)
+                    }
+                    TextField("Notes (optional)", text: $detail)
                 } header: {
                     Text("Details")
                 }
 
                 // ── Schedule ─────────────────────────────────────────────────
                 Section {
+                    if day != nil || !store.upcomingDays.isEmpty {
+                        Picker("Day", selection: $day) {
+                            Text("Today").tag(String?.none)
+                            ForEach(dayChoices) { day in
+                                Text("\(day.shortLabel) · \(day.park.shortName)").tag(String?.some(day.key))
+                            }
+                        }
+                    }
                     Toggle("Set a time", isOn: $hasScheduledTime.animation(AppMotion.quick))
 
                     if hasScheduledTime {
@@ -1445,33 +1567,51 @@ struct AddMyDayItemSheet: View {
                         .disabled(!canAdd)
                 }
             }
-            // Ride picker pushed onto the NavigationStack.
-            .navigationDestination(isPresented: $showRidePicker) {
-                RidePickerView(park: park) { ride in
-                    selectedRide   = ride
-                    showRidePicker = false
-                }
-            }
-            // Show / Character picker pushed onto the NavigationStack.
-            .navigationDestination(isPresented: $showAttractionPicker) {
-                MasterAttractionPickerView(
-                    park:       park,
-                    filterType: attractionFilterType
-                ) { attraction in
-                    selectedAttraction   = attraction
-                    showAttractionPicker = false
+            .navigationDestination(isPresented: $showPicker) {
+                PlanChoicePicker(park: park, category: category ?? .rides) { picked in
+                    choice     = picked
+                    showPicker = false
                 }
             }
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
-        // Clear picker state when the user switches item types.
+        // Clear what was picked when the kind or the park changes.
         .onChange(of: selectedType) { _, _ in
-            selectedRide       = nil
-            selectedAttraction = nil
-            title              = ""
-            location           = ""
+            choice   = nil
+            title    = ""
+            location = ""
         }
+        .onChange(of: park) { _, _ in choice = nil }
+        // A planned day brings its own park, unless something is already picked.
+        .onChange(of: day) { _, key in
+            if choice == nil, let day = store.day(key) { park = day.park }
+        }
+    }
+
+    /// Days to come, plus the one the sheet was opened for.
+    private var dayChoices: [PlanDay] {
+        let upcoming = store.upcomingDays
+        guard let current = store.day(day), !upcoming.contains(current) else { return upcoming }
+        return [current] + upcoming
+    }
+
+    private func pickerRow(_ category: AttractionCategoryFilter) -> some View {
+        Button {
+            showPicker = true
+        } label: {
+            HStack {
+                Text(choice?.name ?? "Select a \(category.singular)…")
+                    .foregroundStyle(choice == nil ? AppColor.textTertiary : AppColor.textPrimary)
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(AppColor.textTertiary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("parkio.myday.select")
     }
 
     // ── Type grid ─────────────────────────────────────────────────────────────
@@ -1500,194 +1640,24 @@ struct AddMyDayItemSheet: View {
     private func commitAdd() {
         let trimmedDetail = detail.trimmingCharacters(in: .whitespaces)
 
-        if selectedType == .ride, let ride = selectedRide {
-            // ── Ride path — linked to a SwiftData Ride record ─────────────────
-            var item           = MyDayItem(title: ride.name, type: .ride)
-            item.rideId        = ride.id
-            item.land          = ride.land.isEmpty ? nil : ride.land
-            item.parkId        = park.backendId
-            item.detail        = trimmedDetail.isEmpty ? nil : trimmedDetail
-            item.scheduledTime = hasScheduledTime ? scheduledTime : nil
-            onAdd(item)
-
-        } else if (selectedType == .show || selectedType == .character),
-                  let attraction = selectedAttraction {
-            // ── Show / Character path — linked to a MasterAttraction ──────────
-            // rideId stores the stableID so "Show on Map" and coordinate
-            // resolution both work for attractions where shouldAppearOnMap == true.
-            var item           = MyDayItem(title: attraction.name, type: selectedType)
-            item.rideId        = attraction.stableID
-            item.land          = attraction.land.isEmpty ? nil : attraction.land
-            item.parkId        = park.backendId
-            item.detail        = trimmedDetail.isEmpty ? nil : trimmedDetail
-            item.scheduledTime = hasScheduledTime ? scheduledTime : nil
-            onAdd(item)
-
+        var item: MyDayItem
+        if selectedType == .food {
+            guard let food = PlanCatalog.foodItem(restaurant: choice, food: title, location: location, park: park)
+            else { return }
+            item = food
+        } else if let category, let choice {
+            // rideId holds the stableID, so waits and "Show on Map" find the attraction.
+            item = PlanCatalog.item(choice, category, park: park)
         } else {
-            // ── Free-form path — Food, Shopping, Note, Custom ─────────────────
-            let trimmedTitle    = title.trimmingCharacters(in: .whitespaces)
+            // Free-form — Shopping, Note, Custom.
             let trimmedLocation = location.trimmingCharacters(in: .whitespaces)
-
-            var item              = MyDayItem(title: trimmedTitle, type: selectedType)
-            item.land             = trimmedLocation.isEmpty ? nil : trimmedLocation
-            item.detail           = trimmedDetail.isEmpty   ? nil : trimmedDetail
-            item.scheduledTime    = hasScheduledTime ? scheduledTime : nil
-            onAdd(item)
+            item      = MyDayItem(title: title.trimmingCharacters(in: .whitespaces), type: selectedType)
+            item.land = trimmedLocation.isEmpty ? nil : trimmedLocation
         }
-
+        item.detail        = trimmedDetail.isEmpty ? nil : trimmedDetail
+        item.scheduledTime = hasScheduledTime ? scheduledTime : nil
+        onAdd(item, day)
         dismiss()
-    }
-}
-
-// MARK: - RidePickerView
-
-/// Full-screen searchable ride list scoped to a single park.
-/// Grouped by land; sorted alphabetically within each land.
-private struct RidePickerView: View {
-
-    let park:     Park
-    let onSelect: (Ride) -> Void
-
-    @Query private var allRides: [Ride]
-    @State private var searchText = ""
-
-    // All rides for this park, alphabetically sorted.
-    private var parkRides: [Ride] {
-        allRides
-            .filter { $0.park == park.rawValue }
-            .sorted { $0.name.localizedCompare($1.name) == .orderedAscending }
-    }
-
-    // Filtered by current search query.
-    private var filteredRides: [Ride] {
-        guard !searchText.isEmpty else { return parkRides }
-        let q = searchText.lowercased()
-        return parkRides.filter {
-            $0.name.lowercased().contains(q) || $0.land.lowercased().contains(q)
-        }
-    }
-
-    // Rides grouped by land, each group sorted alphabetically.
-    private var groupedRides: [(land: String, rides: [Ride])] {
-        Dictionary(grouping: filteredRides, by: \.land)
-            .map { (land: $0.key, rides: $0.value.sorted { $0.name.localizedCompare($1.name) == .orderedAscending }) }
-            .sorted { $0.land.localizedCompare($1.land) == .orderedAscending }
-    }
-
-    var body: some View {
-        List {
-            if groupedRides.isEmpty {
-                ContentUnavailableView.search(text: searchText)
-            } else {
-                ForEach(groupedRides, id: \.land) { group in
-                    Section(group.land) {
-                        ForEach(group.rides, id: \.id) { ride in
-                            Button {
-                                AppHaptic.selection()
-                                onSelect(ride)
-                            } label: {
-                                Text(ride.name)
-                                    .foregroundStyle(AppColor.textPrimary)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-            }
-        }
-        .searchable(text: $searchText, prompt: "Search \(park.shortName) rides…")
-        .navigationTitle("\(park.shortName) Rides")
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
-// MARK: - MasterAttractionPickerView
-
-/// Full-screen searchable list of shows or characters for a single park.
-/// Backed by RideMasterData static data (not SwiftData) so it works for
-/// attraction types that are not seeded into the ride store.
-/// Grouped by land; sorted alphabetically within each land.
-private struct MasterAttractionPickerView: View {
-
-    let park:       Park
-    /// Filter to apply — must be .show or .characterMeet.
-    let filterType: AttractionType
-    let onSelect:   (MasterAttraction) -> Void
-
-    @State private var searchText = ""
-
-    private var navigationTitle: String {
-        let kind = filterType == .show ? "Shows" : "Characters"
-        return "\(park.shortName) \(kind)"
-    }
-
-    /// All attractions in this park matching the filter type, alphabetically sorted.
-    private var parkAttractions: [MasterAttraction] {
-        RideMasterData.all
-            .filter { $0.park == park && $0.type == filterType }
-            .sorted { $0.name.localizedCompare($1.name) == .orderedAscending }
-    }
-
-    /// Filtered by current search query.
-    private var filteredAttractions: [MasterAttraction] {
-        guard !searchText.isEmpty else { return parkAttractions }
-        let q = searchText.lowercased()
-        return parkAttractions.filter {
-            $0.name.lowercased().contains(q) || $0.land.lowercased().contains(q)
-        }
-    }
-
-    /// Attractions grouped by land, each group sorted alphabetically.
-    private var grouped: [(land: String, attractions: [MasterAttraction])] {
-        Dictionary(grouping: filteredAttractions, by: \.land)
-            .map { (land: $0.key,
-                    attractions: $0.value.sorted {
-                        $0.name.localizedCompare($1.name) == .orderedAscending
-                    }) }
-            .sorted { $0.land.localizedCompare($1.land) == .orderedAscending }
-    }
-
-    var body: some View {
-        let kindLabel = filterType == .show ? "shows" : "characters"
-
-        List {
-            if grouped.isEmpty && searchText.isEmpty {
-                ContentUnavailableView(
-                    "No \(filterType == .show ? "Shows" : "Characters")",
-                    systemImage: filterType == .show ? "theatermasks.fill" : "person.crop.circle.fill",
-                    description: Text(
-                        "\(park.displayName) doesn't have any \(kindLabel) in the current data."
-                    )
-                )
-            } else if grouped.isEmpty {
-                ContentUnavailableView.search(text: searchText)
-            } else {
-                ForEach(grouped, id: \.land) { group in
-                    Section(group.land) {
-                        ForEach(group.attractions, id: \.stableID) { attraction in
-                            Button {
-                                AppHaptic.selection()
-                                onSelect(attraction)
-                            } label: {
-                                Text(attraction.name)
-                                    .foregroundStyle(AppColor.textPrimary)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-            }
-        }
-        .searchable(
-            text: $searchText,
-            prompt: "Search \(park.shortName) \(kindLabel)…"
-        )
-        .navigationTitle(navigationTitle)
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -1808,7 +1778,8 @@ import SwiftData
         for: schema,
         configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
     )
-    return AddMyDayItemSheet(park: .magicKingdom) { _ in }
+    return AddMyDayItemSheet(park: .magicKingdom) { _, _ in }
+        .environment(MyDayStore())
         .modelContainer(container)
 }
 #endif

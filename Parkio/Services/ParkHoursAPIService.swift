@@ -35,7 +35,7 @@ enum ParkHoursAPIError: Error, CustomStringConvertible {
     case networkError(Error)
     case httpError(Int)
     case decodingError(Error)
-    /// No `OPERATING` entry with today's date was found in the response.
+    /// No `OPERATING` entry with the requested date was found in the response.
     case noScheduleEntry
     /// An entry was found but its openingTime / closingTime could not be parsed.
     case dateParseFailure(String)
@@ -45,7 +45,7 @@ enum ParkHoursAPIError: Error, CustomStringConvertible {
         case .networkError(let e):      return "network: \(e.localizedDescription)"
         case .httpError(let code):      return "HTTP \(code)"
         case .decodingError(let e):     return "decode: \(e.localizedDescription)"
-        case .noScheduleEntry:          return "no OPERATING entry for today"
+        case .noScheduleEntry:          return "no OPERATING entry for that date"
         case .dateParseFailure(let s):  return "date parse failure: \(s)"
         }
     }
@@ -123,15 +123,20 @@ actor ParkHoursAPIService {
     /// - Returns: A `ParkHours` value with `isFallback: false`.
     /// - Throws:  `ParkHoursAPIError` on any failure. Caller falls back to static hours.
     func fetchTodayHours(for park: Park) async throws -> ParkHours {
+        try await fetchHours(for: park, on: Self.todayDateString(in: park.timeZone))
+    }
 
-        let tz          = park.timeZone
-        let todayString = Self.todayDateString(in: tz)
+    /// The OPERATING hours published for one park-local date ("yyyy-MM-dd"). The
+    /// schedule reaches about a month ahead; a later date throws `noScheduleEntry`.
+    func fetchHours(for park: Park, on dateString: String) async throws -> ParkHours {
+
+        let tz = park.timeZone
 
         #if DEBUG
         print("[ParkHoursAPIService] → fetch  park: \(park.displayName)")
         print("[ParkHoursAPIService]   entity: \(park.themeparksEntityId)")
         print("[ParkHoursAPIService]   tz:     \(tz.identifier)")
-        print("[ParkHoursAPIService]   today:  \(todayString)")
+        print("[ParkHoursAPIService]   date:   \(dateString)")
         #endif
 
         // ── Build request ───────────────────────────────────────────────────────
@@ -177,13 +182,13 @@ actor ParkHoursAPIService {
             throw ParkHoursAPIError.decodingError(error)
         }
 
-        // ── Find today's OPERATING entry ─────────────────────────────────────────
+        // ── Find that date's OPERATING entry ─────────────────────────────────────────
         guard let entry = decoded.schedule.first(where: {
-            $0.date == todayString && $0.type == "OPERATING"
+            $0.date == dateString && $0.type == "OPERATING"
         }) else {
             #if DEBUG
             let available = decoded.schedule.map { "\($0.date)/\($0.type)" }.joined(separator: ", ")
-            print("[ParkHoursAPIService] ✗ no OPERATING entry for \(todayString). Available: \(available.isEmpty ? "(empty)" : available)")
+            print("[ParkHoursAPIService] ✗ no OPERATING entry for \(dateString). Available: \(available.isEmpty ? "(empty)" : available)")
             #endif
             throw ParkHoursAPIError.noScheduleEntry
         }

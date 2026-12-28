@@ -1,0 +1,139 @@
+import XCTest
+
+/// Planning a day ahead, adding from "See All", and the two lists that were wrong at
+/// Disneyland: restaurants among the rides, and the ride card that opened ThemeParks.wiki.
+final class PlanTripUITests: XCTestCase {
+
+    private var app: XCUIApplication!
+    private let timeout: TimeInterval = 20
+
+    override func setUp() {
+        continueAfterFailure = false
+        app = XCUIApplication()
+        // The showtimes stub also gives My Day a throwaway file, so every run starts empty.
+        app.launchArguments += ["-parkio-uitests", "-parkio-suppress-location", "-parkio-stub-showtimes",
+                                "-com.disneytracker.lastActiveParkId", "disneyland"]
+        app.launch()
+    }
+
+    private func element(_ id: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: id).firstMatch
+    }
+
+    private func tapWhenReady(_ element: XCUIElement, _ what: String,
+                              file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(element.waitForExistence(timeout: timeout), "\(what) is missing", file: file, line: line)
+        element.tap()
+    }
+
+    private func openAllAttractions(searching text: String) {
+        let seeAll = app.buttons["See All"].firstMatch
+        XCTAssertTrue(seeAll.waitForExistence(timeout: timeout))
+        for _ in 0..<8 where !seeAll.isHittable { app.swipeUp() }
+        seeAll.tap()
+        let search = app.textFields.matching(identifier: "parkio.attractions.search").firstMatch
+        tapWhenReady(search, "attraction search")
+        search.typeText(text + "\n")
+    }
+
+    // MARK: Add Item
+
+    func testTheRidePickerHasNoRestaurantsAndFoodHasThem() {
+        app.tabBars.buttons["My Day"].tap()
+        tapWhenReady(element("parkio.myday.add"), "the add button")
+
+        tapWhenReady(element("parkio.myday.select"), "Select a ride")
+        let search = app.searchFields.firstMatch
+        tapWhenReady(search, "ride search")
+        let choices = app.descendants(matching: .any).matching(identifier: "parkio.plan.choice")
+        search.typeText("Space")
+        XCTAssertTrue(choices.firstMatch.waitForExistence(timeout: timeout), "Space Mountain is not a ride here")
+        search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5) + "Carnation")
+        wait(for: [expectation(for: NSPredicate(format: "count == 0"), evaluatedWith: choices)], timeout: timeout)
+
+        // The same search under Food & Drink finds it.
+        app.terminate()
+        app.launch()
+        app.tabBars.buttons["My Day"].tap()
+        tapWhenReady(element("parkio.myday.add"), "the add button")
+        tapWhenReady(app.buttons["Food & Drink"].firstMatch, "the food type")
+        XCTAssertTrue(app.staticTexts["Select a restaurant…"].waitForExistence(timeout: timeout))
+        element("parkio.myday.select").tap()
+        let foodSearch = app.searchFields.firstMatch
+        tapWhenReady(foodSearch, "restaurant search")
+        foodSearch.typeText("Carnation")
+        tapWhenReady(app.staticTexts["Carnation Café"].firstMatch, "Carnation Café")
+        tapWhenReady(app.navigationBars.buttons["Add"].firstMatch, "Add")
+        XCTAssertTrue(app.staticTexts["Carnation Café"].waitForExistence(timeout: timeout), "not on My Day")
+    }
+
+    // MARK: See All
+
+    func testAddToMyDayFromSeeAll() {
+        openAllAttractions(searching: "Space Mountain")
+        tapWhenReady(element("parkio.attraction.addToMyDay.Space Mountain"), "the add button on the row")
+        tapWhenReady(app.buttons["Add to Today"].firstMatch, "Add to Today")
+        app.tabBars.buttons["My Day"].tap()
+        XCTAssertTrue(app.staticTexts["Space Mountain"].waitForExistence(timeout: timeout))
+    }
+
+    func testTappingTheRideCardStaysInTheApp() {
+        openAllAttractions(searching: "Space Mountain")
+        tapWhenReady(element("parkio.attraction.row"), "Space Mountain")
+        tapWhenReady(app.staticTexts["Not yet ridden"].firstMatch, "Not yet ridden")
+        XCTAssertFalse(app.wait(for: .runningBackground, timeout: 4), "tapping the card left the app")
+        XCTAssertEqual(app.state, .runningForeground)
+        XCTAssertTrue(element("parkio.detail.addToMyDay").exists)
+        XCTAssertTrue(element("parkio.showtimes.attribution").exists, "the ThemeParks.wiki credit is gone")
+    }
+
+    // MARK: A day ahead
+
+    func testPlanADayWithARideFoodAndAShow() {
+        app.tabBars.buttons["My Day"].tap()
+        tapWhenReady(element("parkio.plan.addDay"), "Plan a day")
+        // The sheet opens on tomorrow at the park on screen.
+        tapWhenReady(element("parkio.plan.saveDate"), "Plan")
+        XCTAssertTrue(element("parkio.plan.title").waitForExistence(timeout: timeout), "the planned day did not open")
+        XCTAssertTrue(app.staticTexts["Disneyland"].exists)
+
+        tapWhenReady(element("parkio.plan.browse"), "Add rides, food & shows")
+        addFromBrowse("Space Mountain", kind: "Rides")
+        addFromBrowse("Carnation Café", kind: "Food")
+        addFromBrowse("Enchanted Tiki Room", kind: "Shows")
+        app.navigationBars.buttons["Done"].firstMatch.tap()
+
+        for title in ["Space Mountain", "Carnation Café", "Enchanted Tiki Room"] {
+            let row = app.staticTexts[title].firstMatch
+            for _ in 0..<4 where !row.exists { app.swipeUp() }
+            XCTAssertTrue(row.waitForExistence(timeout: timeout), "\(title) is not on the day")
+        }
+
+        // Today stays empty, and the card's credit link doesn't take taps from the card.
+        app.swipeDown(); app.swipeDown()
+        tapWhenReady(element("parkio.plan.title"), "the day's title")
+        XCTAssertEqual(app.state, .runningForeground)
+        tapWhenReady(element("parkio.plan.day.today"), "Today")
+        XCTAssertTrue(app.staticTexts["Build your day"].waitForExistence(timeout: timeout),
+                      "the planned items leaked into today")
+
+        // The new day is offered from the attraction list too.
+        app.tabBars.buttons["Home"].tap()
+        openAllAttractions(searching: "Matterhorn")
+        tapWhenReady(element("parkio.attraction.addToMyDay.Matterhorn Bobsleds"), "the add button on the row")
+        XCTAssertTrue(app.buttons["Add to Today"].waitForExistence(timeout: timeout))
+        let days = app.buttons.matching(NSPredicate(
+            format: "label BEGINSWITH 'Add to ' AND NOT label IN {'Add to Today', 'Add to another day…'} AND NOT label CONTAINS 'My Day'"))
+        XCTAssertEqual(days.count, 1, "one entry for the planned day")
+    }
+
+    private func addFromBrowse(_ name: String, kind: String) {
+        tapWhenReady(app.segmentedControls.buttons[kind].firstMatch, kind)
+        let row = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == 'parkio.plan.browseRow' AND label == %@", name)).firstMatch
+        for _ in 0..<12 where !(row.exists && row.isHittable) { app.swipeUp() }
+        tapWhenReady(row, name)
+        let added = expectation(for: NSPredicate(format: "value == 'Added'"), evaluatedWith: row)
+        wait(for: [added], timeout: timeout)
+    }
+}

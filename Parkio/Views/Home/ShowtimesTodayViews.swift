@@ -14,6 +14,8 @@ struct ThemeParksAttribution: View {
                     .font(.caption2)
                     .foregroundStyle(AppColor.textTertiary)
             }
+            // Inside a List row a link without a style of its own takes every tap on the row.
+            .buttonStyle(.borderless)
             .accessibilityIdentifier("parkio.showtimes.attribution")
         }
     }

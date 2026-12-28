@@ -4,8 +4,9 @@
 //   • MyDayItemType   — enum covering all park-day activity categories.
 //   • MyDaySection    — grouping enum: Morning / Afternoon / Evening / Anytime.
 //   • MyDayItem       — value type representing a single checklist entry.
-//   • MyDayStore      — @Observable class owning the ordered item list,
-//                       persisted as JSON in the app's Documents directory.
+//   • MyDayStore      — @Observable class owning the ordered item list and the
+//                       days planned ahead (PlanDay.swift), persisted as JSON in
+//                       the app's Documents directory.
 //
 // Persistence:
 //   JSON file in Documents — chosen over SwiftData to avoid schema
@@ -169,17 +170,30 @@ struct MyDayItem: Identifiable, Codable, Equatable {
     /// ("showtime:<park>:<entry id>:<ISO 8601 time>"). Stops the same show at the
     /// same time being added twice. Optional, so lists saved before it existed still load.
     var showtimeKey: String? = nil
+
+    /// The date this item is planned for ("2027-01-06", see PlanDay), or nil for
+    /// the running Today list. Optional, so lists saved before it existed still load.
+    var planDay: String? = nil
+
+    /// The park's time zone for an item planned ahead: its time is a clock time there.
+    /// nil → the phone's own time zone, as on the Today list.
+    var timeZoneID: String? = nil
 }
 
 // MARK: - MyDayItem + section
 
 extension MyDayItem {
 
+    /// The time zone `scheduledTime` is read in.
+    var timeZone: TimeZone { timeZoneID.flatMap(TimeZone.init(identifier:)) ?? .current }
+
     /// The time-based section this item belongs to.
     /// Computed from scheduledTime; items without a time are .anytime.
     var section: MyDaySection {
         guard let time = scheduledTime else { return .anytime }
-        let hour = Calendar.current.component(.hour, from: time)
+        var calendar = Calendar.current
+        calendar.timeZone = timeZone
+        let hour = calendar.component(.hour, from: time)
         switch hour {
         case 0..<12:  return .morning
         case 12..<17: return .afternoon
@@ -206,10 +220,18 @@ extension MyDayItem {
 
     static let missedGrace: TimeInterval = 30 * 60
 
+    /// When checking this off counts as having happened: now, unless its planned day is
+    /// already over, in which case its time on that day (noon when it has none).
+    func visitDate(now: Date) -> Date {
+        guard let planDay, planDay < PlanDates.key(for: now) else { return now }
+        return scheduledTime ?? PlanDates.date(planDay, hour: 12, in: timeZone) ?? now
+    }
+
     /// Formatted time string for display, e.g. "9:30 AM".
     var formattedTime: String? {
         guard let time = scheduledTime else { return nil }
         let fmt       = DateFormatter()
+        fmt.timeZone  = timeZone
         fmt.dateStyle = .none
         fmt.timeStyle = .short
         return fmt.string(from: time)
@@ -236,11 +258,28 @@ enum MyDayClock {
 @MainActor
 final class MyDayStore {
 
-    // ── Ordered list — the source of truth for MyDayView ─────────────────────
-    private(set) var items: [MyDayItem] = []
+    // ── Every item, today's and planned — the source of truth ────────────────
+    private(set) var allItems: [MyDayItem] = []
+
+    // ── Days planned ahead, in date order ────────────────────────────────────
+    private(set) var days: [PlanDay] = []
+
+    /// Today's list: items without a date, plus anything planned for today's date.
+    /// Home and the map read this, so a trip next week never shows up in today's plan.
+    var items: [MyDayItem] {
+        let today = Self.todayKey
+        return allItems.filter { $0.planDay == nil || $0.planDay == today }
+    }
+
+    static var todayKey: String { PlanDates.key(for: MyDayClock.now) }
 
     // ── Persistence ───────────────────────────────────────────────────────────
     private let saveURL: URL
+    /// Beside the item file, whose format is unchanged: "MyDayItems-days.json".
+    private var daysURL: URL {
+        saveURL.deletingLastPathComponent()
+            .appending(path: saveURL.deletingPathExtension().lastPathComponent + "-days.json")
+    }
 
     // MARK: Init
 
@@ -275,24 +314,124 @@ final class MyDayStore {
 
     // MARK: - CRUD
 
-    /// Append a free-form item.
-    func add(_ item: MyDayItem) {
-        items.append(item)
+    /// Append an item to today's list, or to a planned day.
+    ///
+    /// For a planned day, `scheduledTime` is taken as a clock time on this phone and
+    /// becomes the same clock time at the park on that date.
+    func add(_ item: MyDayItem, on day: String? = nil) {
+        var item = item
+        if let key = plannedKey(day) {
+            let zone = parkZone(for: item, on: key)
+            item.planDay = key
+            item.timeZoneID = zone.identifier
+            item.scheduledTime = item.scheduledTime.flatMap {
+                PlanDates.sameClockTime(as: $0, from: .current, on: key, in: zone)
+            }
+            if !days.contains(where: { $0.key == key }) {
+                insertDay(PlanDay(key: key, parkId: item.parkId ?? Park.magicKingdom.backendId))
+            }
+        }
+        allItems.append(item)
         save()
     }
 
-    /// Add a ride from the map/detail flow. Guard against duplicates by rideId.
-    func addRide(
-        rideId:  String,
-        name:    String,
-        land:    String?,
-        parkId:  String?
-    ) {
-        guard !items.contains(where: { $0.rideId == rideId }) else { return }
-        var item     = MyDayItem(title: name, type: .ride, land: land, parkId: parkId)
-        item.rideId  = rideId
-        items.append(item)
+    /// Add a ride, show, character, restaurant or shop from anywhere in the app.
+    /// False when it is already on that day.
+    @discardableResult
+    func add(_ target: PlanTarget, on day: String? = nil) -> Bool {
+        guard !contains(target, on: day) else { return false }
+        var item    = MyDayItem(title: target.name, type: target.type, land: target.land, parkId: target.parkId)
+        item.rideId = target.stableID
+        add(item, on: day)
+        return true
+    }
+
+    func contains(_ target: PlanTarget, on day: String? = nil) -> Bool {
+        items(on: day).contains { $0.rideId == target.stableID }
+    }
+
+    /// On today's list or on any day still to come.
+    func isPlanned(_ target: PlanTarget) -> Bool {
+        let today = Self.todayKey
+        return allItems.contains { $0.rideId == target.stableID && ($0.planDay ?? today) >= today }
+    }
+
+    func remove(_ target: PlanTarget, on day: String? = nil) {
+        let ids = Set(items(on: day).filter { $0.rideId == target.stableID }.map(\.id))
+        allItems.removeAll { ids.contains($0.id) }
         save()
+    }
+
+    // MARK: Planned days
+
+    /// The items of a planned day; nil or today's date gives today's list.
+    func items(on day: String?) -> [MyDayItem] {
+        guard let key = plannedKey(day) else { return items }
+        return allItems.filter { $0.planDay == key }
+    }
+
+    /// nil for the Today list. Today's own date is the Today list too.
+    private func plannedKey(_ day: String?) -> String? {
+        day == Self.todayKey ? nil : day
+    }
+
+    var upcomingDays: [PlanDay] { days.filter { $0.key > Self.todayKey } }
+    /// Most recent first.
+    var pastDays: [PlanDay] { days.filter { $0.key < Self.todayKey }.reversed() }
+
+    func day(_ key: String?) -> PlanDay? { days.first { $0.key == key } }
+
+    /// Start planning a date. A date that is already there is left as it is, and
+    /// today's date needs no plan of its own.
+    func addDay(_ day: PlanDay) {
+        guard plannedKey(day.key) != nil, !days.contains(where: { $0.key == day.key }) else { return }
+        insertDay(day)
+        save()
+    }
+
+    private func insertDay(_ day: PlanDay) {
+        days.append(day)
+        days.sort { $0.key < $1.key }
+    }
+
+    func setPark(_ park: Park, on key: String) {
+        guard let index = days.firstIndex(where: { $0.key == key }) else { return }
+        days[index].parkId = park.backendId
+        save()
+    }
+
+    /// The trip moved: every item goes to the new date and keeps its clock time.
+    /// When the new date already has a plan the two are joined.
+    func moveDay(_ key: String, to newKey: String) {
+        guard key != newKey, let old = day(key) else { return }
+        let alreadyThere = Set(items(on: newKey).compactMap(\.rideId))
+        allItems.removeAll { item in
+            item.planDay == key && item.rideId.map(alreadyThere.contains) == true
+        }
+        for index in allItems.indices where allItems[index].planDay == key {
+            let zone = allItems[index].timeZone
+            allItems[index].planDay = newKey
+            allItems[index].scheduledTime = allItems[index].scheduledTime.flatMap {
+                PlanDates.sameClockTime(as: $0, from: zone, on: newKey, in: zone)
+            }
+        }
+        days.removeAll { $0.key == key }
+        if !days.contains(where: { $0.key == newKey }) {
+            insertDay(PlanDay(key: newKey, parkId: old.parkId))
+        }
+        save()
+    }
+
+    /// Deletes a planned day and everything on it.
+    func removeDay(_ key: String) {
+        guard plannedKey(key) != nil else { return }
+        days.removeAll { $0.key == key }
+        allItems.removeAll { $0.planDay == key }
+        save()
+    }
+
+    private func parkZone(for item: MyDayItem, on key: String) -> TimeZone {
+        (item.parkId.flatMap(Park.fromBackendId) ?? day(key)?.park)?.timeZone ?? .current
     }
 
     // MARK: Showtimes today
@@ -313,7 +452,7 @@ final class MyDayStore {
     @discardableResult
     func addShowtime(_ item: MyDayItem) -> Bool {
         guard item.showtimeKey != nil, !containsShowtime(item) else { return false }
-        items.append(item)
+        allItems.append(item)
         save()
         return true
     }
@@ -324,7 +463,7 @@ final class MyDayStore {
 
     /// Takes the show off My Day, including a festival item for the same show and time.
     func removeShowtime(_ item: MyDayItem) {
-        items.removeAll(where: showtimeMatches(item))
+        allItems.removeAll(where: showtimeMatches(item))
         save()
     }
 
@@ -338,7 +477,7 @@ final class MyDayStore {
               EpcotHolidayFestival.isActive(on: now),
               !containsFestivalItem(key)
         else { return false }
-        items.append(item)
+        allItems.append(item)
         save()
         return true
     }
@@ -348,7 +487,7 @@ final class MyDayStore {
     }
 
     func removeFestivalItem(_ key: String) {
-        items.removeAll { $0.festivalKey == key }
+        allItems.removeAll { $0.festivalKey == key }
         save()
     }
 
@@ -358,13 +497,13 @@ final class MyDayStore {
     private func upgradeLegacyBoothKeys() {
         let prefix = "festival:booth:"
         var changed = false
-        for index in items.indices {
-            guard let key = items[index].festivalKey, key.hasPrefix(prefix) else { continue }
+        for index in allItems.indices {
+            guard let key = allItems[index].festivalKey, key.hasPrefix(prefix) else { continue }
             let name = String(key.dropFirst(prefix.count))
             guard !EpcotHolidayFestival.booths.contains(where: { $0.id == name }),
                   let booth = EpcotHolidayFestival.booths.first(where: { $0.name == name || $0.legacyName == name })
             else { continue }
-            items[index].festivalKey = prefix + booth.id
+            allItems[index].festivalKey = prefix + booth.id
             changed = true
         }
         if changed { save() }
@@ -374,77 +513,80 @@ final class MyDayStore {
     /// Orlando time). Runs when the list loads and whenever My Day appears.
     func pruneFestivalItems(now: Date = Date()) {
         guard !EpcotHolidayFestival.isActive(on: now),
-              items.contains(where: { $0.festivalKey != nil })
+              allItems.contains(where: { $0.festivalKey != nil })
         else { return }
-        items.removeAll { $0.festivalKey != nil }
+        allItems.removeAll { $0.festivalKey != nil }
         save()
+    }
+
+    /// A restaurant, show or character added from the attraction list used to be saved
+    /// as a ride. Give it its own kind. A checked item is left alone: its ride log is
+    /// found through the item, and only a ride item looks for one.
+    private func correctItemTypes() {
+        var changed = false
+        for index in allItems.indices where allItems[index].type == .ride && !allItems[index].isChecked {
+            guard let id = allItems[index].rideId else { continue }
+            let type = MyDayItemType.forAttraction(id)
+            guard type != .ride else { continue }
+            allItems[index].type = type
+            changed = true
+        }
+        if changed { save() }
+    }
+
+    /// A dated item whose day is missing (its file was lost) gets the day back.
+    private func restoreMissingDays() {
+        for item in allItems {
+            guard let key = item.planDay, !days.contains(where: { $0.key == key }) else { continue }
+            insertDay(PlanDay(key: key, parkId: item.parkId ?? Park.magicKingdom.backendId))
+        }
     }
 
     /// Remove a specific item.
     func remove(_ item: MyDayItem) {
-        items.removeAll { $0.id == item.id }
-        save()
-    }
-
-    /// Remove items at the given offsets in the FULL `items` array.
-    func remove(atOffsets offsets: IndexSet) {
-        items.remove(atOffsets: offsets)
+        allItems.removeAll { $0.id == item.id }
         save()
     }
 
     /// Toggle the checked state for an item.
     func toggle(_ item: MyDayItem) {
-        guard let idx = items.firstIndex(where: { $0.id == item.id }) else { return }
-        items[idx].isChecked.toggle()
-        save()
-    }
-
-    /// Move items (called by List.onMove — operates on the FULL array, not filtered).
-    func move(fromOffsets source: IndexSet, toOffset destination: Int) {
-        items.move(fromOffsets: source, toOffset: destination)
-        save()
-    }
-
-    /// Reorder items within a section.
-    ///
-    /// Maps section-scoped offsets back to the full `items` array so that
-    /// items in other sections retain their relative positions.
-    /// Only makes sense for the Anytime section (timed sections are time-sorted).
-    func moveSectionItems(_ sectionItems: [MyDayItem], from source: IndexSet, toOffset destination: Int) {
-        var reordered = sectionItems
-        reordered.move(fromOffsets: source, toOffset: destination)
-
-        let sectionIdSet  = Set(sectionItems.map(\.id))
-        let fullSlots     = items.indices.filter { sectionIdSet.contains(items[$0].id) }
-
-        for (slot, reorderedItem) in zip(fullSlots, reordered) {
-            items[slot] = reorderedItem
-        }
+        guard let idx = allItems.firstIndex(where: { $0.id == item.id }) else { return }
+        allItems[idx].isChecked.toggle()
         save()
     }
 
     /// Update the scheduled time for an item (pass nil to remove the time).
+    /// `time` is a time on this phone's clock; an item on a planned day gets the same
+    /// clock time at its park on its own date.
     func setScheduledTime(_ time: Date?, for item: MyDayItem) {
-        guard let idx = items.firstIndex(where: { $0.id == item.id }) else { return }
-        items[idx].scheduledTime = time
+        guard let idx = allItems.firstIndex(where: { $0.id == item.id }) else { return }
+        if let time, let key = allItems[idx].planDay {
+            allItems[idx].scheduledTime = PlanDates.sameClockTime(
+                as: time, from: .current, on: key, in: allItems[idx].timeZone
+            )
+        } else {
+            allItems[idx].scheduledTime = time
+        }
         save()
     }
 
-    /// Remove all completed items.
+    /// Remove today's completed items. Other days are untouched.
     func clearCompleted() {
-        items.removeAll { $0.isChecked }
+        let done = Set(items.filter(\.isChecked).map(\.id))
+        allItems.removeAll { done.contains($0.id) }
         save()
     }
 
-    /// Remove all items (e.g. day reset).
+    /// Remove everything on today's list (e.g. day reset). Other days are untouched.
     func clearAll() {
-        items.removeAll()
+        let today = Set(items.map(\.id))
+        allItems.removeAll { today.contains($0.id) }
         save()
     }
 
     // MARK: - Query helpers
 
-    /// True when the given rideId is already in the list (checked or not).
+    /// True when the given rideId is already on today's list (checked or not).
     func containsRide(_ rideId: String) -> Bool {
         items.contains { $0.rideId == rideId }
     }
@@ -452,16 +594,26 @@ final class MyDayStore {
     // MARK: - Persistence
 
     private func save() {
-        guard let data = try? JSONEncoder().encode(items) else { return }
-        try? data.write(to: saveURL, options: .atomic)
+        if let data = try? JSONEncoder().encode(allItems) {
+            try? data.write(to: saveURL, options: .atomic)
+        }
+        if let data = try? JSONEncoder().encode(days) {
+            try? data.write(to: daysURL, options: .atomic)
+        }
     }
 
     private func load() {
+        if let data = try? Data(contentsOf: daysURL),
+           let decoded = try? JSONDecoder().decode([PlanDay].self, from: data) {
+            days = decoded.sorted { $0.key < $1.key }
+        }
         guard
             let data    = try? Data(contentsOf: saveURL),
             let decoded = try? JSONDecoder().decode([MyDayItem].self, from: data)
         else { return }
-        items = decoded
+        allItems = decoded
+        restoreMissingDays()
+        correctItemTypes()
         upgradeLegacyBoothKeys()
         pruneFestivalItems()
     }
