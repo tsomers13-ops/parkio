@@ -58,9 +58,6 @@ private struct PlanChoiceList<Row: View>: View {
         .task(id: park) {
             if usesLiveNames { await live?.refresh(park) }
         }
-        .onChange(of: category) { _, _ in
-            if usesLiveNames { Task { await live?.refresh(park) } }
-        }
     }
 }
 
@@ -137,6 +134,8 @@ struct PlanBrowseView: View {
                 PlanChoiceList(park: park, category: category, searchText: $searchText) { choice in
                     row(choice)
                 }
+                // A new list per kind and park, so each one opens at its top.
+                .id("\(category.rawValue)|\(park.rawValue)")
             }
             .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always),
                         prompt: "Search \(park.shortName)")

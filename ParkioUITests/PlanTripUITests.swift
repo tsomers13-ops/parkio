@@ -62,7 +62,9 @@ final class PlanTripUITests: XCTestCase {
         let foodSearch = app.searchFields.firstMatch
         tapWhenReady(foodSearch, "restaurant search")
         foodSearch.typeText("Carnation")
-        tapWhenReady(app.staticTexts["Carnation Café"].firstMatch, "Carnation Café")
+        let cafe = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == 'parkio.plan.choice' AND label == 'Carnation Café'")).firstMatch
+        tapWhenReady(cafe, "Carnation Café")
         tapWhenReady(app.navigationBars.buttons["Add"].firstMatch, "Add")
         XCTAssertTrue(app.staticTexts["Carnation Café"].waitForExistence(timeout: timeout), "not on My Day")
     }
@@ -131,7 +133,12 @@ final class PlanTripUITests: XCTestCase {
         tapWhenReady(app.segmentedControls.buttons[kind].firstMatch, kind)
         let row = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier == 'parkio.plan.browseRow' AND label == %@", name)).firstMatch
-        for _ in 0..<12 where !(row.exists && row.isHittable) { app.swipeUp() }
+        // Short drags that stop dead: a swipe's momentum can carry the row past the screen.
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.80))
+        let to   = app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.40))
+        for _ in 0..<20 where !(row.exists && row.isHittable) {
+            from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .fast, thenHoldForDuration: 0.2)
+        }
         tapWhenReady(row, name)
         let added = expectation(for: NSPredicate(format: "value == 'Added'"), evaluatedWith: row)
         wait(for: [added], timeout: timeout)
