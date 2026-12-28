@@ -60,7 +60,7 @@ final class LocationService: NSObject {
 
     // ── Private ───────────────────────────────────────────────────────────────
 
-    private let manager = CLLocationManager()
+    private let manager: CLLocationManager
     private var locationStopPending = false
 
     #if DEBUG
@@ -71,7 +71,14 @@ final class LocationService: NSObject {
 
     // MARK: - Init
 
-    override init() {
+    override convenience init() {
+        self.init(manager: CLLocationManager())
+    }
+
+    /// Tests pass a manager that never reaches the hardware, so the phone's or
+    /// simulator's own location and permission can't mix with the fixes they send.
+    init(manager: CLLocationManager) {
+        self.manager = manager
         super.init()
         manager.delegate        = self
         manager.desiredAccuracy = kCLLocationAccuracyBest

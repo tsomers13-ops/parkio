@@ -60,6 +60,19 @@ final class PlanDayTests: XCTestCase {
         }
     }
 
+    /// The check above trusts each place's own type. This one goes by other facts: a place
+    /// with a menu, or one guests rate as a restaurant, is never offered as a ride.
+    func testNoPlaceThatServesFoodIsOfferedAsARideInAnyPark() {
+        let restaurants = Set(RideMasterData.all
+            .filter { $0.dining != nil || DiningVenueKeys.venueKey(forStableID: $0.stableID) != nil }
+            .map(\.stableID))
+        for park in Park.allCases {
+            XCTAssertTrue(restaurants.contains { $0.hasPrefix(park.rawValue + "|") }, "no restaurants known in \(park)")
+            let wrong = PlanCatalog.choices(.rides, park: park).filter { restaurants.contains($0.id) }
+            XCTAssertEqual(wrong.map(\.name), [], "\(park)")
+        }
+    }
+
     func testDisneylandRidesAndRestaurantsAreInTheirOwnLists() {
         let rides = PlanCatalog.choices(.rides, park: .disneyland).map(\.id)
         let food  = PlanCatalog.choices(.dining, park: .disneyland).map(\.id)
@@ -255,6 +268,68 @@ final class PlanDayTests: XCTestCase {
         // The day comes back from its items if its own file is lost.
         try FileManager.default.removeItem(at: daysURL)
         XCTAssertEqual(MyDayStore(saveURL: url).days, [PlanDay(key: tripKey, parkId: "disneyland")])
+    }
+
+    /// My Day's item exactly as 1.0.9 (36) saved it. Don't change it with the app's own type.
+    private struct ItemIn1_0_9: Codable {
+        var id = UUID()
+        var title: String
+        var type: String
+        var land: String?
+        var parkId: String?
+        var rideId: String?
+        var detail: String?
+        var isChecked = false
+        var addedAt = Date(timeIntervalSinceReferenceDate: 820_000_000)
+        var scheduledTime: Date?
+        var festivalKey: String?
+        var showtimeKey: String?
+    }
+
+    func testTodaysListSurvivesTheUpdateFrom1_0_9() throws {
+        let time = try phoneClock(19, 30)
+        let old = [
+            ItemIn1_0_9(title: "Space Mountain", type: "ride", land: "Tomorrowland", parkId: "disneyland",
+                        rideId: spaceMountain, isChecked: true),
+            ItemIn1_0_9(title: "Haunted Mansion", type: "ride", parkId: "magic-kingdom",
+                        rideId: "Magic Kingdom|Liberty Square|Haunted Mansion"),
+            ItemIn1_0_9(title: "Churro", type: "food", land: "Frontierland", detail: "by the bridge"),
+            ItemIn1_0_9(title: "Fantasmic!", type: "show", parkId: "disneyland", scheduledTime: time,
+                        showtimeKey: "showtime:disneyland:1:2026-12-28T19:30:00-08:00"),
+            ItemIn1_0_9(title: "Meet Mickey", type: "character", parkId: "disneyland"),
+            ItemIn1_0_9(title: "Ears", type: "shopping"),
+            ItemIn1_0_9(title: "Sunscreen", type: "note"),
+            ItemIn1_0_9(title: "Meet Sam", type: "custom"),
+        ]
+        try JSONEncoder().encode(old).write(to: url)
+
+        func check(_ items: [MyDayItem], _ when: String) {
+            XCTAssertEqual(items.count, old.count, when)
+            for (item, was) in zip(items, old) {
+                XCTAssertEqual(item.id, was.id, when)
+                XCTAssertEqual(item.title, was.title, when)
+                XCTAssertEqual(item.type.rawValue, was.type, "\(was.title) \(when)")
+                XCTAssertEqual(item.land, was.land, when)
+                XCTAssertEqual(item.parkId, was.parkId, when)
+                XCTAssertEqual(item.rideId, was.rideId, when)
+                XCTAssertEqual(item.detail, was.detail, when)
+                XCTAssertEqual(item.isChecked, was.isChecked, when)
+                XCTAssertEqual(item.addedAt, was.addedAt, when)
+                XCTAssertEqual(item.scheduledTime, was.scheduledTime, when)
+                XCTAssertEqual(item.showtimeKey, was.showtimeKey, when)
+                XCTAssertNil(item.planDay, when)
+            }
+        }
+
+        let updated = MyDayStore(saveURL: url)
+        check(updated.items, "on the first launch after the update")
+        XCTAssertTrue(updated.days.isEmpty)
+
+        // Planning the trip writes the new format; today's list comes back whole.
+        updated.add(try target(spaceMountain), on: tripKey)
+        let relaunched = MyDayStore(saveURL: url)
+        check(relaunched.items, "after a trip was added")
+        XCTAssertEqual(relaunched.items(on: tripKey).map(\.title), ["Space Mountain"])
     }
 
     func testAListSavedByAnEarlierVersionIsStillTodaysList() throws {

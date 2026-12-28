@@ -46,6 +46,7 @@ struct LocationButton: View {
                 .shadow(color: .black.opacity(0.12), radius: 4, x: 0, y: 2)
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("parkio.map.location")
         // Animate on auth status changes and follow mode changes.
         .animation(AppMotion.standard, value: locationService.authorizationStatus.rawValue)
         .animation(AppMotion.standard, value: mapVM.followMode)

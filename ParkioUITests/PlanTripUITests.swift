@@ -75,6 +75,29 @@ final class PlanTripUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Carnation Café"].waitForExistence(timeout: timeout), "not on My Day")
     }
 
+    /// Disneyland is covered above; these are the other parks, each with one of its restaurants.
+    func testTheRidePickerHasNoRestaurantsInTheOtherParks() {
+        let parks = [("magic-kingdom", "Columbia"), ("epcot", "Le Cellier"), ("hollywood-studios", "Sci-Fi"),
+                     ("animal-kingdom", "Satu"), ("california-adventure", "Lamplight")]
+        for (park, restaurant) in parks {
+            app.terminate()
+            app.launchArguments[app.launchArguments.count - 1] = park
+            app.launch()
+            app.tabBars.buttons["My Day"].tap()
+            tapWhenReady(element("parkio.myday.add"), "the add button in \(park)")
+            tapWhenReady(element("parkio.myday.select"), "Select a ride in \(park)")
+            let choices = app.descendants(matching: .any).matching(identifier: "parkio.plan.choice")
+            XCTAssertTrue(choices.firstMatch.waitForExistence(timeout: timeout), "no rides in \(park)")
+            let search = app.searchFields.firstMatch
+            tapWhenReady(search, "ride search in \(park)")
+            search.typeText(restaurant)
+            wait(for: [expectation(for: NSPredicate(format: "count == 0"), evaluatedWith: choices)], timeout: timeout)
+            // The search did run: the list says there is nothing by that name.
+            XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", restaurant))
+                .firstMatch.waitForExistence(timeout: timeout), "no empty search result in \(park)")
+        }
+    }
+
     // MARK: See All
 
     func testAddToMyDayFromSeeAll() {
@@ -133,6 +156,46 @@ final class PlanTripUITests: XCTestCase {
         let days = app.buttons.matching(NSPredicate(
             format: "label BEGINSWITH 'Add to ' AND NOT label IN {'Add to Today', 'Add to another day…'} AND NOT label CONTAINS 'My Day'"))
         XCTAssertEqual(days.count, 1, "one entry for the planned day")
+    }
+
+    /// The next January 6, planned like a real trip, then the app is killed and opened again.
+    func testAPlannedJanuary6SurvivesAForceQuit() throws {
+        app.terminate()
+        app.launchArguments += ["-parkio-myday-file", UUID().uuidString]
+        app.launch()
+
+        let calendar = Calendar(identifier: .gregorian)
+        let tomorrow = try XCTUnwrap(calendar.date(byAdding: .day, value: 1, to: Date()))
+        let trip = try XCTUnwrap(calendar.nextDate(after: Date(), matching: DateComponents(month: 1, day: 6),
+                                                   matchingPolicy: .nextTime))
+        let from = calendar.dateComponents([.year, .month], from: tomorrow)
+        let to   = calendar.dateComponents([.year, .month], from: trip)
+        let months = (to.year! - from.year!) * 12 + to.month! - from.month!
+        let tripChip = element("parkio.plan.day.\(to.year!)-01-06")
+
+        app.tabBars.buttons["My Day"].tap()
+        tapWhenReady(element("parkio.plan.addDay"), "Plan a day")
+        for _ in 0..<months { tapWhenReady(app.buttons["Next Month"].firstMatch, "Next Month") }
+        tapWhenReady(app.buttons.matching(NSPredicate(format: "label ENDSWITH 'January 6'")).firstMatch, "January 6")
+        tapWhenReady(element("parkio.plan.saveDate"), "Plan")
+        XCTAssertTrue(tripChip.waitForExistence(timeout: timeout), "January 6 was not planned")
+
+        tapWhenReady(element("parkio.plan.browse"), "Add rides, food & shows")
+        let titles = ["Space Mountain", "Carnation Café", "Enchanted Tiki Room"]
+        for (title, kind) in zip(titles, ["Rides", "Food", "Shows"]) { addFromBrowse(title, kind: kind) }
+
+        // Killed with the list still open, as a force quit would find it.
+        app.terminate()
+        app.launch()
+        app.tabBars.buttons["My Day"].tap()
+        XCTAssertTrue(app.staticTexts["Build your day"].waitForExistence(timeout: timeout),
+                      "the trip's items are on today")
+        tapWhenReady(tripChip, "January 6 after the relaunch")
+        for title in titles {
+            let row = app.staticTexts[title].firstMatch
+            for _ in 0..<4 where !row.exists { app.swipeUp() }
+            XCTAssertTrue(row.waitForExistence(timeout: timeout), "\(title) was lost")
+        }
     }
 
     private func addFromBrowse(_ name: String, kind: String) {

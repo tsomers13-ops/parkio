@@ -8,8 +8,22 @@ import XCTest
 
 @testable import Parkio
 
+/// Stands in for Core Location. The simulator may or may not have location granted, and
+/// may have any place set; with the real manager its own fix raced the one a test sends.
+private final class StubLocationManager: CLLocationManager {
+    private(set) var isUpdating = false
+    override var authorizationStatus: CLAuthorizationStatus { .notDetermined }
+    override func startUpdatingLocation() { isUpdating = true }
+    override func stopUpdatingLocation() { isUpdating = false }
+    override func startUpdatingHeading() {}
+    override func stopUpdatingHeading() {}
+    override func requestWhenInUseAuthorization() {}
+}
+
 @MainActor
 final class LocationServiceBalanceTests: XCTestCase {
+
+    private let manager = StubLocationManager()
 
     func testLastReleaseStopsAndAnOverlappingClientDoesNot() async {
         let service = makeService(.authorizedWhenInUse)
@@ -81,9 +95,11 @@ final class LocationServiceBalanceTests: XCTestCase {
         service.acquireLocationUpdates()
         XCTAssertEqual(service.locationClientCount, 1)
         XCTAssertTrue(service.isStreamingLocation)
+        XCTAssertTrue(manager.isUpdating, "Core Location was never started")
+        XCTAssertNil(service.userLocation)
 
         let fix = CLLocation(latitude: 28.3747, longitude: -81.5494)
-        service.locationManager(CLLocationManager(), didUpdateLocations: [fix])
+        service.locationManager(manager, didUpdateLocations: [fix])
         let deadline = Date().addingTimeInterval(1)
         while Date() < deadline, service.userLocation == nil {
             try? await Task.sleep(nanoseconds: 20_000_000)
@@ -99,10 +115,12 @@ final class LocationServiceBalanceTests: XCTestCase {
 
         service.noteAuthorizationStatus(.denied)
         XCTAssertFalse(service.isStreamingLocation)
+        XCTAssertFalse(manager.isUpdating)
         XCTAssertEqual(service.locationClientCount, 1)
 
         service.noteAuthorizationStatus(.authorizedWhenInUse)
         XCTAssertTrue(service.isStreamingLocation)
+        XCTAssertTrue(manager.isUpdating)
         XCTAssertEqual(service.locationClientCount, 1)
     }
 
@@ -160,7 +178,7 @@ final class LocationServiceBalanceTests: XCTestCase {
     }
 
     private func makeService(_ status: CLAuthorizationStatus) -> LocationService {
-        let service = LocationService()
+        let service = LocationService(manager: manager)
         service.acceptsManagerAuthorizationUpdates = false
         service.noteAuthorizationStatus(status)
         return service
