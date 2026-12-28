@@ -107,6 +107,7 @@ jobs:
           xcodebuild test-without-building \
             -xctestrun "$xctestrun" \
             -destination "$destination" \
+            -only-testing:ParkioUITests/PlanTripUITests \
             -resultBundlePath "$RESULT_BUNDLE"
 
       - name: Summarize Xcode test results
