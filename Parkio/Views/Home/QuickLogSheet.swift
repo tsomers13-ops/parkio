@@ -188,7 +188,7 @@ private struct QuickLogRideRow: View {
         Button(action: onTap) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(ride.name)
+                    Text(ride.displayName)
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(AppColor.textPrimary)
                     if ride.isRidden {
@@ -231,7 +231,7 @@ private struct ConfirmLogView: View {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 56))
                     .foregroundStyle(accentColor)
-                Text(ride.name)
+                Text(ride.displayName)
                     .font(.title2.bold())
                     .foregroundStyle(AppColor.textPrimary)
                     .multilineTextAlignment(.center)
@@ -307,7 +307,7 @@ private struct LogSuccessView: View {
                 Text("Logged!")
                     .font(.largeTitle.bold())
                     .foregroundStyle(AppColor.textPrimary)
-                Text(ride.name)
+                Text(ride.displayName)
                     .font(.title3)
                     .foregroundStyle(AppColor.textSecondary)
                     .multilineTextAlignment(.center)

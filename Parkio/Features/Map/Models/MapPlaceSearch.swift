@@ -56,6 +56,10 @@ struct MapPlaceSearchResult: Identifiable, Equatable {
     /// Other names guests use, e.g. ["Starbucks"].
     let nicknames: [String]
 
+    /// The name as shown on screen: "Creature Comforts (Starbucks)". `name`
+    /// and `id` stay the stored values.
+    var displayName: String { VenueDisplayName.text(name, id: id) }
+
     var hasPin: Bool { location != .areaOnly }
 }
 
@@ -66,15 +70,15 @@ struct MapPlaceSearchResult: Identifiable, Equatable {
 enum MapPlaceNicknames {
 
     static let byID: [String: [String]] = [
-        // Starbucks locations, as published by Disney and WDW Magazine.
+        // Starbucks locations, as published by Disney and WDW Magazine. The same
+        // four ids get a "(Starbucks)" display suffix (see VenueDisplayName).
         "Magic Kingdom|Main Street, U.S.A.|Main Street Bakery":          ["Starbucks", "coffee"],
+        "EPCOT|World Celebration|Connections Eatery":                     ["Starbucks", "coffee"],
+        "Hollywood Studios|Hollywood Boulevard|Trolley Car Café":         ["Starbucks", "coffee"],
         "Animal Kingdom|Discovery Island|Creature Comforts":               ["Starbucks", "coffee"],
         "Disneyland|Main Street, U.S.A.|Market House":                    ["Starbucks", "coffee"],
         "Disney California Adventure|Buena Vista Street|Fiddler, Fifer & Practical Cafe":
                                                                           ["Starbucks", "coffee"],
-        // EPCOT's Starbucks is Connections Café, and Hollywood Studios' is
-        // Trolley Car Café; neither is in RideMasterData yet, so they have no
-        // entry here. (Connections Eatery next door is a different counter.)
         "Magic Kingdom|Tomorrowland|Joffrey's Coffee & Tea Company":      ["coffee"],
     ]
 

@@ -102,7 +102,9 @@ final class EpcotMapUITests: XCTestCase {
 
         let detail = element("parkio.dining.detail")
         XCTAssertTrue(detail.waitForExistence(timeout: timeout), "dining pin did not open dining detail")
-        XCTAssertTrue(app.staticTexts["Connections Eatery"].waitForExistence(timeout: timeout))
+        // The title carries a "(Starbucks)" display suffix after the stored name.
+        let title = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Connections Eatery")).firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: timeout))
         let picker = element("parkio.dining.consumption-picker")
         var swipes = 0
         while !picker.exists && swipes < 8 {

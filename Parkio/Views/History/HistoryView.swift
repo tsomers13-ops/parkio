@@ -217,7 +217,7 @@ private struct HistoryLogRow: View {
                     .frame(width: 10, height: 10)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(ride.name)
+                    Text(ride.displayName)
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(AppColor.textPrimary)
                     HStack(spacing: AppSpacing.xs) {

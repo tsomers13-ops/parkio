@@ -1586,7 +1586,7 @@ private struct RidePickerView: View {
                                 AppHaptic.selection()
                                 onSelect(ride)
                             } label: {
-                                Text(ride.name)
+                                Text(ride.displayName)
                                     .foregroundStyle(AppColor.textPrimary)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .contentShape(Rectangle())
@@ -1671,7 +1671,7 @@ private struct MasterAttractionPickerView: View {
                                 AppHaptic.selection()
                                 onSelect(attraction)
                             } label: {
-                                Text(attraction.name)
+                                Text(VenueDisplayName.text(attraction.name, id: attraction.stableID))
                                     .foregroundStyle(AppColor.textPrimary)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .contentShape(Rectangle())

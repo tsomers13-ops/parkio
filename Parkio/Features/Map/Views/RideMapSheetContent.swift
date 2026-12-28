@@ -144,7 +144,7 @@ private struct SheetCollapsedContent: View {
     var body: some View {
         HStack(spacing: AppSpacing.sm) {
             if let marker {
-                Text(marker.annotation.rideName)
+                Text(marker.annotation.displayName)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(AppColor.textPrimary)
                     .lineLimit(1)
@@ -193,7 +193,7 @@ private struct SheetPeekContent: View {
             // ── Header ──────────────────────────────────────────────────────────
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(marker.annotation.rideName)
+                    Text(marker.annotation.displayName)
                         .font(.title3.bold())
                         .foregroundStyle(AppColor.textPrimary)
                         .lineLimit(2)
@@ -376,7 +376,7 @@ private struct FullRideHeader: View {
 
             // Name + land
             VStack(alignment: .leading, spacing: 3) {
-                Text(marker.annotation.rideName)
+                Text(marker.annotation.displayName)
                     .font(.title3.bold())
                     .foregroundStyle(AppColor.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)

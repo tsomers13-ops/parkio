@@ -265,7 +265,7 @@ struct RideRow: View {
 
             // Name + subtitle
             VStack(alignment: .leading, spacing: 2) {
-                Text(ride.name)
+                Text(ride.displayName)
                     .font(.subheadline.weight(ride.isRidden ? .regular : .medium))
                     .foregroundStyle(ride.isRidden ? AppColor.textSecondary : AppColor.textPrimary)
                 HStack(spacing: AppSpacing.xs) {

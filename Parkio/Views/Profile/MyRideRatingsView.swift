@@ -69,7 +69,7 @@ struct MyRideRatingsView: View {
     private func row(_ entry: MyRideRatingEntry) -> some View {
         HStack(spacing: AppSpacing.md) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(entry.name)
+                Text(VenueDisplayName.text(entry.name, id: entry.stableID))
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(AppColor.textPrimary)
                 Text("\(entry.park) · \(entry.land)")

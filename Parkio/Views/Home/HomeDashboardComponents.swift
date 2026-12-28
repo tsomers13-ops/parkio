@@ -360,7 +360,7 @@ struct HomeBestNextRideCard: View {
                         .background(park.accentColor.opacity(0.11))
                         .clipShape(Capsule())
 
-                    Text(ride.name)
+                    Text(ride.displayName)
                         .font(.system(.title2, design: .rounded).weight(.bold))
                         .foregroundStyle(AppColor.textPrimary)
                         .lineLimit(3)
@@ -967,7 +967,7 @@ private struct HomeRidePreviewRow: View {
                 .frame(width: 64)
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(ride.name)
+                    Text(ride.displayName)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(AppColor.textPrimary)
                         .lineLimit(2)
@@ -1521,7 +1521,7 @@ private struct HomeDiningVenueRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 // Name row — heart badge when marked favourite
                 HStack(spacing: AppSpacing.xs) {
-                    Text(venue.name)
+                    Text(VenueDisplayName.text(venue.name, id: venue.stableID))
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(AppColor.textPrimary)
                         .lineLimit(1)

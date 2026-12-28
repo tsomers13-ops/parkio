@@ -46,6 +46,8 @@ struct RideAnnotation: Identifiable {
 
     /// Display name used in Annotation label and accessibility strings.
     let name: String
+    /// `name` plus "(Starbucks)" for Starbucks venues; `name` stays the stored value.
+    var displayName: String { VenueDisplayName.text(name, id: id) }
 
     /// The land / themed area the ride belongs to (e.g. "Tomorrowland").
     let land: String

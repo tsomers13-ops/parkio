@@ -103,7 +103,7 @@ struct RideDetailView: View {
                     // ── Hero header ───────────────────────────────
                     Section {
                         VStack(alignment: .leading, spacing: AppSpacing.sm) {
-                            Text(ride.name)
+                            Text(ride.displayName)
                                 .font(.title2.bold())
                                 .foregroundStyle(AppColor.textPrimary)
                             Text("\(ride.park) · \(ride.land)")

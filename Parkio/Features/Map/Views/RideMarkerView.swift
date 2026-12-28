@@ -206,7 +206,7 @@ struct RideMarkerView: View {
     }
 
     private var nameLabel: some View {
-        ParkPinNameLabel(name: marker.annotation.rideName)
+        ParkPinNameLabel(name: marker.annotation.displayName)
     }
 
     // ── Layout helpers ────────────────────────────────────────────────────────
@@ -374,7 +374,7 @@ struct SelectedRideMarkerView: View {
 
     private var labelPill: some View {
         VStack(spacing: 2) {
-            Text(marker.annotation.rideName)
+            Text(marker.annotation.displayName)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(AppColor.textPrimary)
                 .lineLimit(1)

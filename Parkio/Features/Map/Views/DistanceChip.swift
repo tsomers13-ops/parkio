@@ -67,7 +67,7 @@ struct DistanceChipIfNeeded: View {
         if let selectedMarker = mapVM.selectedEnrichedMarker,
            let route = walkingRouteModel.route {
             DistanceChip(
-                rideName:  selectedMarker.annotation.rideName,
+                rideName:  selectedMarker.annotation.displayName,
                 route: route,
                 proximity: RideProximity(distance: route.distance)
             )
