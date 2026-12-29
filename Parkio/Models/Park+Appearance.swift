@@ -24,6 +24,19 @@ extension Park {
         }
     }
 
+    /// The accent for a calendar, whose chosen day is a white number on a circle of this
+    /// colour. On a dark card it has to work under the number and as an arrow.
+    var calendarTint: Color {
+        switch self {
+        case .magicKingdom:        return Color(light: "#1C4DFF", dark: "#557AFF")
+        case .epcot:               return Color(light: "#096B98", dark: "#188DC2")
+        case .hollywoodStudios:    return Color(light: "#C31925", dark: "#E84C58")
+        case .animalKingdom:       return Color(light: "#2D6A4F", dark: "#4B9172")
+        case .disneyland:          return Color(light: "#7936ED", dark: "#9A67F1")
+        case .californiaAdventure: return Color(light: "#BA310C", dark: "#E4542E")
+        }
+    }
+
     /// The same accent under white text (filled buttons, selected chips), in both modes.
     var accentFill: Color {
         switch self {

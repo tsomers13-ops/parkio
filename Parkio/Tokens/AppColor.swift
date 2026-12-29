@@ -130,6 +130,11 @@ enum AppColor {
     static let pink   = Color(light: "#C50026", dark: "#FF7C95")
     static let brown  = Color(light: "#796246", dark: "#BAA487")
     static let gray   = Color(light: "#65656A", dark: "#A7A7AA")
+    static let indigo = Color(light: "#5856D6", dark: "#A3A1FF")
+
+    /// The app tint for a calendar, whose chosen day is a white number on a circle of this
+    /// colour: dark enough for the number and light enough for the arrows on a dark card.
+    static let calendarTint = Color(light: "#1C59BA", dark: "#5184D5")
 
     /// Map pins with a white symbol and no wait to show, in both modes.
     static let pinGray     = Color(hex: "#6E6E73")

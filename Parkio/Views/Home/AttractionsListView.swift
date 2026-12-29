@@ -1436,7 +1436,7 @@ private struct AttractionRow: View {
                     .foregroundStyle(
                         isOpen ? AppColor.textPrimary : AppColor.textTertiary
                     )
-                    .lineLimit(isLargeText ? nil : 2)
+                    .lineLimit(isLargeText ? nil : 3)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
 

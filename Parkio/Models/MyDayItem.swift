@@ -62,12 +62,25 @@ enum MyDayItemType: String, Codable, CaseIterable, Identifiable {
     var color: Color {
         switch self {
         case .ride:      return Color.accentColor
-        case .food:      return Color.orange
-        case .show:      return Color.purple
-        case .character: return Color.pink
-        case .shopping:  return Color.indigo
-        case .note:      return Color.yellow
-        case .custom:    return Color.gray
+        case .food:      return AppColor.waitOrange
+        case .show:      return AppColor.purple
+        case .character: return AppColor.pink
+        case .shopping:  return AppColor.indigo
+        case .note:      return AppColor.brandGoldDeep
+        case .custom:    return AppColor.gray
+        }
+    }
+
+    /// The same colour under a white icon, in both modes.
+    var fill: Color {
+        switch self {
+        case .ride:      return AppColor.accentFill
+        case .food:      return Color(hex: "#C24E00")
+        case .show:      return Color(hex: "#9728D0")
+        case .character: return AppColor.pinkFill
+        case .shopping:  return Color(hex: "#5856D6")
+        case .note:      return Color(hex: "#946C00")
+        case .custom:    return AppColor.pinGray
         }
     }
 }
@@ -103,10 +116,10 @@ enum MyDaySection: String, CaseIterable, Hashable {
 
     var color: Color {
         switch self {
-        case .morning:   return Color.orange
-        case .afternoon: return Color.yellow
-        case .evening:   return Color.indigo
-        case .anytime:   return Color.secondary
+        case .morning:   return AppColor.waitOrange
+        case .afternoon: return AppColor.brandGoldDeep
+        case .evening:   return AppColor.indigo
+        case .anytime:   return AppColor.textSecondary
         }
     }
 }

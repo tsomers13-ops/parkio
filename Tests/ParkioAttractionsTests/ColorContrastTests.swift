@@ -67,6 +67,7 @@ final class ColorContrastTests: XCTestCase {
             ("blue", AppColor.blue), ("purple", AppColor.purple), ("pink", AppColor.pink),
             ("brown", AppColor.brown), ("gray", AppColor.gray), ("the app tint", Color.accentColor),
         ]
+        for type in MyDayItemType.allCases { colors.append(("the \(type.label) icon", type.color)) }
         for minutes in [5, 25, 40, 55, 90] { colors.append(("a \(minutes) minute wait", AppColor.waitColor(minutes: minutes))) }
         for dark in [false, true] {
             for (name, color) in colors {
@@ -106,10 +107,24 @@ final class ColorContrastTests: XCTestCase {
             ("successFill", AppColor.successFill), ("pinkFill", AppColor.pinkFill),
         ]
         for park in Park.allCases { fills.append(("\(park.shortName) fill", park.accentFill)) }
+        for type in MyDayItemType.allCases { fills.append(("\(type.label) fill", type.fill)) }
         for (name, fill) in fills {
             let light = rgb(fill, dark: false)
             XCTAssertEqual(light, rgb(fill, dark: true), "\(name) must not change with the mode: the text on it is always white")
             check("white", [1, 1, 1], on: light, name, atLeast: 4.5)
+        }
+    }
+
+    /// The chosen day is a large white number on a circle of the tint; the arrows are the tint on the card.
+    func testCalendarsAreReadable() {
+        var tints: [(String, Color)] = [("the app's calendar", AppColor.calendarTint)]
+        for park in Park.allCases { tints.append(("\(park.shortName)'s calendar", park.calendarTint)) }
+        for dark in [false, true] {
+            for (name, color) in tints {
+                let c = rgb(color, dark: dark), mode = dark ? "dark" : "light"
+                check("white", [1, 1, 1], on: c, "\(name), \(mode)", atLeast: 3)
+                check(name, c, on: rgb(AppColor.card, dark: dark), "card, \(mode)", atLeast: 3)
+            }
         }
     }
 
