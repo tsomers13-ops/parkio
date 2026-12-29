@@ -94,6 +94,7 @@ final class A11yShotUITests: XCTestCase {
         shoot("myday1"); drag(0.8, 0.35); shoot("myday2", audit: false)
         let day = app.descendants(matching: .any).matching(NSPredicate(
             format: "identifier BEGINSWITH 'parkio.plan.day.2'")).firstMatch
+        for _ in 0..<4 where !(day.exists && day.isHittable) { drag(0.4, 0.8) }
         if tap(day, "planned day") { sleep(4); shoot("planned1"); drag(0.8, 0.35); shoot("planned2", audit: false) }
         tap(el("parkio.myday.add"), "add"); sleep(2); shoot("additem")
         app.terminate()
