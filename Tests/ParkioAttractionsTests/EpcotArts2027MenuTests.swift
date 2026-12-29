@@ -123,7 +123,7 @@ final class EpcotArts2027MenuTests: XCTestCase {
 
     func testEveryFilterFindsSomething() {
         XCTAssertEqual(festival.filters, FestivalFilter.allCases)
-        XCTAssertEqual(FestivalFilter.trail.title(at: festival), "Colorful Cuisine")
+        XCTAssertEqual(FestivalFilter.trail.title(at: festival), "Cuisine Walk")
         XCTAssertEqual(festival.contentsLabel, "Food & drink")
     }
 }

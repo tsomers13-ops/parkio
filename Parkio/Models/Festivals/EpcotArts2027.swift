@@ -23,7 +23,7 @@ extension Festival {
         booths: EpcotArts2027.booths,
         menuNote: "Menus and prices from Disney, read December 29, 2026, and can change. Two prices for a beer or cider are for a small and a large pour.",
         trail: FestivalTrail(
-            name: "Colorful Cuisine",
+            name: "Cuisine Walk",
             mark: "🎨",
             spokenMark: "Wonderful Walk of Colorful Cuisine item",
             summary: "Wonderful Walk of Colorful Cuisine: buy any five 🎨 items, then redeem your stamped passport at Deco Delights.",
