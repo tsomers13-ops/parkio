@@ -109,7 +109,7 @@ final class A11yShotUITests: XCTestCase {
         let menu = el("parkio.plan.dayMenu")
         if menu.exists { menu.tap(); sleep(1); shoot("daymenu", audit: false) }
         let day = app.descendants(matching: .any).matching(NSPredicate(
-            format: "identifier BEGINSWITH 'parkio.plan.day.2' OR (elementType == 9 AND label ENDSWITH 'Magic Kingdom' AND label CONTAINS ', ')")).firstMatch
+            format: "identifier BEGINSWITH 'parkio.plan.day.2' OR (elementType == 9 AND label ENDSWITH ', MK' AND label CONTAINS ', ')")).firstMatch
         if tap(day, "planned day") { sleep(4); shoot("planned1"); drag(0.8, 0.35); shoot("planned2", audit: false) }
         tap(el("parkio.myday.add"), "add"); sleep(2); shoot("additem")
         app.terminate()
