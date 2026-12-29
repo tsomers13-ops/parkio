@@ -69,7 +69,7 @@ final class LargeTextUITests: XCTestCase {
     }
 
     func testMyDayFitsTheScreen() {
-        launch()
+        launch(["-parkio-myday-file", "large-text-\(UUID().uuidString)"])
         app.tabBars.buttons["My Day"].tap()
         assertOnScreen(element("parkio.plan.addDay"), "Plan a day")
         let title = app.staticTexts["Build your day"]
@@ -78,6 +78,18 @@ final class LargeTextUITests: XCTestCase {
         let add = app.buttons["Add Your First Item"]
         scroll(to: add, "Add Your First Item")
         assertOnScreen(add, "Add Your First Item")
+
+        // A planned day is a list, and the day buttons are its first row.
+        let addDay = element("parkio.plan.addDay")
+        for _ in 0..<5 where !(addDay.exists && addDay.isHittable) { app.swipeDown() }
+        addDay.tap()
+        let save = element("parkio.plan.saveDate")
+        XCTAssertTrue(save.waitForExistence(timeout: timeout))
+        save.tap()
+        XCTAssertTrue(element("parkio.plan.title").waitForExistence(timeout: timeout))
+        assertOnScreen(addDay, "Plan a day, above a planned day")
+        XCTAssertGreaterThan(addDay.frame.width, 200, "Plan a day has lost its words")
+        XCTAssertLessThan(addDay.frame.height, 130, "Plan a day is squeezed")
     }
 
     func testTheRideListFitsTheScreenAndItsAddButtonWorks() {
