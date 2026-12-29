@@ -1,7 +1,7 @@
 import XCTest
 
 /// Only on this branch: prints small screenshots to the log so the new rows can be looked at.
-final class ShotsUITests: XCTestCase {
+final class FoodShotUITests: XCTestCase {
     private var app: XCUIApplication!
 
     private func shoot(_ name: String) {
@@ -18,38 +18,20 @@ final class ShotsUITests: XCTestCase {
     private func el(_ id: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: id).firstMatch }
     private func tap(_ e: XCUIElement) { _ = e.waitForExistence(timeout: 20); e.tap() }
 
-    private func add(_ kind: String, _ name: String, button: String) {
-        tap(el(button))
-        if kind != "Ride" { tap(app.buttons[kind].firstMatch) }
-        tap(el("parkio.myday.select"))
-        tap(app.searchFields.firstMatch)
-        app.searchFields.firstMatch.typeText(name)
-        tap(el("parkio.plan.choice"))
-        if name == "Matterhorn" { shoot("5-addsheet") }
-        tap(app.navigationBars.buttons["Add"].firstMatch)
-    }
-
-    func testShots() {
+    func testShipToShore() {
         app = XCUIApplication()
         app.launchArguments += ["-parkio-uitests", "-parkio-suppress-location", "-parkio-stub-showtimes",
                                 "-com.disneytracker.lastActiveParkId", "disneyland", "-hasSeenSmartExplanation", "YES"]
         app.launch()
         app.tabBars.buttons["My Day"].tap()
-        add("Ride", "Space Mountain", button: "parkio.myday.add")
-        add("Ride", "Matterhorn", button: "parkio.myday.add")
-        add("Food & Drink", "Carnation", button: "parkio.myday.add")
-        shoot("1-today")
-        app.buttons["Log Space Mountain"].firstMatch.tap()
-        shoot("2-logged")
-        app.swipeDown()
-        tap(el("parkio.plan.addDay"))
-        shoot("6-datesheet")
-        tap(el("parkio.plan.saveDate"))
-        tap(el("parkio.plan.browse"))
-        let row = app.descendants(matching: .any).matching(identifier: "parkio.plan.browseRow").firstMatch
-        tap(row)
-        shoot("3-browse")
-        tap(app.navigationBars.buttons["Done"].firstMatch)
-        shoot("4-planned")
+        tap(el("parkio.plan.addDay")); tap(el("parkio.plan.saveDate")); tap(el("parkio.plan.browse"))
+        tap(app.segmentedControls.buttons["Food"].firstMatch)
+        tap(app.searchFields.firstMatch)
+        app.searchFields.firstMatch.typeText("Ship to Shore")
+        let row = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == 'parkio.plan.browseRow' AND label == 'Ship to Shore Marketplace'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 20))
+        row.tap()
+        shoot("food")
     }
 }

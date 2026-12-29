@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: log-${{ github.workflow }}-${{ github.ref }}
+  group: food-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 # `swift test` is not run. ParkioTools' Package.swift has no `Parkio` target,
@@ -24,8 +24,8 @@ concurrency:
 # so `swift test` does not compile. Those tests still run under the Xcode job.
 
 jobs:
-  shots:
-    name: Look at the rows
+  unit:
+    name: All unit tests
     runs-on: macos-26
     timeout-minutes: 100
     steps:
@@ -48,11 +48,11 @@ jobs:
           xcrun simctl install booted "$(app "$dd")"
           xcrun simctl privacy booted grant location HHCQ35BDZY
           xcrun simctl location booted set 28.3747,-81.5494
-          run "$dd" -only-testing:ParkioUITests/ShotsUITests -only-testing:ParkioTests/MyDayRideLogTests | tee out.txt
+          run "$dd" -only-testing:ParkioTests | tee out.txt
           grep -q "TEST EXECUTE SUCCEEDED" out.txt
 
-  a:
-    name: All unit tests and planning screens
+  ui:
+    name: Food and planning screens
     runs-on: macos-26
     timeout-minutes: 100
     steps:
@@ -75,60 +75,6 @@ jobs:
           xcrun simctl install booted "$(app "$dd")"
           xcrun simctl privacy booted grant location HHCQ35BDZY
           xcrun simctl location booted set 28.3747,-81.5494
-          run "$dd" -only-testing:ParkioTests -only-testing:ParkioUITests/PlanTripUITests | tee out.txt
-          grep -q "TEST EXECUTE SUCCEEDED" out.txt
-
-  b:
-    name: My Day, visits and ratings screens
-    runs-on: macos-26
-    timeout-minutes: 100
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - run: |
-          set -uo pipefail
-          sudo xcode-select -s /Applications/Xcode_26.6.app
-          udid="$(xcrun simctl list devices available | awk '/-- iOS 26.5 --/{r=1;next} /-- /{r=0} r && /iPhone 17 \(/{if(match($0,/\([A-Fa-f0-9-]+\)/)){print substr($0,RSTART+1,RLENGTH-2);exit}}')"
-          dest="platform=iOS Simulator,id=$udid"
-          xcrun simctl boot "$udid" || true
-          xcrun simctl bootstatus "$udid" -b
-          dd="$RUNNER_TEMP/dd"
-          build() { (cd "$1" && xcodebuild build-for-testing -quiet -project Parkio.xcodeproj -scheme Parkio -destination "$dest" -derivedDataPath "$2" CODE_SIGNING_ALLOWED=NO); }
-          run() { local d="$1"; shift; xcodebuild test-without-building -xctestrun "$(find "$d" -name '*.xctestrun' | head -1)" -destination "$dest" "$@" 2>&1 | grep -E "Test Case .*(passed|failed|skipped)|error:|Executed|TEST EXECUTE|^SHOT" || true; }
-          app() { find "$1" -path '*Debug-iphonesimulator/Parkio.app' -type d | head -1; }
-          build . "$dd" || exit 1
-          xcrun simctl install booted "$(app "$dd")"
-          xcrun simctl privacy booted grant location HHCQ35BDZY
-          xcrun simctl location booted set 28.3747,-81.5494
-          run "$dd" -only-testing:ParkioUITests/ShowtimesMyDayUITests -only-testing:ParkioUITests/LogParkDayUITests -only-testing:ParkioUITests/RatingsAndTogglesUITests | tee out.txt
-          grep -q "TEST EXECUTE SUCCEEDED" out.txt
-
-  c:
-    name: Map screens
-    runs-on: macos-26
-    timeout-minutes: 100
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - run: |
-          set -uo pipefail
-          sudo xcode-select -s /Applications/Xcode_26.6.app
-          udid="$(xcrun simctl list devices available | awk '/-- iOS 26.5 --/{r=1;next} /-- /{r=0} r && /iPhone 17 \(/{if(match($0,/\([A-Fa-f0-9-]+\)/)){print substr($0,RSTART+1,RLENGTH-2);exit}}')"
-          dest="platform=iOS Simulator,id=$udid"
-          xcrun simctl boot "$udid" || true
-          xcrun simctl bootstatus "$udid" -b
-          dd="$RUNNER_TEMP/dd"
-          build() { (cd "$1" && xcodebuild build-for-testing -quiet -project Parkio.xcodeproj -scheme Parkio -destination "$dest" -derivedDataPath "$2" CODE_SIGNING_ALLOWED=NO); }
-          run() { local d="$1"; shift; xcodebuild test-without-building -xctestrun "$(find "$d" -name '*.xctestrun' | head -1)" -destination "$dest" "$@" 2>&1 | grep -E "Test Case .*(passed|failed|skipped)|error:|Executed|TEST EXECUTE|^SHOT" || true; }
-          app() { find "$1" -path '*Debug-iphonesimulator/Parkio.app' -type d | head -1; }
-          build . "$dd" || exit 1
-          xcrun simctl install booted "$(app "$dd")"
-          xcrun simctl privacy booted grant location HHCQ35BDZY
-          xcrun simctl location booted set 28.3747,-81.5494
-          run "$dd" -only-testing:ParkioUITests/EpcotMapUITests -only-testing:ParkioUITests/EpcotDiningSheetUITests -only-testing:ParkioUITests/EpcotFestivalNearbyCardsUITests -only-testing:ParkioUITests/MapSearchUITests -only-testing:ParkioUITests/MapScreenshotUITests | tee out.txt
+          run "$dd" -only-testing:ParkioUITests/PlanTripUITests/testTheRidePickerHasNoRestaurantsAndFoodHasThem -only-testing:ParkioUITests/FoodShotUITests -only-testing:ParkioUITests/DiningServiceFilterUITests | tee out.txt
           grep -q "TEST EXECUTE SUCCEEDED" out.txt
 
