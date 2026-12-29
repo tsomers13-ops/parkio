@@ -47,6 +47,7 @@ struct LogParkDaySheet: View {
                         in: ...Date(),
                         displayedComponents: [.date]
                     )
+                    .tint(AppColor.calendarTint)
                 }
 
                 if outcome == .alreadyLogged {

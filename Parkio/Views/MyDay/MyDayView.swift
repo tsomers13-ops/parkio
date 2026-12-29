@@ -1724,7 +1724,7 @@ private struct TypeSelectionButton: View {
                     .foregroundStyle(isSelected ? .white : type.color)
                     .frame(width: 44, height: 44)
                     .background(
-                        isSelected ? type.color : type.color.opacity(0.12),
+                        isSelected ? type.fill : type.color.opacity(0.12),
                         in: RoundedRectangle(cornerRadius: 12, style: .continuous)
                     )
 

@@ -255,7 +255,7 @@ private struct ConfirmLogView: View {
                 )
                 .datePickerStyle(.compact)
                 .labelsHidden()
-                .tint(accentColor)
+                .tint(park.calendarTint)
             }
             .padding(AppSpacing.cardPadding)
             .background(AppColor.card)

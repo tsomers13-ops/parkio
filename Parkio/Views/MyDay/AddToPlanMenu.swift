@@ -140,6 +140,7 @@ struct PlanDayPickerSheet: View {
                            in: Calendar.current.startOfDay(for: MyDayClock.now)...,
                            displayedComponents: .date)
                     .datePickerStyle(.graphical)
+                    .tint(AppColor.calendarTint)
                     .accessibilityIdentifier("parkio.plan.datePicker")
             }
             .navigationTitle(title)

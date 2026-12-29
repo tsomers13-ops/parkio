@@ -272,11 +272,15 @@ struct RideDetailView: View {
                             displayedComponents: [.date, .hourAndMinute]
                         )
                         .datePickerStyle(.graphical)
-                        .tint(accentColor)
+                        .tint(Park(rawValue: ride.park)?.calendarTint ?? AppColor.calendarTint)
 
                         Button(action: logDate) {
-                            Label("Add date", systemImage: "plus.circle.fill")
-                                .frame(maxWidth: .infinity)
+                            // Not a Label: a list colours a Label's icon like a link, not like the button's words.
+                            HStack(spacing: AppSpacing.sm) {
+                                Image(systemName: "plus.circle.fill").accessibilityHidden(true)
+                                Text("Add date")
+                            }
+                            .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(accentFill)
