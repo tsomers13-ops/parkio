@@ -253,7 +253,7 @@ struct AttractionsListView: View {
         }
 
         // Open-only filter
-        let afterOpenOnly = openOnly
+        let afterOpenOnly = filtersToOpen
             ? searched.filter { liveMap[$0.id]?.status.isRideable == true }
             : searched
 
@@ -520,6 +520,10 @@ struct AttractionsListView: View {
         }
     }
 
+    /// "Open only" as it applies to the chosen category. Restaurants have no live status, so
+    /// Dining doesn't offer the chip, and one left on from another category is ignored there.
+    private var filtersToOpen: Bool { openOnly && categoryFilter != .dining }
+
     // MARK: - Empty state helpers (cheap — no ViewModel access)
 
     private var emptyTitle: String {
@@ -527,15 +531,15 @@ struct AttractionsListView: View {
         if categoryFilter == .dining && diningServiceFilter != .all {
             return "No \(diningServiceFilter.title.lowercased())"
         }
-        if openOnly && categoryFilter != .all { return "No open \(categoryFilter.rawValue.lowercased())" }
-        if openOnly             { return "No open attractions" }
+        if filtersToOpen && categoryFilter != .all { return "No open \(categoryFilter.rawValue.lowercased())" }
+        if filtersToOpen             { return "No open attractions" }
         if categoryFilter != .all { return "No \(categoryFilter.rawValue.lowercased()) listed" }
         return "No attractions"
     }
 
     private var emptySubtitle: String {
         let hasSearch = !searchText.isEmpty
-        if hasSearch && openOnly {
+        if hasSearch && filtersToOpen {
             return "No open attractions match \"\(searchText)\". Try clearing the search or filters."
         }
         if hasSearch && categoryFilter == .dining && diningServiceFilter != .all {
@@ -547,7 +551,7 @@ struct AttractionsListView: View {
         if categoryFilter == .dining && diningServiceFilter != .all {
             return "Switch the service filter to All to see every dining venue."
         }
-        if openOnly {
+        if filtersToOpen {
             return "Remove the Open Only filter to see all attractions."
         }
         if categoryFilter != .all {
@@ -619,7 +623,7 @@ struct AttractionsListView: View {
             }
         }
         .animation(AppMotion.standard, value: toastMessage)
-        .navigationTitle("All Attractions")
+        .navigationTitle(categoryFilter == .dining ? "Dining" : "All Attractions")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) { sortMenu }
@@ -677,7 +681,7 @@ struct AttractionsListView: View {
 
     private func filterHeader(snap: RenderSnapshot) -> some View {
         VStack(spacing: 0) {
-            filterChipStrip(openCount: snap.openCount, totalRideCount: snap.totalRideCount)
+            filterChipStrip(snap: snap)
                 .padding(.horizontal, AppSpacing.screenEdge)
                 .padding(.vertical, AppSpacing.sm)
 
@@ -688,36 +692,44 @@ struct AttractionsListView: View {
         }
     }
 
-    private func filterChipStrip(openCount: Int, totalRideCount: Int) -> some View {
+    private var openOnlyChip: some View {
+        Button {
+            withAnimation(AppMotion.quick) { openOnly.toggle() }
+            AppHaptic.selection()
+        } label: {
+            HStack(spacing: AppSpacing.xs) {
+                Image(systemName: openOnly ? "checkmark.circle.fill" : "circle")
+                    .font(.caption.weight(.semibold))
+                Text("Open only")
+                    .font(.caption.weight(.semibold))
+            }
+            .foregroundStyle(openOnly ? .white : park.accentColor)
+            .padding(.horizontal, AppSpacing.md)
+            .padding(.vertical, AppSpacing.xs)
+            .background(openOnly ? park.accentFill : park.accentColor.opacity(0.10), in: Capsule())
+            .minimumTapArea()
+        }
+        .buttonStyle(.plain)
+        .animation(AppMotion.quick, value: openOnly)
+        .accessibilityIdentifier("parkio.attractions.openOnly")
+    }
+
+    private func filterChipStrip(snap: RenderSnapshot) -> some View {
         VStack(alignment: .leading, spacing: AppSpacing.xs) {
 
             // Row 1: open count + open-only toggle
             AdaptiveStack(spacing: AppSpacing.sm) {
-                Text("\(openCount) of \(totalRideCount) rides open")
+                Text(categoryFilter == .dining
+                     ? "\(snap.rides.count) \(snap.rides.count == 1 ? "place" : "places")"
+                     : "\(snap.openCount) of \(snap.totalRideCount) rides open")
                     .font(.caption.weight(.medium))
                     .foregroundStyle(AppColor.textSecondary)
                     .monospacedDigit()
+                    .accessibilityIdentifier("parkio.attractions.count")
 
                 AdaptiveSpacer()
 
-                Button {
-                    withAnimation(AppMotion.quick) { openOnly.toggle() }
-                    AppHaptic.selection()
-                } label: {
-                    HStack(spacing: AppSpacing.xs) {
-                        Image(systemName: openOnly ? "checkmark.circle.fill" : "circle")
-                            .font(.caption.weight(.semibold))
-                        Text("Open only")
-                            .font(.caption.weight(.semibold))
-                    }
-                    .foregroundStyle(openOnly ? .white : park.accentColor)
-                    .padding(.horizontal, AppSpacing.md)
-                    .padding(.vertical, AppSpacing.xs)
-                    .background(openOnly ? park.accentFill : park.accentColor.opacity(0.10), in: Capsule())
-                    .minimumTapArea()
-                }
-                .buttonStyle(.plain)
-                .animation(AppMotion.quick, value: openOnly)
+                if categoryFilter != .dining { openOnlyChip }
             }
 
             // Row 2: category selector chips (All / Rides / Shows / Characters)
@@ -750,6 +762,7 @@ struct AttractionsListView: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(selected ? .isSelected : [])
+                        .accessibilityIdentifier("parkio.attractions.category.\(cat.rawValue.lowercased())")
                         .animation(AppMotion.quick, value: selected)
                     }
                 }

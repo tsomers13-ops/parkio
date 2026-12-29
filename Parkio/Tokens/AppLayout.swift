@@ -1,5 +1,5 @@
 // AppLayout.swift — Design token layer
-// The three layout pieces that keep a screen usable at the accessibility text sizes
+// The layout pieces that keep a screen usable at the accessibility text sizes
 // and a small button easy to hit. None of them changes anything at the default size.
 
 import SwiftUI
@@ -113,5 +113,19 @@ extension View {
     /// laying it out, any bigger. Goes on the button's label.
     func minimumTapArea() -> some View {
         contentShape([.interaction, .accessibility], MinimumTapArea())
+    }
+}
+
+// MARK: - Progress track
+
+/// The unfilled part of a progress bar. The fill is drawn on top of it.
+struct ProgressTrack: View {
+    let height: CGFloat
+
+    var body: some View {
+        Capsule()
+            .fill(AppColor.track)
+            .overlay(Capsule().strokeBorder(AppColor.trackEdge, lineWidth: 1))
+            .frame(height: height)
     }
 }

@@ -37,6 +37,7 @@ struct CommunityRatingForm: View {
 
     var body: some View {
         Form {
+            Group {
                 Section {
                     CommunityStarRatingInput(
                         dimension: "Overall",
@@ -106,7 +107,12 @@ struct CommunityRatingForm: View {
                         .fixedSize(horizontal: false, vertical: true)
                     }
                 }
+            }
+            .listRowBackground(AppColor.card)
         }
+        // The app's own page and card colours, not the system's grey.
+        .scrollContentBackground(.hidden)
+        .background(AppColor.background.ignoresSafeArea())
         .accessibilityIdentifier("parkio.community.ratingForm")
         .navigationTitle(isUpdate ? "Update your rating" : "Your rating")
         .navigationBarTitleDisplayMode(.inline)

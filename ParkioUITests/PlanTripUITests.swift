@@ -236,6 +236,39 @@ final class PlanTripUITests: XCTestCase {
         XCTAssertEqual(days.count, 1, "one entry for the planned day")
     }
 
+    /// The row of days is wider than the screen from the third one on, and the day that was
+    /// just planned is the one to see.
+    func testTheRowOfDaysScrollsToTheNewDay() {
+        app.tabBars.buttons["My Day"].tap()
+        let screen = app.windows.firstMatch.frame
+        for months in 0..<3 {
+            tapWhenReady(element("parkio.plan.addDay"), "Plan a day")
+            for _ in 0..<months { tapWhenReady(app.buttons["Next Month"].firstMatch, "Next Month") }
+            if months > 0 {
+                tapWhenReady(app.buttons.matching(NSPredicate(format: "label ENDSWITH ' 15'")).firstMatch, "the 15th")
+            }
+            tapWhenReady(element("parkio.plan.saveDate"), "Plan")
+            let chip = app.buttons.matching(NSPredicate(
+                format: "identifier BEGINSWITH 'parkio.plan.day.2' AND selected == true")).firstMatch
+            XCTAssertTrue(chip.waitForExistence(timeout: timeout), "the new day isn't selected")
+            waitUntilStill(chip)
+            XCTAssertGreaterThanOrEqual(chip.frame.minX, screen.minX, "day \(months + 1) starts off the screen")
+            XCTAssertLessThanOrEqual(chip.frame.maxX, screen.maxX, "day \(months + 1) ends off the screen")
+        }
+    }
+
+    /// Restaurants have no live status, so their list counts places and has no "Open only".
+    func testTheDiningListCountsPlacesNotRides() {
+        openAllAttractions(searching: "Caf")
+        let count = element("parkio.attractions.count")
+        XCTAssertTrue(count.label.hasSuffix("rides open"), "the ride count is gone: \(count.label)")
+        XCTAssertTrue(element("parkio.attractions.openOnly").exists)
+        tapWhenReady(element("parkio.attractions.category.dining"), "Dining")
+        XCTAssertTrue(app.navigationBars["Dining"].waitForExistence(timeout: timeout), "the title still says All Attractions")
+        XCTAssertTrue(count.label.hasSuffix("places") || count.label.hasSuffix("place"), "not a count of places: \(count.label)")
+        XCTAssertFalse(element("parkio.attractions.openOnly").exists)
+    }
+
     /// The next January 6, planned like a real trip, then the app is killed and opened again.
     func testAPlannedJanuary6SurvivesAForceQuit() throws {
         app.terminate()

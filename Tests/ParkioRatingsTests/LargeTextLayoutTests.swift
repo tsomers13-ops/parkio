@@ -78,11 +78,30 @@ final class LargeTextLayoutTests: XCTestCase {
                                         onTapItem: { _ in }, onTapSeeAll: {}, onAddItem: {}))
     }
 
+    /// Ten times and a long name filled more than a screen on Home.
+    func testAShowOnHome() {
+        let times = (1...10).map { Date().addingTimeInterval(Double($0) * 1_800) }
+        let entry = LiveShowEntry(id: "jammitors", name: "JAMMitors", isMeet: false, times: times,
+                                  labels: times.indices.map { "1\($0 % 3):30 PM" })
+        assertFits("a show on Home", maxHeight: 420, ShowEntryRow(entry: entry, park: .epcot, isPreview: true))
+        // The full list still has every time.
+        let width = 375 - 2 * AppSpacing.screenEdge
+        XCTAssertGreaterThan(size(ShowEntryRow(entry: entry, park: .epcot), width: width).height,
+                             size(ShowEntryRow(entry: entry, park: .epcot, isPreview: true), width: width).height + 100)
+    }
+
     func testPlannedDays() throws {
         let tomorrow = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: 1, to: Date()))
         store.addDay(PlanDay(key: PlanDates.key(for: tomorrow), parkId: Park.californiaAdventure.backendId))
-        // Every chip is on the screen, not past its edge: the strip wraps instead of scrolling.
-        assertFits("the day chips", maxHeight: 500, PlanDayStrip(selection: .constant(nil), onAddDay: {}))
+        // The days are one button here, so more of them don't make it taller.
+        let first = store.upcomingDays[0].key
+        assertFits("the day button", maxHeight: 400, PlanDayStrip(selection: .constant(first), onAddDay: {}))
+        let oneDay = size(PlanDayStrip(selection: .constant(first), onAddDay: {}), width: 375).height
+        for offset in 2...5 {
+            let date = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: offset, to: Date()))
+            store.addDay(PlanDay(key: PlanDates.key(for: date), parkId: Park.magicKingdom.backendId))
+        }
+        XCTAssertEqual(size(PlanDayStrip(selection: .constant(first), onAddDay: {}), width: 375).height, oneDay, accuracy: 1)
         assertFits("a planned day", maxHeight: 2_200,
                    PlannedDayCard(day: store.upcomingDays[0], onBrowse: {}, onChangeDate: {}, onDelete: {}))
     }

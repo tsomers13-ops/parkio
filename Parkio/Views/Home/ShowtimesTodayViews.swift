@@ -26,21 +26,32 @@ struct ThemeParksAttribution: View {
 private struct ShowTimeCapsules: View {
     let labels: [String]
     let accent: Color
+    /// How many times to draw at the accessibility text sizes. nil → all.
+    var largeTextLimit: Int? = nil
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         if dynamicTypeSize.isAccessibilitySize {
             // One time and a half fit in a row: wrap instead of cutting the second one.
-            FlowRow(spacing: 6, lineSpacing: 6) { capsules }
+            let shown = Array(labels.prefix(largeTextLimit ?? labels.count))
+            FlowRow(spacing: 6, lineSpacing: 6) {
+                capsules(shown)
+                if shown.count < labels.count {
+                    Text("+\(labels.count - shown.count) more")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(AppColor.textSecondary)
+                        .padding(.vertical, 3)
+                }
+            }
         } else {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) { capsules }
+                HStack(spacing: 6) { capsules(labels) }
             }
         }
     }
 
-    private var capsules: some View {
+    private func capsules(_ labels: [String]) -> some View {
         ForEach(Array(labels.enumerated()), id: \.offset) { _, label in
             Text(label)
                 .font(.caption.weight(.semibold).monospacedDigit())
@@ -94,25 +105,30 @@ private struct ShowAddToMyDayMenu: View {
     }
 }
 
-private struct ShowEntryRow: View {
+struct ShowEntryRow: View {
     let entry: LiveShowEntry
     let park: Park
+    /// On Home: at the accessibility text sizes only the next times are drawn, and the
+    /// full list has them all.
+    var isPreview = false
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private var accent: Color { park.accentColor }
 
     var body: some View {
-        HStack(alignment: .top, spacing: AppSpacing.sm) {
+        // At the accessibility text sizes the add button goes under the times, so the name
+        // gets the whole width and doesn't break inside a word.
+        AdaptiveStack(alignment: .top, spacing: AppSpacing.sm) {
             // The name and times read as one element; the add button is its own.
             VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
+                AdaptiveStack(spacing: 6, stackedSpacing: 0) {
                     Text(entry.mark)
                     Text(entry.name)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(AppColor.textPrimary)
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 }
-                ShowTimeCapsules(labels: entry.labels, accent: accent)
+                ShowTimeCapsules(labels: entry.labels, accent: accent, largeTextLimit: isPreview ? 2 : nil)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
@@ -125,13 +141,17 @@ private struct ShowEntryRow: View {
 
 // MARK: - Home section
 
-/// The next four shows at the selected park, with the times still to come today.
+/// The next four shows (two at the accessibility text sizes) at the selected park, with the times still to come today.
 /// Renders nothing when there is nothing left today or the request failed.
 struct ShowtimesTodaySection: View {
     let park: Park
     var now: Date? = nil
 
     @Environment(LiveShowtimesModel.self) private var live: LiveShowtimesModel?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// Four shows fill several screens at the accessibility text sizes.
+    private var shownCount: Int { dynamicTypeSize.isAccessibilitySize ? 2 : 4 }
 
     var body: some View {
         if let live {
@@ -154,9 +174,9 @@ struct ShowtimesTodaySection: View {
                             }
                             .accessibilityIdentifier("parkio.showtimes.seeAll")
                         }
-                        ForEach(entries.prefix(4)) { entry in
-                            ShowEntryRow(entry: entry, park: park)
-                            if entry.id != entries.prefix(4).last?.id { Divider() }
+                        ForEach(entries.prefix(shownCount)) { entry in
+                            ShowEntryRow(entry: entry, park: park, isPreview: true)
+                            if entry.id != entries.prefix(shownCount).last?.id { Divider() }
                         }
                         ThemeParksAttribution()
                     }

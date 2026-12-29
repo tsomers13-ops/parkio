@@ -107,6 +107,8 @@ enum AppColor {
     static let skeleton   = Color(light: "#E5E5EA", dark: "#3A3A3C")
     /// The unfilled part of a progress bar.
     static let track      = Color(light: "#E5E5EA", dark: "#545458")
+    /// The line around it, which shows how long the bar is while it is still empty.
+    static let trackEdge  = Color(light: "#8E8E93", dark: "#8E8E93")
 
     // ── Text ───────────────────────────────────────────────────────────────────
 

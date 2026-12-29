@@ -131,6 +131,14 @@ final class ColorContrastTests: XCTestCase {
         }
     }
 
+    /// An empty bar is only its track, so its edge has to show how long it is.
+    func testAnEmptyProgressBarIsVisible() {
+        for dark in [false, true] {
+            check("trackEdge", rgb(AppColor.trackEdge, dark: dark), on: rgb(AppColor.card, dark: dark),
+                  "card, \(dark ? "dark" : "light")", atLeast: 3)
+        }
+    }
+
     func testStarsAreVisible() {
         for dark in [false, true] {
             for surface in [AppColor.background, AppColor.card] {
