@@ -36,6 +36,16 @@ final class LargeTextUITests: XCTestCase {
         XCTAssertTrue(element.exists && element.isHittable, "\(what) is missing")
     }
 
+    /// The first of these that can be tapped where the page is, scrolling on until there is one.
+    private func firstHittable(_ query: XCUIElementQuery, scroll: () -> Void) -> XCUIElement? {
+        _ = query.firstMatch.waitForExistence(timeout: 5)
+        for _ in 0..<30 {
+            if query.firstMatch.exists, let hit = query.allElementsBoundByIndex.first(where: \.isHittable) { return hit }
+            scroll()
+        }
+        return nil
+    }
+
     /// Fully between the left and right edges, and not one letter to a line.
     private func assertOnScreen(_ element: XCUIElement, _ what: String,
                                 file: StaticString = #filePath, line: UInt = #line) {
@@ -52,12 +62,7 @@ final class LargeTextUITests: XCTestCase {
         XCTAssertTrue(element("parkio.festival.entertainment").waitForExistence(timeout: timeout))
         // The first booths are far down at this size: fast swipes, then any row on screen.
         let rows = app.descendants(matching: .any).matching(identifier: "parkio.festival.item")
-        var row: XCUIElement?
-        for _ in 0..<30 where row == nil {
-            if rows.firstMatch.exists { row = rows.allElementsBoundByIndex.first(where: \.isHittable) }
-            if row == nil { app.swipeUp(velocity: .fast) }
-        }
-        try XCTUnwrap(row, "no festival item on screen").tap()
+        try XCTUnwrap(firstHittable(rows) { app.swipeUp(velocity: .fast) }, "no festival item on screen").tap()
         XCTAssertTrue(element("parkio.festival.item.screen").waitForExistence(timeout: timeout))
         // The page's own title block, then the controls further down.
         for id in ["wished", "tasted", "favorite"] {
@@ -92,16 +97,17 @@ final class LargeTextUITests: XCTestCase {
         XCTAssertLessThan(addDay.frame.height, 130, "Plan a day is squeezed")
     }
 
-    func testTheRideListFitsTheScreenAndItsAddButtonWorks() {
+    func testTheRideListFitsTheScreenAndItsAddButtonWorks() throws {
         launch(["-com.disneytracker.lastActiveParkId", "magic-kingdom"])
         scroll(to: app.buttons["See All"].firstMatch, "See All")
         app.buttons["See All"].firstMatch.tap()
         let row = element("parkio.attraction.row")
         scroll(to: row, "a ride")
         assertOnScreen(row, "the ride's row")
-        let add = app.descendants(matching: .any).matching(NSPredicate(
-            format: "identifier BEGINSWITH 'parkio.attraction.addToMyDay.'")).firstMatch
-        scroll(to: add, "the add button")
+        // Any ride's button: the first one may have scrolled off the top by the time one shows.
+        let adds = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier BEGINSWITH 'parkio.attraction.addToMyDay.'"))
+        let add = try XCTUnwrap(firstHittable(adds) { drag(up: 0.25) }, "no add button on screen")
         assertOnScreen(add, "the add button")
         add.tap()
         XCTAssertTrue(app.buttons["Add to Today"].firstMatch.waitForExistence(timeout: timeout))
