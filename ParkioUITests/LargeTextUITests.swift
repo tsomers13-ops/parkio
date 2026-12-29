@@ -57,6 +57,7 @@ final class LargeTextUITests: XCTestCase {
 
     private func tapPark(_ name: String) {
         let choice = app.buttons[name].firstMatch
+        if !choice.waitForExistence(timeout: timeout) { for l in app.debugDescription.split(separator: "\n") { print("TREE \(l)") } }
         XCTAssertTrue(choice.waitForExistence(timeout: timeout), "\(name) is not in the park menu")
         choice.tap()
     }
