@@ -114,6 +114,7 @@ struct PlanDayPickerSheet: View {
     @State private var park: Park
     @Environment(\.dismiss) private var dismiss
     @Environment(\.calendarTint) private var calendarTint
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     init(title: String, confirm: String, park fixedPark: Park? = nil, suggestedPark: Park = .magicKingdom,
          initialKey: String? = nil, onSave: @escaping (PlanDay) -> Void) {
@@ -128,14 +129,39 @@ struct PlanDayPickerSheet: View {
         _park = State(initialValue: fixedPark ?? suggestedPark)
     }
 
+    private var parkPicker: some View {
+        Picker("Park", selection: $park) {
+            ForEach(Park.allCases) { Text($0.displayName).tag($0) }
+        }
+        .accessibilityIdentifier("parkio.plan.parkPicker")
+    }
+
+    /// The same menu with the park's name on as many lines as it needs. The system's own
+    /// label stays on one and read "Magi…gdom".
+    private var largeTextParkPicker: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+            Text("Park").accessibilityHidden(true)
+            Menu {
+                Picker("Park", selection: $park) {
+                    ForEach(Park.allCases) { Text($0.displayName).tag($0) }
+                }
+            } label: {
+                HStack {
+                    Text(park.displayName).multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.semibold))
+                }
+            }
+            .accessibilityLabel("Park, \(park.displayName)")
+            .accessibilityIdentifier("parkio.plan.parkPicker")
+        }
+    }
+
     var body: some View {
         NavigationStack {
             Form {
                 if fixedPark == nil {
-                    Picker("Park", selection: $park) {
-                        ForEach(Park.allCases) { Text($0.displayName).tag($0) }
-                    }
-                    .accessibilityIdentifier("parkio.plan.parkPicker")
+                    if dynamicTypeSize.isAccessibilitySize { largeTextParkPicker } else { parkPicker }
                 }
                 DatePicker("Date", selection: $date,
                            in: Calendar.current.startOfDay(for: MyDayClock.now)...,
