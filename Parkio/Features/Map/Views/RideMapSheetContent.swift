@@ -86,6 +86,8 @@ struct RideMapSheetContent: View {
     let marker:        EnrichedMarker?
     let detent:        SheetDetent
     let onLogRide:     () -> Bool
+    /// The ride is already in today's log, so the button offers another ride.
+    var isLoggedToday: Bool = false
     let onDismiss:     () -> Void
     let onExpandSheet: () -> Void
 
@@ -106,6 +108,7 @@ struct RideMapSheetContent: View {
             SheetPeekContent(
                 marker:       marker,
                 onLogRide:    onLogRide,
+                isLoggedToday: isLoggedToday,
                 onDismiss:    onDismiss,
                 onExpand:     onExpandSheet
             )
@@ -113,6 +116,7 @@ struct RideMapSheetContent: View {
             SheetFullContent(
                 marker:       marker,
                 onLogRide:    onLogRide,
+                isLoggedToday: isLoggedToday,
                 onDismiss:    onDismiss,
                 onCollapse:   onExpandSheet
             )
@@ -170,6 +174,7 @@ private struct SheetCollapsedContent: View {
 private struct SheetPeekContent: View {
     let marker:       EnrichedMarker?
     let onLogRide:    () -> Bool
+    var isLoggedToday: Bool = false
     let onDismiss:    () -> Void
     let onExpand:     () -> Void
 
@@ -233,7 +238,7 @@ private struct SheetPeekContent: View {
             // ── Quick log button (rides) / Add to My Day (everything else) ───
             if marker.annotation.category.isRideLike {
                 HStack(spacing: AppSpacing.sm) {
-                    LogRideButton(action: onLogRide)
+                    LogRideButton(isAgain: isLoggedToday, action: onLogRide)
                     AddToPlanMenu(target: PlanTarget(annotation: marker.annotation)) { isPlanned in
                         AddToPlanIcon(isPlanned: isPlanned, color: AppColor.textPrimary)
                             .frame(width: 52, height: 48)
@@ -269,6 +274,7 @@ private struct SheetPeekContent: View {
 private struct SheetFullContent: View {
     let marker:       EnrichedMarker?
     let onLogRide:    () -> Bool
+    var isLoggedToday: Bool = false
     let onDismiss:    () -> Void
     let onCollapse:   () -> Void
 
@@ -316,7 +322,7 @@ private struct SheetFullContent: View {
                     // ── Primary actions ─────────────────────────────────────
                     VStack(spacing: AppSpacing.sm) {
                         if marker.annotation.category.isRideLike {
-                            LogRideButton(action: onLogRide)
+                            LogRideButton(isAgain: isLoggedToday, action: onLogRide)
                         }
                         AddToMyDayButton(annotation: marker.annotation)
                         DirectionsChip(destinationID: marker.annotation.id,
@@ -333,6 +339,7 @@ private struct SheetFullContent: View {
             SheetPeekContent(
                 marker:       nil,
                 onLogRide:    onLogRide,
+                isLoggedToday: isLoggedToday,
                 onDismiss:    onDismiss,
                 onExpand:     {}
             )
@@ -571,7 +578,7 @@ private struct FullHistorySection: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(marker.isRidden ? AppColor.textPrimary : AppColor.textSecondary)
             Text(marker.isRidden
-                 ? "Tap Log Ride to record another"
+                 ? "You can log it again any time"
                  : "Tap Log Ride to track it")
                 .font(.caption)
                 .foregroundStyle(AppColor.textTertiary)
@@ -827,6 +834,8 @@ private struct SingleRiderPill: View {
 /// The confirmation state and haptic only fire when `action()` returns `true`,
 /// so a SwiftData save failure silently does nothing (the parent shows its own alert).
 struct LogRideButton: View {
+    /// Already logged today: the button reads "Log Again", so one ride isn't logged twice by mistake.
+    var isAgain = false
     let action: () -> Bool
 
     @State private var pressed = false
@@ -849,7 +858,7 @@ struct LogRideButton: View {
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: "checkmark.circle.fill")
-                Text(logged ? "Logged ✓" : "Log Ride")
+                Text(logged ? "Logged ✓" : isAgain ? "Log Again" : "Log Ride")
             }
             .font(.subheadline.weight(.semibold))
             .frame(maxWidth: .infinity)
@@ -861,6 +870,7 @@ struct LogRideButton: View {
             .foregroundStyle(logged ? AppColor.success : .white)
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("parkio.map.logRide")
         .scaleEffect(pressed ? 0.97 : 1.0)
         .disabled(logged)
         .animation(AppMotion.quick, value: pressed)

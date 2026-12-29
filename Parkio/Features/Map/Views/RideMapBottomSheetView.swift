@@ -52,6 +52,7 @@ import SwiftData
 struct RideMapBottomSheetView: View {
     @Environment(MapViewModel.self)      private var mapVM
     @Environment(WaitTimeViewModel.self) private var waitTimeVM
+    @Environment(MyDayStore.self)        private var myDayStore
     @Environment(\.modelContext)         private var modelContext
 
     @Query private var allRides: [Ride]
@@ -106,6 +107,8 @@ struct RideMapBottomSheetView: View {
                 marker:       mapVM.selectedEnrichedMarker,
                 detent:       mapVM.sheetDetent,
                 onLogRide:    logSelectedRide,
+                isLoggedToday: mapVM.selectedEnrichedMarker.flatMap(ride(matching:))
+                    .map { MyDayRideLog.isLoggedToday($0) } ?? false,
                 onDismiss:    { mapVM.dismiss() },
                 onExpandSheet: {
                     withAnimation(AppMotion.standard) {
@@ -211,15 +214,11 @@ struct RideMapBottomSheetView: View {
         guard let marker = mapVM.selectedEnrichedMarker,
               let ride   = ride(matching: marker) else { return false }
 
-        let log = RideLog(date: Date())
-        ride.logs.append(log)
-
         do {
-            try modelContext.save()
+            // Today's My Day item for this ride is marked done with it.
+            try MyDayRideLog.logFromMap(ride, store: myDayStore, context: modelContext)
             return true
         } catch {
-            // Undo the appended log — roll back all pending context changes.
-            modelContext.rollback()
             showSaveError = true
             return false
         }
