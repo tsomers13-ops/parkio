@@ -200,6 +200,8 @@ struct PlannedDayCard: View {
                         .font(.subheadline)
                         .foregroundStyle(AppColor.textSecondary)
                 }
+                // Inside the list the date stayed on one line and ended in "…".
+                .fixedSize(horizontal: false, vertical: true)
                 AdaptiveSpacer()
                 options
             }

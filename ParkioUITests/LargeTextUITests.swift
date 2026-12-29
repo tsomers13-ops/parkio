@@ -104,6 +104,11 @@ final class LargeTextUITests: XCTestCase {
         XCTAssertTrue(park.label.contains("EPCOT"), "the park didn't change: \(park.label)")
         save.tap()
         XCTAssertTrue(element("parkio.plan.title").waitForExistence(timeout: timeout))
+        // "Wednesday, December 30" needs two lines, about 65 points each: one line is cut off.
+        let date = element("parkio.plan.title")
+        scroll(to: date, "the planned day's date")
+        XCTAssertGreaterThan(date.frame.height, 100, "the date is cut off after one line")
+        for _ in 0..<3 where !addDay.isHittable { app.swipeDown() }
         assertOnScreen(addDay, "Plan a day, above a planned day")
         XCTAssertGreaterThan(addDay.frame.width, 200, "Plan a day has lost its words")
         XCTAssertLessThan(addDay.frame.height, 130, "Plan a day is squeezed")
