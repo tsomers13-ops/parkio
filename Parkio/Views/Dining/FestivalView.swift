@@ -390,11 +390,13 @@ private struct FestivalShowCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
-            HStack(alignment: .firstTextBaseline) {
+            // The add button goes under the title at the accessibility text sizes: beside it,
+            // "Processional" broke in two.
+            AdaptiveStack(alignment: .firstTextBaseline, stackedSpacing: AppSpacing.xs) {
                 Text(section.title)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(AppColor.textPrimary)
-                Spacer(minLength: 0)
+                AdaptiveSpacer(minLength: 0)
                 // A show whose times are in its description has its add button in
                 // the card header.
                 FestivalAddShowMenu(

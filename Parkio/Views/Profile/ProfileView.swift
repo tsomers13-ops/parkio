@@ -308,7 +308,7 @@ private struct OverallStatsCard: View {
             // Progress bar
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(AppColor.track).frame(height: 10)
+                    ProgressTrack(height: 10)
                     Capsule()
                         .fill(
                             LinearGradient(
@@ -395,7 +395,7 @@ private struct ParkProgressRow: View {
 
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(AppColor.track).frame(height: 5)
+                    ProgressTrack(height: 5)
                     Capsule()
                         .fill(stat.park.accentColor)
                         .frame(width: geo.size.width * stat.completion, height: 5)

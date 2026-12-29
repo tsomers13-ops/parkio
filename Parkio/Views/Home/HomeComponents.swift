@@ -41,9 +41,7 @@ struct HomeStatsCard: View {
             // Progress bar
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(AppColor.track)
-                        .frame(height: 8)
+                    ProgressTrack(height: 8)
                     Capsule()
                         .fill(
                             LinearGradient(

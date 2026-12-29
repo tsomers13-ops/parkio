@@ -95,6 +95,15 @@ final class LargeTextUITests: XCTestCase {
         assertOnScreen(addDay, "Plan a day, above a planned day")
         XCTAssertGreaterThan(addDay.frame.width, 200, "Plan a day has lost its words")
         XCTAssertLessThan(addDay.frame.height, 130, "Plan a day is squeezed")
+
+        // The days are one button with a menu at this size, and it leads back to today.
+        let days = element("parkio.plan.dayMenu")
+        assertOnScreen(days, "the day button")
+        days.tap()
+        let today = app.buttons["Today"].firstMatch
+        XCTAssertTrue(today.waitForExistence(timeout: timeout), "the day menu has no Today")
+        today.tap()
+        scroll(to: title, "today's empty state")
     }
 
     func testTheRideListFitsTheScreenAndItsAddButtonWorks() throws {

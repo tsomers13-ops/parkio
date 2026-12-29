@@ -19,35 +19,86 @@ struct PlanDayStrip: View {
 
     var body: some View {
         if dynamicTypeSize.isAccessibilitySize {
-            // Two chips are wider than the screen here, and nothing showed that the row
-            // scrolled, so "Plan a day" looked cut off. The chips wrap instead, and past
-            // days, which could fill the screen, stay in a row of their own.
+            // A chip per day filled more than a screen here once a few days were planned, so
+            // the days are one button with a menu and the height stays the same.
             VStack(alignment: .leading, spacing: AppSpacing.sm) {
-                FlowRow(spacing: AppSpacing.sm, lineSpacing: AppSpacing.sm) {
-                    comingDays
-                    addDayButton
+                if store.upcomingDays.isEmpty && store.pastDays.isEmpty {
+                    chip("Today", detail: nil, key: nil)
+                } else {
+                    dayMenu
                 }
-                .padding(.horizontal, AppSpacing.screenEdge)
-                if !store.pastDays.isEmpty {
-                    ScrollView(.horizontal) {
-                        HStack(spacing: AppSpacing.sm) { pastDays }
-                            .padding(.horizontal, AppSpacing.screenEdge)
-                    }
-                }
+                addDayButton
             }
+            .padding(.horizontal, AppSpacing.screenEdge)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, AppSpacing.xs)
         } else {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: AppSpacing.sm) {
-                    comingDays
-                    addDayButton
-                    pastDays
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: AppSpacing.sm) {
+                        comingDays
+                        addDayButton
+                        pastDays
+                    }
+                    .padding(.horizontal, AppSpacing.screenEdge)
                 }
-                .padding(.horizontal, AppSpacing.screenEdge)
+                // A day that was just planned can be past the edge: bring its chip in.
+                .onAppear { proxy.scrollTo(chipID(shownKey), anchor: .center) }
+                .onChange(of: shownKey) { _, key in
+                    withAnimation(AppMotion.standard) { proxy.scrollTo(chipID(key), anchor: .center) }
+                }
             }
             .padding(.vertical, AppSpacing.xs)
         }
+    }
+
+    private func chipID(_ key: String?) -> String { "parkio.plan.day.\(key ?? "today")" }
+
+    /// Every day in one button, for the accessibility text sizes. It shows the chosen day.
+    private var dayMenu: some View {
+        let shown = store.day(shownKey)
+        let title = shown?.shortLabel ?? "Today"
+        let detail = shown.map { $0.key < MyDayStore.todayKey ? "Past" : $0.park.shortName }
+        return Menu {
+            menuItem("Today", key: nil)
+            ForEach(store.upcomingDays) { day in
+                menuItem("\(day.shortLabel), \(day.park.shortName)", key: day.key)
+            }
+            if !store.pastDays.isEmpty {
+                Section("Past") {
+                    ForEach(store.pastDays) { day in
+                        menuItem("\(day.shortLabel), \(day.park.shortName)", key: day.key)
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: AppSpacing.sm) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(title).font(.subheadline.weight(.semibold))
+                    if let detail { Text(detail).font(.caption) }
+                }
+                Image(systemName: "chevron.down").font(.caption.weight(.bold))
+            }
+            .multilineTextAlignment(.leading)
+            .foregroundStyle(.white)
+            .padding(.vertical, AppSpacing.xs)
+            .padding(.horizontal, AppSpacing.md)
+            .frame(minHeight: 44)
+            .background(accentFill, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        }
+        .accessibilityLabel([title, detail].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityHint("Choose a day")
+        .accessibilityIdentifier("parkio.plan.dayMenu")
+    }
+
+    private func menuItem(_ title: String, key: String?) -> some View {
+        Button {
+            withAnimation(AppMotion.standard) { selection = key }
+            AppHaptic.selection()
+        } label: {
+            if shownKey == key { Label(title, systemImage: "checkmark") } else { Text(title) }
+        }
+        .accessibilityIdentifier(chipID(key))
     }
 
     @ViewBuilder
@@ -111,7 +162,8 @@ struct PlanDayStrip: View {
         .buttonStyle(.plain)
         .accessibilityLabel([title, detail].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .accessibilityIdentifier(key.map { "parkio.plan.day.\($0)" } ?? "parkio.plan.day.today")
+        .accessibilityIdentifier(chipID(key))
+        .id(chipID(key))
     }
 }
 
