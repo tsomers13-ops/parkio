@@ -57,9 +57,9 @@ extension Color {
     /// This colour with `amount` of another in it (0 to 1), in sRGB.
     func mixed(with other: Color, by amount: Double) -> Color {
         func rgb(_ color: Color, _ trait: UITraitCollection) -> [CGFloat] {
-            var c = [CGFloat](repeating: 0, count: 4)
-            UIColor(color).resolvedColor(with: trait).getRed(&c[0], green: &c[1], blue: &c[2], alpha: &c[3])
-            return c
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            UIColor(color).resolvedColor(with: trait).getRed(&r, green: &g, blue: &b, alpha: &a)
+            return [r, g, b, a]
         }
         return Color(UIColor { trait in
             let a = rgb(self, trait), b = rgb(other, trait), t = CGFloat(amount)
