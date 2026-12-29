@@ -968,44 +968,69 @@ private struct HomeFirstLaunchCard: View {
     let onGetStarted: () -> Void
     let onDismiss: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
-        HStack(alignment: .center, spacing: AppSpacing.md) {
-            Image(systemName: "hand.wave.fill")
-                .font(.title3)
-                .foregroundStyle(park.accentColor)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Welcome to Parkio!")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(AppColor.textPrimary)
-                Button(action: onGetStarted) {
-                    Text("Browse attractions to log your first ride.")
-                        .font(.caption)
-                        .foregroundStyle(park.accentColor)
-                        .underline()
-                        .multilineTextAlignment(.leading)
-                        .minimumTapArea()
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                // Between the hand and the cross, "Welcome" broke in two.
+                VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                    HStack {
+                        hand
+                        Spacer(minLength: 0)
+                        closeButton
+                    }
+                    words
                 }
-                .buttonStyle(.plain)
+            } else {
+                HStack(alignment: .center, spacing: AppSpacing.md) {
+                    hand
+                    words
+                    Spacer(minLength: 0)
+                    closeButton
+                }
             }
-
-            Spacer(minLength: 0)
-
-            Button(action: onDismiss) {
-                Image(systemName: "xmark")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(AppColor.textTertiary)
-                    .padding(AppSpacing.xs)
-                    .minimumTapArea()
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Dismiss")
-            .accessibilityIdentifier("parkio.home.welcome.dismiss")
         }
         .padding(AppSpacing.cardPadding)
         .background(AppColor.card)
         .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg))
         .shadow(color: .black.opacity(0.06), radius: 6, x: 0, y: 2)
+    }
+
+    private var hand: some View {
+        Image(systemName: "hand.wave.fill")
+            .font(.title3)
+            .foregroundStyle(park.accentColor)
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Welcome to Parkio!")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(AppColor.textPrimary)
+            Button(action: onGetStarted) {
+                Text("Browse attractions to log your first ride.")
+                    .font(.caption)
+                    .foregroundStyle(park.accentColor)
+                    .underline()
+                    .multilineTextAlignment(.leading)
+                    .minimumTapArea()
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var closeButton: some View {
+        Button(action: onDismiss) {
+            Image(systemName: "xmark")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(AppColor.textTertiary)
+                .padding(AppSpacing.xs)
+                .minimumTapArea()
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Dismiss")
+        .accessibilityIdentifier("parkio.home.welcome.dismiss")
     }
 }
 

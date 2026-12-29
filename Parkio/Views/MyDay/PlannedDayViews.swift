@@ -188,7 +188,9 @@ struct PlannedDayCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
-            HStack(alignment: .top) {
+            // The options go under the date at the accessibility text sizes: beside them,
+            // "Wednesday" broke in two.
+            AdaptiveStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(day.longLabel)
                         .font(.headline)
@@ -198,7 +200,7 @@ struct PlannedDayCard: View {
                         .font(.subheadline)
                         .foregroundStyle(AppColor.textSecondary)
                 }
-                Spacer()
+                AdaptiveSpacer()
                 options
             }
 

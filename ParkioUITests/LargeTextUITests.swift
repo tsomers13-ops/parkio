@@ -55,6 +55,12 @@ final class LargeTextUITests: XCTestCase {
         XCTAssertLessThanOrEqual(frame.maxX, screen.maxX + 1, "\(what) is cut off on the right", file: file, line: line)
     }
 
+    private func tapPark(_ name: String) {
+        let choice = app.buttons[name].firstMatch
+        XCTAssertTrue(choice.waitForExistence(timeout: timeout), "\(name) is not in the park menu")
+        choice.tap()
+    }
+
     func testTheFestivalItemPageFitsTheScreen() throws {
         launch(["-parkio-sample-festival", "-parkio-select-epcot"])
         scroll(to: element("parkio.festival.homeCard"), "the festival card")
@@ -90,6 +96,12 @@ final class LargeTextUITests: XCTestCase {
         addDay.tap()
         let save = element("parkio.plan.saveDate")
         XCTAssertTrue(save.waitForExistence(timeout: timeout))
+        // The park is written out, not "Magi…gdom", and can be changed.
+        let park = element("parkio.plan.parkPicker")
+        assertOnScreen(park, "the park")
+        park.tap()
+        tapPark("EPCOT")
+        XCTAssertTrue(park.label.contains("EPCOT"), "the park didn't change: \(park.label)")
         save.tap()
         XCTAssertTrue(element("parkio.plan.title").waitForExistence(timeout: timeout))
         assertOnScreen(addDay, "Plan a day, above a planned day")

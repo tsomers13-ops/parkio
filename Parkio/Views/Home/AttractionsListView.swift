@@ -643,7 +643,7 @@ struct AttractionsListView: View {
                 .font(.body)
                 .foregroundStyle(AppColor.textTertiary)
 
-            TextField("Search attractions", text: $searchText)
+            TextField(categoryFilter == .dining ? "Search dining" : "Search attractions", text: $searchText)
                 .font(.body)
                 .foregroundStyle(AppColor.textPrimary)
                 .tint(park.accentColor)
