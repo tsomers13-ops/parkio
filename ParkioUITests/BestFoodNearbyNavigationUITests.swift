@@ -69,7 +69,18 @@ final class BestFoodNearbyNavigationUITests: XCTestCase {
 
         // 4 — and it is a real dining detail: the private journal section is
         // part of the canonical screen, so its presence rules out a stub.
-        XCTAssertTrue(app.staticTexts["Your private notes"].waitForExistence(timeout: timeout),
+        //
+        // The section sits below the ratings and the recommendation in a lazy
+        // list. A venue with per-category ratings (L'Artisan des Glaces) puts its
+        // header at the very bottom edge of the sheet, so scroll to it first
+        // (bounded) instead of assuming it is already on screen.
+        let notes = app.staticTexts["Your private notes"]
+        var detailSwipes = 0
+        while !(notes.exists && notes.isHittable) && detailSwipes < 4 {
+            app.swipeUp()
+            detailSwipes += 1
+        }
+        XCTAssertTrue(notes.waitForExistence(timeout: timeout),
                       "Detail is missing the canonical private journal section")
 
         // 5 — dismiss returns to Home with the card still there.
