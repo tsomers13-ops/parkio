@@ -29,3 +29,4 @@ jobs:
           xcrun simctl privacy booted grant location HHCQ35BDZY
           xcrun simctl location booted set 28.3747,-81.5494
           xcodebuild test-without-building -xctestrun "$xt" -destination "$dest" -only-testing:ParkioUITests/PlanTripUITests/testPlanADayWithARideFoodAndAShow -test-iterations 8 2>&1 | grep -E "Test Case .*(passed|failed|skipped)|error:|Executed|TEST EXECUTE" || true
+# retry 0428
