@@ -283,7 +283,14 @@ final class PlanTripUITests: XCTestCase {
         // Short drags that stop dead: a swipe's momentum can carry the row past the screen.
         let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.80))
         let to   = app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.40))
-        for _ in 0..<20 where !(row.exists && row.isHittable) {
+        // A row the list has made but not scrolled in yet exists, and asking whether that one is
+        // hittable ends the test ("Activation point invalid"). So first: is it on the screen?
+        let screen = app.windows.firstMatch.frame.insetBy(dx: 0, dy: 40)
+        func isOnScreen() -> Bool {
+            guard row.exists, let frame = (try? row.snapshot())?.frame, !frame.isEmpty else { return false }
+            return screen.contains(CGPoint(x: frame.midX, y: frame.midY)) && row.isHittable
+        }
+        for _ in 0..<20 where !isOnScreen() {
             from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .fast, thenHoldForDuration: 0.2)
         }
         tapWhenReady(row, name)
