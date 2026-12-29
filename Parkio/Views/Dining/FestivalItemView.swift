@@ -122,8 +122,7 @@ struct FestivalItemView: View {
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(AppColor.textPrimary)
 
-            // Wraps: in one line, four tags at the largest text size were wider than the
-            // screen and pushed the whole page off its left edge.
+            // Wraps: four tags in one line leave each a few letters wide at large text sizes.
             FlowRow(spacing: 6) {
                 tag(item.isDrink ? "Drink" : "Food", color: AppColor.gray)
                 if item.plantBased { tag("Plant-based", color: AppColor.success) }
