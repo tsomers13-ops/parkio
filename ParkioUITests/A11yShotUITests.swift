@@ -73,7 +73,9 @@ final class A11yShotUITests: XCTestCase {
         shoot("food1"); drag(0.8, 0.3); shoot("food2", audit: false)
         let row = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'parkio.dining.venueRow.'")).firstMatch
         if tap(row, "venue row") {
-            sleep(4); for p in 1...4 { shoot("restaurant\(p)", audit: p < 3); drag(0.8, 0.25) }
+            sleep(4); for p in 1...2 { shoot("restaurant\(p)", audit: p < 3); drag(0.8, 0.25) }
+            for _ in 0..<6 where !(el("parkio.rating.details").exists && el("parkio.rating.details").isHittable) { drag(0.4, 0.7) }
+            if tap(el("parkio.rating.details"), "rate") { sleep(2); shoot("rateform", audit: false) }
         }
     }
 
@@ -87,14 +89,27 @@ final class A11yShotUITests: XCTestCase {
         }
         tap(el("parkio.myday.log"), "log")
         tap(el("parkio.plan.addDay"), "Plan a day"); tap(el("parkio.plan.saveDate"), "Plan")
+        for months in 1...2 {
+            tap(el("parkio.plan.addDay"), "Plan a day"); for _ in 0..<months { tap(app.buttons["Next Month"].firstMatch, "Next Month") }
+            tap(app.buttons.matching(NSPredicate(format: "label ENDSWITH ' 15'")).firstMatch, "the 15th")
+            tap(el("parkio.plan.saveDate"), "Plan"); sleep(1)
+        }
+        shoot("chips3", audit: false)
         tap(el("parkio.plan.browse"), "browse"); sleep(2)
         tap(app.descendants(matching: .any).matching(identifier: "parkio.plan.browseRow").firstMatch, "browse row"); sleep(1)
         tap(app.navigationBars.buttons["Done"].firstMatch, "Done")
         launch(); sleep(5); app.tabBars.buttons["My Day"].tap()
         shoot("myday1"); drag(0.8, 0.35); shoot("myday2", audit: false)
+        for _ in 0..<4 where !(el("parkio.plan.addDay").exists && el("parkio.plan.addDay").isHittable) { drag(0.4, 0.8) }
+        tap(el("parkio.plan.addDay"), "Plan a day"); sleep(2); shoot("dayplan1", audit: false)
+        drag(0.8, 0.4); shoot("dayplan2", audit: false)
+        let later = app.buttons.matching(NSPredicate(format: "label ENDSWITH ' 31'")).firstMatch
+        if tap(later, "the 31st") { sleep(1); shoot("dayplan3", audit: false) }
+        tap(app.navigationBars.buttons["Cancel"].firstMatch, "Cancel"); sleep(1)
+        let menu = el("parkio.plan.dayMenu")
+        if menu.exists { menu.tap(); sleep(1); shoot("daymenu", audit: false) }
         let day = app.descendants(matching: .any).matching(NSPredicate(
-            format: "identifier BEGINSWITH 'parkio.plan.day.2'")).firstMatch
-        for _ in 0..<4 where !(day.exists && day.isHittable) { drag(0.4, 0.8) }
+            format: "identifier BEGINSWITH 'parkio.plan.day.2' OR (elementType == 9 AND label ENDSWITH 'Magic Kingdom' AND label CONTAINS ', ')")).firstMatch
         if tap(day, "planned day") { sleep(4); shoot("planned1"); drag(0.8, 0.35); shoot("planned2", audit: false) }
         tap(el("parkio.myday.add"), "add"); sleep(2); shoot("additem")
         app.terminate()
