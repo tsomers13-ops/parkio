@@ -145,8 +145,17 @@ struct EnrichedMarker: Identifiable {
         return mins == 0 ? "✓" : "\(mins)"
     }
 
-    /// Color applied to the marker pill/badge.
+    /// Fill of the pin.
     var markerColor: Color {
+        if let live = liveState {
+            if !live.status.isRideable { return AppColor.pinClosed }
+            if let mins = live.waitMinutes { return AppColor.waitFill(minutes: mins) }
+        }
+        return AppColor.pinGray
+    }
+
+    /// The same state written out as words.
+    var labelColor: Color {
         if let live = liveState {
             if !live.status.isRideable { return AppColor.textTertiary }
             if let mins = live.waitMinutes { return AppColor.waitColor(minutes: mins) }

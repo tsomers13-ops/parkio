@@ -108,10 +108,10 @@ private struct NearbyRideCard: View {
                 // Rideable but no wait time in feed
                 Text("Open")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Color.green)
+                    .foregroundStyle(AppColor.success)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
-                    .background(Color.green.opacity(0.12), in: Capsule())
+                    .background(AppColor.success.opacity(0.12), in: Capsule())
             }
         } else {
             // Temporarily closed, down for maintenance, etc.

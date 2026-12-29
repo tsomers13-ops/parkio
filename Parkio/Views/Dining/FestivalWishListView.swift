@@ -28,6 +28,7 @@ struct FestivalWishListView: View {
                         .foregroundStyle(AppColor.textSecondary)
                         .accessibilityIdentifier("parkio.festival.wishlist.empty")
                 }
+                .listRowBackground(AppColor.card)
             } else {
                 Section {
                     Text("\(totals.wished) wished · \(totals.tasted) tasted · \(FestivalTracker.formatted(totals.toGo)) to go")
@@ -37,12 +38,14 @@ struct FestivalWishListView: View {
                     Toggle("Hide tasted", isOn: $hideTasted)
                         .accessibilityIdentifier("parkio.festival.wishlist.hideTasted")
                 }
+                .listRowBackground(AppColor.card)
                 if booths.isEmpty {
                     Section {
                         Text("Everything on your wish list is tasted.")
                             .font(.subheadline)
                             .foregroundStyle(AppColor.textSecondary)
                     }
+                    .listRowBackground(AppColor.card)
                 }
             }
 
@@ -58,12 +61,16 @@ struct FestivalWishListView: View {
                                     Label("Remove", systemImage: "bookmark.slash")
                                 }
                             }
+                            .listRowBackground(AppColor.card)
                     }
                 } header: {
                     WishBoothHeader(festival: festival, booth: booth)
                 }
             }
         }
+        // The page and card colours of the rest of the app, not the system list's.
+        .scrollContentBackground(.hidden)
+        .background(AppColor.background.ignoresSafeArea())
         .navigationTitle("My wish list")
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("parkio.festival.wishlist.screen")
@@ -127,10 +134,10 @@ private struct WishRow: View {
             } label: {
                 Image(systemName: entry.tasted ? "checkmark.circle.fill" : "checkmark.circle")
                     .font(.title3)
-                    .foregroundStyle(entry.tasted ? Color.green : AppColor.textTertiary)
+                    .foregroundStyle(entry.tasted ? AppColor.success : AppColor.textTertiary)
                     .accessibilityHidden(true)   // the symbol's own "Selected" must not be spoken
-                    .frame(width: 36, height: 36)
-                    .contentShape(Rectangle())
+                    .frame(minWidth: 36, minHeight: 36)
+                    .minimumTapArea()
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
@@ -168,12 +175,12 @@ private struct WishRow: View {
                         }
                         FestivalItemDescription(text: item.description)
                     }
-                    HStack(spacing: 6) {
-                        if item.plantBased { tag("Plant-based", .green) }
-                        if item.onTrail, let trail = festival.trail { tag(trail.mark, .brown) }
+                    FlowRow(spacing: 6) {
+                        if item.plantBased { tag("Plant-based", AppColor.success) }
+                        if item.onTrail, let trail = festival.trail { tag(trail.mark, AppColor.brown) }
                         switch item.alcohol {
-                        case .always:   tag("21+", .red)
-                        case .optional: tag("21+ option", .red)
+                        case .always:   tag("21+", AppColor.error)
+                        case .optional: tag("21+ option", AppColor.error)
                         case .none:     EmptyView()
                         }
                     }
@@ -219,7 +226,7 @@ struct FestivalWishListRow: View {
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(AppColor.textTertiary)
+                        .foregroundStyle(AppColor.decoration)
                 }
                 .padding(AppSpacing.md)
                 .background(festival.park.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: AppRadius.lg))
@@ -276,7 +283,7 @@ struct FestivalWishListLink: View {
                     .padding(.horizontal, AppSpacing.md)
                     .padding(.vertical, 7)
                     .background(festival.park.accentColor.opacity(0.12), in: Capsule())
-                    .contentShape(Capsule())
+                    .minimumTapArea()
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("parkio.festival.homeWishLink")

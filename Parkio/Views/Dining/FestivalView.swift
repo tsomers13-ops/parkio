@@ -34,7 +34,7 @@ struct FestivalHomeCard: View {
         } label: {
             HStack(spacing: AppSpacing.md) {
                 Image(systemName: festival.symbol)
-                    .font(.title2.weight(.semibold))
+                    .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 44, height: 44)
                     .background(.white.opacity(0.2), in: Circle())
@@ -46,14 +46,14 @@ struct FestivalHomeCard: View {
                     if let tonight = festival.headliner(on: date) {
                         Text(tonight.lineup.homeLabel)
                             .font(.caption.weight(.medium))
-                            .foregroundStyle(.white.opacity(0.85))
+                            .foregroundStyle(.white)
                         Text(tonight.row.text)
                             .font(.title3.weight(.bold))
                             .foregroundStyle(.white)
                     } else {
                         Text("\(festival.contentsLabel) · \(festival.datesLabel(on: date))")
                             .font(.caption.weight(.medium))
-                            .foregroundStyle(.white.opacity(0.85))
+                            .foregroundStyle(.white)
                     }
                 }
 
@@ -67,7 +67,7 @@ struct FestivalHomeCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 LinearGradient(
-                    colors: [park.accentColor, park.accentColor.opacity(0.72)],
+                    colors: [park.accentFill.mixed(with: .black, by: 0.18), park.accentFill],
                     startPoint: .topLeading, endPoint: .bottomTrailing
                 ),
                 in: RoundedRectangle(cornerRadius: AppRadius.xl)
@@ -105,14 +105,14 @@ struct FestivalEntryRow: View {
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right")
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(AppColor.textTertiary)
+                        .foregroundStyle(AppColor.decoration)
                 }
                 .padding(.horizontal, AppSpacing.md)
                 .padding(.vertical, AppSpacing.sm)
-                .background(park.accentColor.opacity(0.10), in: Capsule())
+                .background(park.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                 .padding(.horizontal, AppSpacing.screenEdge)
                 .padding(.vertical, AppSpacing.xs)
-                .contentShape(Rectangle())
+                .minimumTapArea()
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("parkio.festival.entry")
@@ -132,6 +132,7 @@ struct FestivalView: View {
     @State private var community = FestivalCommunityRatingsModel()
     @State private var search = ""
     @State private var filters: Set<FestivalFilter> = []
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var park: Park { festival.park }
     private var allItems: [FestivalListItem] { FestivalTracker.allItems(booths: festival.booths) }
@@ -306,6 +307,7 @@ struct FestivalView: View {
             if !search.isEmpty {
                 Button { search = "" } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(AppColor.textTertiary)
+                        .minimumTapArea()
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Clear search")
@@ -319,7 +321,9 @@ struct FestivalView: View {
     /// Wrapping rows, so every filter (including 21+) is visible without
     /// scrolling sideways.
     private var filterChips: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: AppSpacing.sm, alignment: .leading)],
+        // One filter to a line at the accessibility text sizes, so no title is cut.
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 280 : 104),
+                                     spacing: AppSpacing.sm, alignment: .leading)],
                   alignment: .leading, spacing: AppSpacing.sm) {
             ForEach(festival.filters) { filter in
                 let on = filters.contains(filter)
@@ -329,11 +333,12 @@ struct FestivalView: View {
                 } label: {
                     Label(filter.title(at: festival), systemImage: filter.systemImage)
                         .font(.caption.weight(.semibold))
-                        .lineLimit(1)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 7)
                         .foregroundStyle(on ? .white : park.accentColor)
-                        .background(on ? park.accentColor : park.accentColor.opacity(0.12), in: Capsule())
+                        .background(on ? park.accentFill : park.accentColor.opacity(0.12), in: Capsule())
+                        .minimumTapArea()
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(on ? .isSelected : [])
@@ -439,7 +444,7 @@ private struct FestivalShowCard: View {
             ForEach(section.rows) { row in
                 Divider()
                 let status = row.status(on: now)
-                HStack(alignment: .top, spacing: AppSpacing.sm) {
+                AdaptiveStack(alignment: .top, spacing: AppSpacing.sm, stackedSpacing: AppSpacing.xs) {
                     if row.isPerformer && status == .ended {
                         Image(systemName: "checkmark.circle.fill")
                             .foregroundStyle(AppColor.textTertiary)
@@ -453,7 +458,7 @@ private struct FestivalShowCard: View {
                             .foregroundStyle(status == .ended ? AppColor.textTertiary : AppColor.textSecondary)
                         if status != .ended { todayLine(lookup(row: row)) }
                     }
-                    Spacer(minLength: 0)
+                    AdaptiveSpacer(minLength: 0)
                     if status == .today {
                         statusTag("Tonight", color: accent)
                     } else if status == .ended && !row.isPerformer {
@@ -647,10 +652,10 @@ struct FestivalItemGroupHeading: View {
             if type.isTwentyOnePlus {
                 Text("21+")
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.red)
+                    .foregroundStyle(AppColor.error)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 1)
-                    .background(Color.red.opacity(0.12), in: Capsule())
+                    .background(AppColor.error.opacity(0.12), in: Capsule())
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -705,8 +710,8 @@ struct FestivalAddShowMenu: View {
                 let added = times.contains { myDay.containsFestivalItem(FestivalShowtimes.showKey(title, $0, in: festival)) }
                 Image(systemName: added ? "calendar.badge.checkmark" : "calendar.badge.plus")
                     .font(.body.weight(.semibold))
-                    .frame(width: 32, height: 32)
-                    .contentShape(Rectangle())
+                    .frame(minWidth: 32, minHeight: 32)
+                    .minimumTapArea()
             }
             .accessibilityLabel("Add \(title) to My Day")
             .accessibilityHint("Choose a showtime")
@@ -737,11 +742,11 @@ struct FestivalAddBoothButton: View {
             } label: {
                 Image(systemName: added ? "checkmark.circle.fill" : "plus.circle")
                     .font(.title3)
-                    .frame(width: 32, height: 32)
-                    .contentShape(Rectangle())
+                    .frame(minWidth: 32, minHeight: 32)
+                    .minimumTapArea()
             }
             .buttonStyle(.plain)
-            .foregroundStyle(added ? Color.green : Color.accentColor)
+            .foregroundStyle(added ? AppColor.success : Color.accentColor)
             .accessibilityLabel(added ? "\(booth.name) is on My Day" : "Add \(booth.name) to My Day")
             .accessibilityIdentifier("parkio.festival.addBooth")
         }
@@ -778,11 +783,11 @@ private struct FestivalBudgetSummaryCard: View {
     }
 
     private func row(_ title: String, _ line: FestivalBudgetLine, _ id: String) -> some View {
-        HStack {
+        AdaptiveStack(stackedSpacing: 0) {
             Text(title)
                 .font(.subheadline)
                 .foregroundStyle(AppColor.textPrimary)
-            Spacer()
+            AdaptiveSpacer()
             Text("\(line.count) · \(FestivalTracker.formatted(line.total))")
                 .font(.subheadline.weight(.medium).monospacedDigit())
                 .foregroundStyle(AppColor.textPrimary)
@@ -838,31 +843,33 @@ private struct FestivalItemRow: View {
             }
 
             HStack(spacing: 6) {
-                if let servedAt = item.servedAt {
-                    Text(servedAt)
-                        .font(.caption2)
-                        .foregroundStyle(AppColor.textTertiary)
-                }
-                if item.plantBased {
-                    tag("Plant-based", color: .green)
-                }
-                if item.onTrail, let trail {
-                    tag(trail.mark, color: .brown)
-                        .accessibilityLabel(trail.spokenMark)
-                }
-                switch item.alcohol {
-                case .always:   tag("21+", color: .red)
-                case .optional: tag("21+ option", color: .red)
-                case .none:     EmptyView()
+                FlowRow(spacing: 6) {
+                    if let servedAt = item.servedAt {
+                        Text(servedAt)
+                            .font(.caption2)
+                            .foregroundStyle(AppColor.textTertiary)
+                    }
+                    if item.plantBased {
+                        tag("Plant-based", color: AppColor.success)
+                    }
+                    if item.onTrail, let trail {
+                        tag(trail.mark, color: AppColor.brown)
+                            .accessibilityLabel(trail.spokenMark)
+                    }
+                    switch item.alcohol {
+                    case .always:   tag("21+", color: AppColor.error)
+                    case .optional: tag("21+ option", color: AppColor.error)
+                    case .none:     EmptyView()
+                    }
                 }
                 Spacer(minLength: 0)
                 // The guest's own state for this item.
                 if entry.wished   { Image(systemName: "bookmark.fill").foregroundStyle(accent) }
-                if entry.tasted   { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
-                if entry.favorite { Image(systemName: "heart.fill").foregroundStyle(.pink) }
+                if entry.tasted   { Image(systemName: "checkmark.circle.fill").foregroundStyle(AppColor.success) }
+                if entry.favorite { Image(systemName: "heart.fill").foregroundStyle(AppColor.pink) }
                 Image(systemName: "chevron.right")
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(AppColor.textTertiary)
+                    .foregroundStyle(AppColor.decoration)
             }
             .font(.footnote)
 

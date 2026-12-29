@@ -76,8 +76,8 @@ private struct ShowAddToMyDayMenu: View {
             let added = candidates.contains { myDay.containsShowtime($0.item) }
             Image(systemName: added ? "calendar.badge.checkmark" : "calendar.badge.plus")
                 .font(.body.weight(.semibold))
-                .frame(width: 32, height: 32)
-                .contentShape(Rectangle())
+                .frame(minWidth: 32, minHeight: 32)
+                .minimumTapArea()
         }
         .accessibilityLabel("Add \(entry.name) to My Day")
         .accessibilityHint("Choose a showtime")
@@ -89,6 +89,7 @@ private struct ShowEntryRow: View {
     let entry: LiveShowEntry
     let park: Park
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private var accent: Color { park.accentColor }
 
     var body: some View {
@@ -100,7 +101,7 @@ private struct ShowEntryRow: View {
                     Text(entry.name)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(AppColor.textPrimary)
-                        .lineLimit(2)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 }
                 ShowTimeCapsules(labels: entry.labels, accent: accent)
             }
@@ -130,16 +131,17 @@ struct ShowtimesTodaySection: View {
                 let entries = LiveShowtimes.entries(from: live.events(for: park), park: park, now: now ?? context.date)
                 if !entries.isEmpty {
                     VStack(alignment: .leading, spacing: AppSpacing.sm) {
-                        HStack {
+                        AdaptiveStack(stackedSpacing: AppSpacing.xs) {
                             Text("Showtimes today")
                                 .font(.headline)
                                 .foregroundStyle(AppColor.textPrimary)
-                            Spacer()
+                            AdaptiveSpacer()
                             NavigationLink {
                                 ShowtimesTodayListView(park: park)
                             } label: {
                                 Text("See all")
                                     .font(.subheadline.weight(.semibold))
+                                    .minimumTapArea()
                             }
                             .accessibilityIdentifier("parkio.showtimes.seeAll")
                         }

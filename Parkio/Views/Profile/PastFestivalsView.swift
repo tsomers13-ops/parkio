@@ -112,12 +112,12 @@ private struct PastFestivalItemRow: View {
                 if let rating {
                     HStack(spacing: 2) {
                         Text(RatingText.stars(rating))
-                        Image(systemName: "star.fill").foregroundStyle(AppColor.brandGold)
+                        Image(systemName: "star.fill").foregroundStyle(AppColor.starGold)
                     }
                 }
                 if entry.wished   { Image(systemName: "bookmark.fill").foregroundStyle(accent) }
-                if entry.tasted   { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
-                if entry.favorite { Image(systemName: "heart.fill").foregroundStyle(.pink) }
+                if entry.tasted   { Image(systemName: "checkmark.circle.fill").foregroundStyle(AppColor.success) }
+                if entry.favorite { Image(systemName: "heart.fill").foregroundStyle(AppColor.pink) }
                 if !entry.photoFiles.isEmpty {
                     HStack(spacing: 2) {
                         Image(systemName: "photo")

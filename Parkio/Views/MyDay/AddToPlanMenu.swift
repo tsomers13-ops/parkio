@@ -95,7 +95,7 @@ struct AddToPlanIcon: View {
         Image(systemName: isPlanned ? "calendar.badge.checkmark" : "calendar.badge.plus")
             .font(.body.weight(.semibold))
             .foregroundStyle(isPlanned ? AppColor.success : color)
-            .frame(width: 40, height: 44)
+            .frame(minWidth: 40, minHeight: 44)
             .contentShape(Rectangle())
     }
 }

@@ -387,7 +387,7 @@ struct SelectedRideMarkerView: View {
                     HStack(spacing: 3) {
                         Text(live.waitDisplay)
                             .font(.caption2.weight(.bold))
-                            .foregroundStyle(marker.markerColor)
+                            .foregroundStyle(marker.labelColor)
                         if live.trend == .rising || live.trend == .falling {
                             Image(systemName: live.trend.systemImage)
                                 .font(.system(size: 8, weight: .bold))
@@ -556,11 +556,11 @@ struct MinimalPinView: View {
 #Preview("Minimal — planned vs. unplanned") {
     HStack(spacing: 24) {
         VStack(spacing: 8) {
-            MinimalPinView(color: AppColor.waitColor(minutes: 25), isPlanned: false)
+            MinimalPinView(color: AppColor.waitFill(minutes: 25), isPlanned: false)
             Text("Unplanned").font(.caption2).foregroundStyle(.secondary)
         }
         VStack(spacing: 8) {
-            MinimalPinView(color: AppColor.waitColor(minutes: 25), isPlanned: true)
+            MinimalPinView(color: AppColor.waitFill(minutes: 25), isPlanned: true)
             Text("In plan").font(.caption2).foregroundStyle(.secondary)
         }
     }
