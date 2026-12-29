@@ -27,18 +27,27 @@ private struct ShowTimeCapsules: View {
     let labels: [String]
     let accent: Color
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(Array(labels.enumerated()), id: \.offset) { _, label in
-                    Text(label)
-                        .font(.caption.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(accent)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(accent.opacity(0.12), in: Capsule())
-                }
+        if dynamicTypeSize.isAccessibilitySize {
+            // One time and a half fit in a row: wrap instead of cutting the second one.
+            FlowRow(spacing: 6, lineSpacing: 6) { capsules }
+        } else {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) { capsules }
             }
+        }
+    }
+
+    private var capsules: some View {
+        ForEach(Array(labels.enumerated()), id: \.offset) { _, label in
+            Text(label)
+                .font(.caption.weight(.semibold).monospacedDigit())
+                .foregroundStyle(accent)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(accent.opacity(0.12), in: Capsule())
         }
     }
 }

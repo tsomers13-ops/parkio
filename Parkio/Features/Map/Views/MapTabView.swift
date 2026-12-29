@@ -265,6 +265,7 @@ private struct MapParkSelectorStrip: View {
     /// Height of the navigation bar the strip sits under.
     @State private var barHeight: CGFloat = 0
     @State private var rowHeight: CGFloat = 0
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         // This strip fills the top inset, so a ScrollView here also covers
@@ -296,6 +297,8 @@ private struct MapParkSelectorStrip: View {
             }
         }
         .padding(.horizontal, AppSpacing.screenEdge)
+        // The 44 pt taps leave room around a small capsule; a large one needs its own.
+        .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? AppSpacing.xs : 0)
     }
 }
 
