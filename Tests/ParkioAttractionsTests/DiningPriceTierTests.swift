@@ -13,11 +13,11 @@ final class DiningPriceTierTests: XCTestCase {
         RideMasterData.all.filter { $0.type.isDining }
     }
 
-    func testExactly175VenuesHaveATierAnd21HaveNone() {
+    func testExactly179VenuesHaveATierAnd21HaveNone() {
         let tiered = diningVenues.filter { $0.dining?.priceTier != nil }
         let blank = diningVenues.filter { $0.dining?.priceTier == nil }
-        XCTAssertEqual(diningVenues.count, 196)
-        XCTAssertEqual(tiered.count, 175)
+        XCTAssertEqual(diningVenues.count, 200)
+        XCTAssertEqual(tiered.count, 179)
         XCTAssertEqual(blank.count, 21)
     }
 

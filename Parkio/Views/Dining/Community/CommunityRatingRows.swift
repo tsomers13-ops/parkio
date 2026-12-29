@@ -22,8 +22,8 @@ struct CommunityRatingRows: View {
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
             if dynamicTypeSize.isAccessibilitySize {
-                // Each label above its stars: side by side, the text beside the stars
-                // was left with room for one letter a line.
+                // Each label above its stars: side by side, the words were left with room
+                // for one letter a line.
                 VStack(alignment: .leading, spacing: AppSpacing.xs) {
                     rowLabel("My Rating:")
                     myRatingButton
@@ -185,6 +185,9 @@ struct RatingStarStrip: View {
                     .foregroundStyle(rating >= Double(star) - 0.5 ? color : AppColor.textTertiary)
             }
         }
+        // Pictures don't wrap or shrink: five at the largest text size are as wide as a small
+        // iPhone's card, and beside a label they pushed the whole page past the screen's edge.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility3)
         .accessibilityHidden(true)
     }
 }
