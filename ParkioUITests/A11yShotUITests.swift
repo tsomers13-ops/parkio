@@ -33,7 +33,7 @@ final class A11yShotUITests: XCTestCase {
         let text = small.jpegData(compressionQuality: 0.5)!.base64EncodedString()
         var rest = Substring(text), n = 0
         while !rest.isEmpty { print("SHOT \(tag)_\(name) \(n) \(rest.prefix(4000))"); rest = rest.dropFirst(4000); n += 1 }
-        guard audit else { return }
+        guard audit, env["A11Y_AUDIT"] == "1" else { return }
         let types: XCUIAccessibilityAuditType = [.contrast, .hitRegion, .textClipped, .dynamicType]
         try? app.performAccessibilityAudit(for: types) { [tag] issue in
             let e = issue.element

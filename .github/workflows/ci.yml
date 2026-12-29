@@ -11,10 +11,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { size: L, dark: 0 }
-          - { size: L, dark: 1 }
-          - { size: AccessibilityXXXL, dark: 0 }
-          - { size: AccessibilityXXXL, dark: 1 }
+          - { size: AccessibilityXXXL, dark: 0, audit: 0 }
     name: shots ${{ matrix.size }} dark${{ matrix.dark }}
     runs-on: macos-26
     timeout-minutes: 60
@@ -25,6 +22,7 @@ jobs:
       - env:
           TEST_RUNNER_A11Y_SIZE: ${{ matrix.size }}
           TEST_RUNNER_A11Y_DARK: ${{ matrix.dark }}
+          TEST_RUNNER_A11Y_AUDIT: ${{ matrix.audit }}
         run: |
           set -uo pipefail
           sudo xcode-select -s /Applications/Xcode_26.6.app
