@@ -175,7 +175,9 @@ struct MyDayView: View {
             AppColor.background.ignoresSafeArea()
 
             VStack(spacing: 0) {
-                PlanDayStrip(selection: $selectedDay) { isAddingDay = true }
+                // At the accessibility text sizes the days wrap over several lines, so they
+                // scroll with the page instead of holding half of it.
+                if !isLargeText { dayStrip }
 
                 if let plannedDay {
                     plannedDayContent(plannedDay)
@@ -199,6 +201,21 @@ struct MyDayView: View {
         }
     }
 
+    private var dayStrip: some View {
+        PlanDayStrip(selection: $selectedDay) { isAddingDay = true }
+    }
+
+    /// What scrolls above the first row at the accessibility text sizes.
+    private func largeTextHeader<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            dayStrip
+            content()
+        }
+        .listRowInsets(EdgeInsets())
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+    }
+
     private var isConfirmingDelete: Binding<Bool> {
         Binding(get: { dayToDelete != nil }, set: { if !$0 { dayToDelete = nil } })
     }
@@ -216,6 +233,7 @@ struct MyDayView: View {
 
     private func plannedDayContent(_ day: PlanDay) -> some View {
         List {
+            if isLargeText { largeTextHeader { EmptyView() } }
             PlannedDayCard(
                 day: day,
                 onBrowse: { isBrowsing = true },
@@ -297,19 +315,19 @@ struct MyDayView: View {
             if !isLargeText { listHeader }
 
             // ── Grouped sections  OR  filter-empty state ───────────────────────
-            if isFilterEmpty {
+            if isFilterEmpty && isLargeText {
+                ScrollView {
+                    largeTextHeader { listHeader }
+                    filterEmptyState
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, AppSpacing.lg)
+                }
+            } else if isFilterEmpty {
                 filterEmptyState
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List {
-                    // At the accessibility text sizes this is taller than the space above
-                    // the list, so it scrolls with it.
-                    if isLargeText {
-                        VStack(alignment: .leading, spacing: 0) { listHeader }
-                            .listRowInsets(EdgeInsets())
-                            .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
-                    }
+                    if isLargeText { largeTextHeader { listHeader } }
                     ForEach(MyDaySection.allCases, id: \.self) { section in
                         sectionContent(for: section)
                     }
@@ -618,7 +636,7 @@ struct MyDayView: View {
                     .font(.footnote)
                     .foregroundStyle(AppColor.textSecondary)
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal, AppSpacing.xxl)
+                    .padding(.horizontal, isLargeText ? 0 : AppSpacing.xxl)
             }
 
             Button {
@@ -644,17 +662,20 @@ struct MyDayView: View {
 
     /// Shown when the store has no items at all.
     /// Surfaces Smart mode as a value prop alongside the add CTA.
+    @ViewBuilder
     private var emptyState: some View {
-        // Centred when it fits; from the top, and scrolling, when large text makes it
-        // taller than the screen.
-        ViewThatFits(in: .vertical) {
+        if isLargeText {
+            // Taller than the screen, so it starts at the top and scrolls.
+            ScrollView {
+                largeTextHeader {
+                    emptyStateContent
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, AppSpacing.lg)
+                }
+            }
+        } else {
             emptyStateContent
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            ScrollView {
-                emptyStateContent
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, AppSpacing.lg)
-            }
         }
     }
 

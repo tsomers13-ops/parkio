@@ -267,6 +267,7 @@ private struct OverallStatsCard: View {
                     .foregroundStyle(AppColor.brandPrimary)
                 Text("Total Ride-Ons")
                     .font(.subheadline)
+                    .multilineTextAlignment(.center)
                     .foregroundStyle(AppColor.textSecondary)
                 if let since = since {
                     Text("since \(Self.dateFormatter.string(from: since))")
