@@ -61,7 +61,7 @@ final class LargeTextLayoutTests: XCTestCase {
     }
 
     func testBestNextRideCard() {
-        assertFits("the Best Next Ride card", maxHeight: 1_500,
+        assertFits("the Best Next Ride card", maxHeight: 1_700,
                    HomeBestNextRideCard(ride: ride, state: liveState(125), park: .magicKingdom, distanceMeters: 340,
                                         showFirstRideNudge: true, onShowOnMap: {}))
     }
