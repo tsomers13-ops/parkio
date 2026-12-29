@@ -15,12 +15,12 @@ extension Park {
     /// and its own tint, in both modes (ColorContrastTests). White text goes on `accentFill`.
     var accentColor: Color {
         switch self {
-        case .magicKingdom:        return Color(light: "#1C4DFF", dark: "#9AB0FF")  // Royal blue
-        case .epcot:               return Color(light: "#096B98", dark: "#42BDF4")  // Sky blue
-        case .hollywoodStudios:    return Color(light: "#C31925", dark: "#F29BA1")  // Studio red
+        case .magicKingdom:        return Color(light: "#1C4CFC", dark: "#9AB0FF")  // Royal blue
+        case .epcot:               return Color(light: "#096A97", dark: "#42BDF4")  // Sky blue
+        case .hollywoodStudios:    return Color(light: "#BB1824", dark: "#F29BA1")  // Studio red
         case .animalKingdom:       return Color(light: "#2D6A4F", dark: "#71C39E")  // Forest green
-        case .disneyland:          return Color(light: "#7936ED", dark: "#C3A5F7")  // Main Street violet
-        case .californiaAdventure: return Color(light: "#BA310C", dark: "#F79A81")  // Pixar orange
+        case .disneyland:          return Color(light: "#7635E7", dark: "#C3A5F7")  // Main Street violet
+        case .californiaAdventure: return Color(light: "#B9310C", dark: "#F79A81")  // Pixar orange
         }
     }
 
@@ -28,12 +28,12 @@ extension Park {
     /// colour. On a dark card it has to work under the number and as an arrow.
     var calendarTint: Color {
         switch self {
-        case .magicKingdom:        return Color(light: "#1C4DFF", dark: "#557AFF")
-        case .epcot:               return Color(light: "#096B98", dark: "#188DC2")
-        case .hollywoodStudios:    return Color(light: "#C31925", dark: "#E84C58")
+        case .magicKingdom:        return Color(light: "#1C4CFC", dark: "#557AFF")
+        case .epcot:               return Color(light: "#096A97", dark: "#188DC2")
+        case .hollywoodStudios:    return Color(light: "#BB1824", dark: "#E84C58")
         case .animalKingdom:       return Color(light: "#2D6A4F", dark: "#4B9172")
-        case .disneyland:          return Color(light: "#7936ED", dark: "#9A67F1")
-        case .californiaAdventure: return Color(light: "#BA310C", dark: "#E4542E")
+        case .disneyland:          return Color(light: "#7635E7", dark: "#9A67F1")
+        case .californiaAdventure: return Color(light: "#B9310C", dark: "#E4542E")
         }
     }
 

@@ -65,9 +65,12 @@ final class ColorContrastTests: XCTestCase {
             ("brandPrimary", AppColor.brandPrimary), ("brandGoldDeep", AppColor.brandGoldDeep),
             ("success", AppColor.success), ("warning", AppColor.warning), ("error", AppColor.error),
             ("blue", AppColor.blue), ("purple", AppColor.purple), ("pink", AppColor.pink),
-            ("brown", AppColor.brown), ("gray", AppColor.gray), ("the app tint", Color.accentColor),
+            ("brown", AppColor.brown), ("gray", AppColor.gray), ("indigo", AppColor.indigo),
+            // By name: outside a view, Color.accentColor is the system blue.
+            ("the app tint", Color("AccentColor")),
         ]
-        for type in MyDayItemType.allCases { colors.append(("the \(type.label) icon", type.color)) }
+        // A ride takes the accent of the park, checked below.
+        for type in MyDayItemType.allCases where type != .ride { colors.append(("the \(type.label) icon", type.color)) }
         for minutes in [5, 25, 40, 55, 90] { colors.append(("a \(minutes) minute wait", AppColor.waitColor(minutes: minutes))) }
         for dark in [false, true] {
             for (name, color) in colors {
