@@ -4,10 +4,10 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: a11y-form-${{ github.ref }}-${{ github.sha }}
+  group: a11y-plan-${{ github.ref }}-${{ github.sha }}
 jobs:
   tests:
-    name: rating-form
+    name: plan-a-day
     runs-on: macos-26
     timeout-minutes: 110
     steps:
@@ -25,4 +25,6 @@ jobs:
           xcodebuild build-for-testing -quiet -project Parkio.xcodeproj -scheme Parkio -destination "$dest" -derivedDataPath "$dd" CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|warning: unre|BUILD" || true
           xt="$(find "$dd" -name '*.xctestrun' | head -1)"; [ -n "$xt" ] || exit 1
           xcrun simctl install booted "$(find "$dd" -path '*Debug-iphonesimulator/Parkio.app' -type d | head -1)"
-          xcodebuild test-without-building -xctestrun "$xt" -destination "$dest" -only-testing:ParkioUITests/CommunityRatingNavigationUITests -test-iterations 8 2>&1 | grep -E "Test Case .*(passed|failed|skipped)|error:|Executed|TEST EXECUTE" || true
+          xcrun simctl privacy booted grant location HHCQ35BDZY
+          xcrun simctl location booted set 28.3747,-81.5494
+          xcodebuild test-without-building -xctestrun "$xt" -destination "$dest" -only-testing:ParkioUITests/PlanTripUITests/testPlanADayWithARideFoodAndAShow -test-iterations 8 2>&1 | grep -E "Test Case .*(passed|failed|skipped)|error:|Executed|TEST EXECUTE" || true
