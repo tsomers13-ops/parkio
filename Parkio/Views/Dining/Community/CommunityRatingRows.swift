@@ -17,27 +17,41 @@ struct CommunityRatingRows: View {
     let accentColor: Color
 
     @State private var isChoosing = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
-            Grid(alignment: .leading, horizontalSpacing: AppSpacing.sm, verticalSpacing: AppSpacing.xs) {
-                GridRow {
-                    Text("My Rating:")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(AppColor.textPrimary)
-                        .accessibilityHidden(true)
+            if dynamicTypeSize.isAccessibilitySize {
+                // Each label above its stars: side by side, the text beside the stars
+                // was left with room for one letter a line.
+                VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                    rowLabel("My Rating:")
                     myRatingButton
-                }
-                GridRow {
-                    Text("All Ratings:")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(AppColor.textPrimary)
-                        .accessibilityHidden(true)
+                    rowLabel("All Ratings:")
+                        .padding(.top, AppSpacing.xs)
                     allRatings
+                }
+            } else {
+                Grid(alignment: .leading, horizontalSpacing: AppSpacing.sm, verticalSpacing: AppSpacing.xs) {
+                    GridRow {
+                        rowLabel("My Rating:").fixedSize()
+                        myRatingButton
+                    }
+                    GridRow {
+                        rowLabel("All Ratings:").fixedSize()
+                        allRatings
+                    }
                 }
             }
             statusLine
         }
+    }
+
+    private func rowLabel(_ text: String) -> some View {
+        Text(text)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(AppColor.textPrimary)
+            .accessibilityHidden(true)
     }
 
     // MARK: - My Rating
@@ -54,7 +68,7 @@ struct CommunityRatingRows: View {
             AppHaptic.light()
             isChoosing = true
         } label: {
-            RatingStarStrip(rating: model.displayedOverall ?? 0, font: .title3, color: AppColor.brandGoldDeep)
+            RatingStarStrip(rating: model.displayedOverall ?? 0, font: .title3, color: AppColor.starGold)
                 .frame(minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
         }
@@ -82,9 +96,9 @@ struct CommunityRatingRows: View {
     private var allRatings: some View {
         switch model.load {
         case .rated(let aggregate):
-            HStack(spacing: AppSpacing.xs) {
+            FlowRow(spacing: AppSpacing.xs) {
                 RatingStarStrip(rating: Self.halfStep(aggregate.overallAverage), font: .subheadline,
-                                color: AppColor.brandGoldDeep)
+                                color: AppColor.starGold)
                 Text("\(Self.oneDecimal(aggregate.overallAverage)) (\(aggregate.ratingCount))")
                     .font(.subheadline)
                     .foregroundStyle(AppColor.textSecondary)
@@ -97,8 +111,8 @@ struct CommunityRatingRows: View {
             .accessibilityIdentifier("parkio.rating.all")
 
         case .zero:
-            HStack(spacing: AppSpacing.xs) {
-                RatingStarStrip(rating: 0, font: .subheadline, color: AppColor.brandGoldDeep)
+            FlowRow(spacing: AppSpacing.xs) {
+                RatingStarStrip(rating: 0, font: .subheadline, color: AppColor.starGold)
                 Text("No ratings yet")
                     .font(.subheadline)
                     .foregroundStyle(AppColor.textSecondary)
@@ -161,7 +175,7 @@ struct CommunityRatingRows: View {
 struct RatingStarStrip: View {
     let rating: Double
     var font: Font = .body
-    var color: Color = AppColor.brandGoldDeep
+    var color: Color = AppColor.starGold
 
     var body: some View {
         HStack(spacing: 2) {
@@ -187,6 +201,8 @@ struct RatingChoiceList: View {
     let noRatingEnabled: Bool
     let choose: (Double?) -> Void
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     static let values: [Double] = Array(stride(from: 0.5, through: 5.0, by: 0.5))
 
     var body: some View {
@@ -199,7 +215,7 @@ struct RatingChoiceList: View {
             }
             .padding(.vertical, AppSpacing.sm)
         }
-        .frame(width: 300)
+        .frame(width: dynamicTypeSize.isAccessibilitySize ? 340 : 300)
         // Flexible, not fixed: when the screen has less room than the whole list,
         // the list shrinks and scrolls from the top. A fixed height larger than
         // the popover was centred in it, which cut off "No Rating".
@@ -217,10 +233,15 @@ struct RatingChoiceList: View {
                 Text(value.map { String(format: "%.1f", $0) } ?? "0.0")
                     .font(.body.monospacedDigit())
                     .foregroundStyle(AppColor.textPrimary)
-                Text("-")
-                    .foregroundStyle(AppColor.textSecondary)
+                if !dynamicTypeSize.isAccessibilitySize {
+                    Text("-")
+                        .foregroundStyle(AppColor.textSecondary)
+                }
                 if let value {
-                    RatingStarStrip(rating: value, font: .title3, color: AppColor.brandGoldDeep)
+                    RatingStarStrip(rating: value, font: .title3, color: AppColor.starGold)
+                        // Decoration beside the number, which does grow: five larger
+                        // stars would not fit the popover.
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 } else {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("No Rating")
@@ -238,7 +259,7 @@ struct RatingChoiceList: View {
                 if isCurrent {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.title3)
-                        .foregroundStyle(.green)
+                        .foregroundStyle(AppColor.success)
                         .accessibilityHidden(true)
                 }
             }

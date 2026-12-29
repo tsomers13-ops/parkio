@@ -193,11 +193,11 @@ struct CommunityRatingSection: View {
     /// Only dimensions somebody answered, each with its own denominator.
     private var dimensionRows: some View {
         ForEach(model.visibleDimensions, id: \.name) { row in
-            HStack {
+            AdaptiveStack(stackedSpacing: AppSpacing.xxs) {
                 Text(row.name)
                     .font(.subheadline)
                     .foregroundStyle(AppColor.textSecondary)
-                Spacer()
+                AdaptiveSpacer()
                 Text(averageText(row.average))
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(AppColor.textPrimary)
@@ -228,6 +228,8 @@ struct CommunityRatingSection: View {
             Text(hasDetails ? "Change Taste, Value and Quality" : "Add Taste, Value and Quality")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(accentColor)
+                .multilineTextAlignment(.leading)
+                .minimumTapArea()
         }
         .buttonStyle(.borderless)
         .accessibilityIdentifier("parkio.rating.details")

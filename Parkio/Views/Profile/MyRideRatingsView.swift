@@ -88,12 +88,12 @@ struct MyRideRatingsView: View {
                     .foregroundStyle(AppColor.textPrimary)
                 Image(systemName: "star.fill")
                     .font(.caption)
-                    .foregroundStyle(AppColor.brandGold)
+                    .foregroundStyle(AppColor.starGold)
                     .accessibilityHidden(true)
             }
             Image(systemName: "chevron.right")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(AppColor.textTertiary)
+                .foregroundStyle(AppColor.decoration)
         }
         .padding(.vertical, AppSpacing.xs)
         .contentShape(Rectangle())

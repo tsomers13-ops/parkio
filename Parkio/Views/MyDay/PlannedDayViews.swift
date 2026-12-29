@@ -14,35 +14,70 @@ struct PlanDayStrip: View {
 
     @Environment(MyDayStore.self) private var store
 
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: AppSpacing.sm) {
-                chip("Today", detail: nil, key: nil)
-                ForEach(store.upcomingDays) { day in
-                    chip(day.shortLabel, detail: day.park.shortName, key: day.key)
-                }
-                Button {
-                    AppHaptic.light()
-                    onAddDay()
-                } label: {
-                    Label("Plan a day", systemImage: "calendar.badge.plus")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color.accentColor)
-                        .padding(.horizontal, AppSpacing.md)
-                        .frame(minHeight: 44)
-                        .background(Color.accentColor.opacity(0.10), in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("parkio.plan.addDay")
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-                ForEach(store.pastDays) { day in
-                    chip(day.shortLabel, detail: "Past", key: day.key)
-                        .opacity(0.65)
+    var body: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            // Two chips are wider than the screen here, and nothing showed that the row
+            // scrolled, so "Plan a day" looked cut off. The chips wrap instead, and past
+            // days, which could fill the screen, stay in a row of their own.
+            VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                FlowRow(spacing: AppSpacing.sm, lineSpacing: AppSpacing.sm) {
+                    comingDays
+                    addDayButton
+                }
+                .padding(.horizontal, AppSpacing.screenEdge)
+                if !store.pastDays.isEmpty {
+                    ScrollView(.horizontal) {
+                        HStack(spacing: AppSpacing.sm) { pastDays }
+                            .padding(.horizontal, AppSpacing.screenEdge)
+                    }
                 }
             }
-            .padding(.horizontal, AppSpacing.screenEdge)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, AppSpacing.xs)
+        } else {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: AppSpacing.sm) {
+                    comingDays
+                    addDayButton
+                    pastDays
+                }
+                .padding(.horizontal, AppSpacing.screenEdge)
+            }
+            .padding(.vertical, AppSpacing.xs)
         }
-        .padding(.vertical, AppSpacing.xs)
+    }
+
+    @ViewBuilder
+    private var comingDays: some View {
+        chip("Today", detail: nil, key: nil)
+        ForEach(store.upcomingDays) { day in
+            chip(day.shortLabel, detail: day.park.shortName, key: day.key)
+        }
+    }
+
+    private var pastDays: some View {
+        ForEach(store.pastDays) { day in
+            chip(day.shortLabel, detail: "Past", key: day.key)
+                .opacity(0.8)
+        }
+    }
+
+    private var addDayButton: some View {
+        Button {
+            AppHaptic.light()
+            onAddDay()
+        } label: {
+            Label("Plan a day", systemImage: "calendar.badge.plus")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.accentColor)
+                .padding(.horizontal, AppSpacing.md)
+                .frame(minHeight: 44)
+                .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("parkio.plan.addDay")
     }
 
     /// A selected day that has arrived or was deleted reads as Today, as My Day does.
@@ -56,14 +91,16 @@ struct PlanDayStrip: View {
             withAnimation(AppMotion.standard) { selection = key }
             AppHaptic.selection()
         } label: {
-            HStack(spacing: AppSpacing.xs) {
+            AdaptiveStack(spacing: AppSpacing.xs, stackedSpacing: 0) {
                 Text(title).font(.subheadline.weight(.semibold))
                 if let detail { Text(detail).font(.caption) }
             }
+            .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? AppSpacing.xs : 0)
             .foregroundStyle(isSelected ? .white : AppColor.textPrimary)
             .padding(.horizontal, AppSpacing.md)
             .frame(minHeight: 44)
-            .background(isSelected ? Color.accentColor : AppColor.card, in: Capsule())
+            .background(isSelected ? AppColor.accentFill : AppColor.card,
+                        in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityLabel([title, detail].compactMap { $0 }.joined(separator: ", "))
@@ -128,7 +165,7 @@ struct PlannedDayCard: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, AppSpacing.md)
                         .foregroundStyle(.white)
-                        .background(Color.accentColor, in: RoundedRectangle(cornerRadius: AppRadius.md))
+                        .background(AppColor.accentFill, in: RoundedRectangle(cornerRadius: AppRadius.md))
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("parkio.plan.browse")
@@ -164,7 +201,7 @@ struct PlannedDayCard: View {
             Image(systemName: "ellipsis.circle")
                 .font(.title3)
                 .foregroundStyle(Color.accentColor)
-                .frame(width: 44, height: 44)
+                .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
         }
         .accessibilityLabel("Day options")

@@ -150,6 +150,9 @@ struct AttractionsListView: View {
     @State private var favoriteIds:       Set<String>    = []
     @State private var downExpanded:      Bool           = false
     @State private var refurbExpanded:    Bool           = false
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    private var isLargeText: Bool { dynamicTypeSize.isAccessibilitySize }
     @FocusState private var searchFocused: Bool
 
     // ── Community ratings (Gate 7) ────────────────────────────────────────────
@@ -577,20 +580,22 @@ struct AttractionsListView: View {
             VStack(spacing: 0) {
                 searchBar
 
-                filterChipStrip(openCount: snap.openCount, totalRideCount: snap.totalRideCount)
-                    .padding(.horizontal, AppSpacing.screenEdge)
-                    .padding(.vertical, AppSpacing.sm)
-
-                if categoryFilter == .dining {
-                    diningPriceKeyHeader
-                    FestivalEntryRow(park: park)
-                }
+                // At the accessibility text sizes the filters scroll with the list; pinned,
+                // they left it a third of the screen.
+                if !isLargeText { filterHeader(snap: snap) }
 
                 Divider()
 
                 Group {
                     if !hasContent {
-                        emptyState
+                        if isLargeText {
+                            ScrollView {
+                                filterHeader(snap: snap)
+                                emptyState
+                            }
+                        } else {
+                            emptyState
+                        }
                     } else if sort == .byLand {
                         landGroupedList(snap: snap)
                     } else {
@@ -607,7 +612,7 @@ struct AttractionsListView: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, AppSpacing.xl)
                     .padding(.vertical, AppSpacing.md)
-                    .background(AppColor.textPrimary.opacity(0.88), in: Capsule())
+                    .background(Color(light: "#1C1C1E", dark: "#48484A").opacity(0.94), in: Capsule())
                     .shadow(color: .black.opacity(0.22), radius: 10, x: 0, y: 4)
                     .transition(.opacity.combined(with: .scale(scale: 0.92)))
                     .padding(.bottom, AppSpacing.xxl)
@@ -651,6 +656,7 @@ struct AttractionsListView: View {
                     Image(systemName: "xmark.circle.fill")
                         .font(.body)
                         .foregroundStyle(AppColor.textTertiary)
+                        .minimumTapArea()
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("parkio.attractions.search.clear")
@@ -669,17 +675,30 @@ struct AttractionsListView: View {
 
     // MARK: - Filter chip strip
 
+    private func filterHeader(snap: RenderSnapshot) -> some View {
+        VStack(spacing: 0) {
+            filterChipStrip(openCount: snap.openCount, totalRideCount: snap.totalRideCount)
+                .padding(.horizontal, AppSpacing.screenEdge)
+                .padding(.vertical, AppSpacing.sm)
+
+            if categoryFilter == .dining {
+                diningPriceKeyHeader
+                FestivalEntryRow(park: park)
+            }
+        }
+    }
+
     private func filterChipStrip(openCount: Int, totalRideCount: Int) -> some View {
         VStack(alignment: .leading, spacing: AppSpacing.xs) {
 
             // Row 1: open count + open-only toggle
-            HStack(spacing: AppSpacing.sm) {
+            AdaptiveStack(spacing: AppSpacing.sm) {
                 Text("\(openCount) of \(totalRideCount) rides open")
                     .font(.caption.weight(.medium))
                     .foregroundStyle(AppColor.textSecondary)
                     .monospacedDigit()
 
-                Spacer()
+                AdaptiveSpacer()
 
                 Button {
                     withAnimation(AppMotion.quick) { openOnly.toggle() }
@@ -694,8 +713,8 @@ struct AttractionsListView: View {
                     .foregroundStyle(openOnly ? .white : park.accentColor)
                     .padding(.horizontal, AppSpacing.md)
                     .padding(.vertical, AppSpacing.xs)
-                    .background(openOnly ? park.accentColor : park.accentColor.opacity(0.10))
-                    .clipShape(Capsule())
+                    .background(openOnly ? park.accentFill : park.accentColor.opacity(0.10), in: Capsule())
+                    .minimumTapArea()
                 }
                 .buttonStyle(.plain)
                 .animation(AppMotion.quick, value: openOnly)
@@ -712,7 +731,7 @@ struct AttractionsListView: View {
                         } label: {
                             HStack(spacing: AppSpacing.xxs) {
                                 Image(systemName: cat.systemImage)
-                                    .font(.system(size: 10, weight: .bold))
+                                    .font(.caption2.weight(.bold))
                                 Text(cat.rawValue)
                                     .font(.caption.weight(.semibold))
                             }
@@ -721,23 +740,28 @@ struct AttractionsListView: View {
                             .padding(.vertical, AppSpacing.xxs + 2)
                             .background(
                                 selected
-                                    ? park.accentColor
-                                    : AppColor.skeleton.opacity(0.55)
+                                    ? park.accentFill
+                                    : AppColor.skeleton.opacity(0.55),
+                                in: Capsule()
                             )
-                            .clipShape(Capsule())
+                            // Only the capsule is drawn; the taps it takes are 44 pt tall.
+                            .frame(minHeight: MinimumTapArea.side)
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
                         .animation(AppMotion.quick, value: selected)
                     }
                 }
             }
+            .padding(.vertical, -8)
 
             // Row 3: dining service style. Only while Dining is selected —
             // the other categories are not dining lists.
             if categoryFilter == .dining {
                 DiningServiceFilterBar(
                     selection: $diningServiceFilter,
-                    accent: park.accentColor
+                    accent: park.accentFill
                 )
             }
         }
@@ -777,6 +801,7 @@ struct AttractionsListView: View {
                 .labelStyle(.iconOnly)
                 .font(.body.weight(.medium))
                 .foregroundStyle(park.accentColor)
+                .minimumTapArea()
         }
     }
 
@@ -789,13 +814,14 @@ struct AttractionsListView: View {
     private func rideList(snap: RenderSnapshot) -> some View {
         ScrollView(showsIndicators: false) {
             LazyVStack(spacing: AppSpacing.md) {
+                if isLargeText { filterHeader(snap: snap).padding(.horizontal, -AppSpacing.screenEdge) }
 
                 // ── Favorites card ─────────────────────────────────────────
                 if !snap.favoriteRides.isEmpty {
                     rideCard(
                         headerTitle: "Favorites",
                         headerIcon:  "star.fill",
-                        headerColor: Color.yellow,
+                        headerColor: AppColor.starGold,
                         rides:       snap.favoriteRides,
                         snap:        snap
                     )
@@ -904,6 +930,7 @@ struct AttractionsListView: View {
     private func landGroupedList(snap: RenderSnapshot) -> some View {
         ScrollView(showsIndicators: false) {
             LazyVStack(spacing: AppSpacing.md, pinnedViews: [.sectionHeaders]) {
+                if isLargeText { filterHeader(snap: snap) }
 
                 // ── Favorites section ──────────────────────────────────────
                 if !snap.favoriteRides.isEmpty {
@@ -920,7 +947,7 @@ struct AttractionsListView: View {
                         AttractionSectionHeader(
                             title:       "Favorites",
                             systemImage: "star.fill",
-                            color:       Color.yellow,
+                            color:       AppColor.starGold,
                             count:       snap.favoriteRides.count
                         )
                         .padding(.horizontal, AppSpacing.screenEdge)
@@ -1048,7 +1075,7 @@ struct AttractionsListView: View {
             if collapsible {
                 Image(systemName: "chevron.down")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(AppColor.textTertiary)
+                    .foregroundStyle(AppColor.decoration)
                     .rotationEffect(.degrees(showRows ? 180 : 0))
             }
         }
@@ -1171,12 +1198,12 @@ private struct LandSectionHeaderView: View {
     let totalCount: Int
 
     var body: some View {
-        HStack(spacing: AppSpacing.sm) {
+        AdaptiveStack(spacing: AppSpacing.sm, stackedSpacing: AppSpacing.xs) {
             Text(land)
                 .font(.headline.weight(.bold))
                 .foregroundStyle(AppColor.textPrimary)
 
-            Spacer()
+            AdaptiveSpacer()
 
             Group {
                 if openCount == 0 {
@@ -1221,6 +1248,8 @@ private struct AttractionRow: View {
 
     @State private var showDetail = false
     @State private var picksDate  = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    private var isLargeText: Bool { dynamicTypeSize.isAccessibilitySize }
     @Environment(\.modelContext) private var modelContext
     @Environment(MyDayStore.self) private var myDayStore
 
@@ -1318,17 +1347,32 @@ private struct AttractionRow: View {
 
     /// The My Day button, and on dining rows the check circle, sit beside the row button
     /// (siblings, never nested inside it) so a tap on them never opens the detail sheet.
+    /// At the accessibility text sizes they go under it, and the name gets the full width.
     var body: some View {
-        HStack(spacing: 0) {
-            rowButton
-            AddToPlanMenu(target: target, onChange: onMyDayChange) { isPlanned in
-                AddToPlanIcon(isPlanned: isPlanned, color: accentColor)
+        if isLargeText {
+            VStack(alignment: .leading, spacing: 0) {
+                rowButton
+                HStack(spacing: AppSpacing.lg) { rowActions }
+                    .padding(.horizontal, AppSpacing.md)
+                    .padding(.bottom, AppSpacing.md)
             }
-            .accessibilityIdentifier("parkio.attraction.addToMyDay.\(ride.name)")
-            .padding(.trailing, attractionType.isDining ? 0 : AppSpacing.xs)
-            if attractionType.isDining {
-                diningCheckButton
+        } else {
+            HStack(spacing: 0) {
+                rowButton
+                rowActions
             }
+        }
+    }
+
+    @ViewBuilder
+    private var rowActions: some View {
+        AddToPlanMenu(target: target, onChange: onMyDayChange) { isPlanned in
+            AddToPlanIcon(isPlanned: isPlanned, color: accentColor)
+        }
+        .accessibilityIdentifier("parkio.attraction.addToMyDay.\(ride.name)")
+        .padding(.trailing, attractionType.isDining ? 0 : AppSpacing.xs)
+        if attractionType.isDining {
+            diningCheckButton
         }
     }
 
@@ -1348,7 +1392,7 @@ private struct AttractionRow: View {
             Image(systemName: ride.isRidden ? "checkmark.circle.fill" : "circle")
                 .font(.title3)
                 .foregroundStyle(ride.isRidden ? AppColor.success : AppColor.textTertiary)
-                .frame(width: 44, height: 44)
+                .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1362,108 +1406,126 @@ private struct AttractionRow: View {
         .accessibilityIdentifier("parkio.dining.checkButton.\(ride.name)")
     }
 
+    @ViewBuilder
+    private var badge: some View {
+        if let waitText {
+            Text(waitText)
+                .font(.caption.weight(.bold))
+                .foregroundStyle(waitColor)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .accessibilityLabel(diningPriceAccessibilityLabel ?? waitText)
+        }
+
+        if showTrend, let live = liveState {
+            Image(systemName: live.trend.systemImage)
+                .font(isLargeText ? .caption.weight(.bold) : .system(size: 9, weight: .bold))
+                .foregroundStyle(
+                    live.trend == .rising ? AppColor.error : AppColor.success
+                )
+        }
+    }
+
+    /// Venue / ride name + secondary info.
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            // The Lightning Lane label moves under the name at the largest sizes.
+            AdaptiveStack(spacing: AppSpacing.xs) {
+                Text(ride.name)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(
+                        isOpen ? AppColor.textPrimary : AppColor.textTertiary
+                    )
+                    .lineLimit(isLargeText ? nil : 2)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                // Static Lightning Lane tier — never live availability.
+                LightningLaneLabel(stableID: ride.id)
+            }
+
+            // ── Phase 2: dining rating row ────────────────────────
+            // Show heart + compact stars + label when dining and rated.
+            // Unrated dining and non-dining rows show the land name.
+            if attractionType.isDining, let r = diningRating {
+                HStack(spacing: AppSpacing.xs) {
+                    // Favourite heart
+                    if r.isFavorite {
+                        Image(systemName: "heart.fill")
+                            .font(isLargeText ? .caption : .system(size: 9, weight: .bold))
+                            .foregroundStyle(AppColor.error)
+                    }
+                    // Compact star strip (7 pt); none for a note without a rating
+                    if let stars = r.rating {
+                    HStack(spacing: 1) {
+                        ForEach(1...5, id: \.self) { i in
+                            let symbol = StarSymbol.name(star: i, rating: stars)
+                            Image(systemName: symbol)
+                                .font(isLargeText ? .caption2 : .system(size: 7, weight: .bold))
+                                .foregroundStyle(
+                                    symbol == "star" ? AppColor.decoration : AppColor.starGold
+                                )
+                        }
+                    }
+                    }
+                    // Rating label
+                    if let label = diningRatingLabel {
+                        Text(label)
+                            .font(.caption)
+                            .foregroundStyle(AppColor.textTertiary)
+                    }
+                }
+            } else {
+                // Default: land name for rides, shows, unrated dining
+                Text(ride.land)
+                    .font(.caption)
+                    .foregroundStyle(AppColor.textTertiary)
+                    .lineLimit(isLargeText ? nil : 1)
+                    .multilineTextAlignment(.leading)
+            }
+
+            // ── Gate 7: Community rating ──────────────────────────
+            // A third line, dining only, and only when other guests
+            // have actually rated this venue. Deliberately worded
+            // rather than starred: the line above may already be the
+            // guest's own five-star strip, and two star glyphs on one
+            // row would blur two different things.
+            //
+            // Renders nothing for an unrated venue, an ineligible one,
+            // or when the ratings service is unavailable — no
+            // placeholder, no reserved space, never a fabricated 0.0.
+            if attractionType.isDining {
+                CommunityRatingBadge(summary: community)
+            }
+        }
+    }
+
     private var rowButton: some View {
         Button {
             showDetail = true
             AppHaptic.light()
         } label: {
             HStack(spacing: 0) {
-
-                // ── Wait badge column (fixed 72 pt) ───────────────────────
-                VStack(spacing: 2) {
-                    if let waitText {
-                        Text(waitText)
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(waitColor)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-                            .accessibilityLabel(diningPriceAccessibilityLabel ?? waitText)
+                if isLargeText {
+                    // The wait, price or status goes above the name: the 72 pt column
+                    // cut "45 min" down to "4…".
+                    VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                        HStack(spacing: AppSpacing.xs) { badge }
+                        details
                     }
+                    .padding(.leading, AppSpacing.md)
+                } else {
+                    // ── Wait badge column (fixed 72 pt) ───────────────────────
+                    VStack(spacing: 2) { badge }
+                        .frame(width: 72, alignment: .center)
 
-                    if showTrend, let live = liveState {
-                        Image(systemName: live.trend.systemImage)
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(
-                                live.trend == .rising ? AppColor.error : AppColor.success
-                            )
-                    }
-                }
-                .frame(width: 72, alignment: .center)
+                    // ── Hairline column separator ─────────────────────────────
+                    Rectangle()
+                        .fill(AppColor.skeleton.opacity(0.6))
+                        .frame(width: 0.5, height: 36)
+                        .padding(.trailing, AppSpacing.md)
 
-                // ── Hairline column separator ─────────────────────────────
-                Rectangle()
-                    .fill(AppColor.skeleton.opacity(0.6))
-                    .frame(width: 0.5, height: 36)
-                    .padding(.trailing, AppSpacing.md)
-
-                // ── Venue / ride name + secondary info ───────────────────
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: AppSpacing.xs) {
-                        Text(ride.name)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(
-                                isOpen ? AppColor.textPrimary : AppColor.textTertiary
-                            )
-                            .lineLimit(2)
-                            .multilineTextAlignment(.leading)
-                            .fixedSize(horizontal: false, vertical: true)
-
-                        // Static Lightning Lane tier — never live availability.
-                        LightningLaneLabel(stableID: ride.id)
-                    }
-
-                    // ── Phase 2: dining rating row ────────────────────────
-                    // Show heart + compact stars + label when dining and rated.
-                    // Unrated dining and non-dining rows show the land name.
-                    if attractionType.isDining, let r = diningRating {
-                        HStack(spacing: AppSpacing.xs) {
-                            // Favourite heart
-                            if r.isFavorite {
-                                Image(systemName: "heart.fill")
-                                    .font(.system(size: 9, weight: .bold))
-                                    .foregroundStyle(AppColor.error)
-                            }
-                            // Compact star strip (7 pt); none for a note without a rating
-                            if let stars = r.rating {
-                            HStack(spacing: 1) {
-                                ForEach(1...5, id: \.self) { i in
-                                    let symbol = StarSymbol.name(star: i, rating: stars)
-                                    Image(systemName: symbol)
-                                        .font(.system(size: 7, weight: .bold))
-                                        .foregroundStyle(
-                                            symbol == "star" ? AppColor.skeleton : AppColor.brandGoldDeep
-                                        )
-                                }
-                            }
-                            }
-                            // Rating label
-                            if let label = diningRatingLabel {
-                                Text(label)
-                                    .font(.caption)
-                                    .foregroundStyle(AppColor.textTertiary)
-                            }
-                        }
-                    } else {
-                        // Default: land name for rides, shows, unrated dining
-                        Text(ride.land)
-                            .font(.caption)
-                            .foregroundStyle(AppColor.textTertiary)
-                            .lineLimit(1)
-                    }
-
-                    // ── Gate 7: Community rating ──────────────────────────
-                    // A third line, dining only, and only when other guests
-                    // have actually rated this venue. Deliberately worded
-                    // rather than starred: the line above may already be the
-                    // guest's own five-star strip, and two star glyphs on one
-                    // row would blur two different things.
-                    //
-                    // Renders nothing for an unrated venue, an ineligible one,
-                    // or when the ratings service is unavailable — no
-                    // placeholder, no reserved space, never a fabricated 0.0.
-                    if attractionType.isDining {
-                        CommunityRatingBadge(summary: community)
-                    }
+                    details
                 }
 
                 Spacer(minLength: AppSpacing.sm)
@@ -1476,11 +1538,11 @@ private struct AttractionRow: View {
                     } else if isFavorite {
                         Image(systemName: "star.fill")
                             .font(.caption)
-                            .foregroundStyle(Color.yellow)
+                            .foregroundStyle(AppColor.starGold)
                     }
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(AppColor.textTertiary)
+                        .foregroundStyle(AppColor.decoration)
                 }
                 .padding(.trailing, AppSpacing.xs)
             }

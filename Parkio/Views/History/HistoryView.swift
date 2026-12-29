@@ -53,7 +53,8 @@ struct HistoryView: View {
                             FilterChip(
                                 label: "All Parks",
                                 isSelected: filterPark == nil,
-                                color: AppColor.textSecondary
+                                color: AppColor.textSecondary,
+                                fill: AppColor.pinGray
                             ) {
                                 withAnimation(AppMotion.quick) { filterPark = nil }
                                 AppHaptic.selection()
@@ -62,7 +63,8 @@ struct HistoryView: View {
                                 FilterChip(
                                     label: park.shortName,
                                     isSelected: filterPark == park,
-                                    color: park.accentColor
+                                    color: park.accentColor,
+                                    fill: park.accentFill
                                 ) {
                                     withAnimation(AppMotion.quick) {
                                         filterPark = filterPark == park ? nil : park
@@ -151,6 +153,8 @@ private struct FilterChip: View {
     let label: String
     let isSelected: Bool
     let color: Color
+    /// Behind the white label while selected.
+    let fill: Color
     let action: () -> Void
 
     var body: some View {
@@ -160,8 +164,8 @@ private struct FilterChip: View {
                 .padding(.horizontal, AppSpacing.md)
                 .padding(.vertical, AppSpacing.sm)
                 .foregroundStyle(isSelected ? .white : color)
-                .background(isSelected ? color : color.opacity(0.10))
-                .clipShape(Capsule())
+                .background(isSelected ? fill : color.opacity(0.10), in: Capsule())
+                .minimumTapArea()
         }
         .buttonStyle(.plain)
     }
@@ -241,7 +245,7 @@ private struct HistoryLogRow: View {
 
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(AppColor.textTertiary)
+                    .foregroundStyle(AppColor.decoration)
             }
             .padding(.vertical, AppSpacing.xs)
         }

@@ -1114,7 +1114,7 @@ private struct BestNextRideChip: View {
             .foregroundStyle(.white)
             .padding(.horizontal, 11)
             .padding(.vertical, 7)
-            .background(Color.accentColor, in: Capsule())
+            .background(AppColor.accentFill, in: Capsule())
             .shadow(color: Color.accentColor.opacity(0.30), radius: 6, x: 0, y: 3)
         }
         .buttonStyle(.plain)
@@ -1188,7 +1188,7 @@ private struct StaticRealMapPin: View {
     let isSelected: Bool
     var body: some View {
         Circle()
-            .fill(AppColor.textTertiary.opacity(0.8))
+            .fill(AppColor.pinClosed.opacity(0.8))
             .frame(width: isSelected ? 30 : 14, height: isSelected ? 30 : 14)
             .overlay(Circle().strokeBorder(Color.white.opacity(0.4), lineWidth: 1))
             .shadow(color: .black.opacity(0.18), radius: 2, x: 0, y: 1)
@@ -1209,7 +1209,7 @@ private struct GuestServiceAnnotationView: View {
 
     var body: some View {
         Circle()
-            .fill(AppColor.textSecondary)
+            .fill(AppColor.pinGray)
             .frame(width: 22, height: 22)
             .overlay(
                 Image(systemName: category.systemImage)

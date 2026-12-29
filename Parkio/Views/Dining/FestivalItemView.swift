@@ -86,6 +86,7 @@ struct FestivalItemView: View {
             Text(item.name)
                 .font(.title2.weight(.bold))
                 .foregroundStyle(AppColor.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
 
             // What is in it, right under the name; wraps fully.
             if let description = item.description, !description.isEmpty {
@@ -121,15 +122,17 @@ struct FestivalItemView: View {
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(AppColor.textPrimary)
 
-            HStack(spacing: 6) {
-                tag(item.isDrink ? "Drink" : "Food", color: .gray)
-                if item.plantBased { tag("Plant-based", color: .green) }
+            // Wraps: in one line, four tags at the largest text size were wider than the
+            // screen and pushed the whole page off its left edge.
+            FlowRow(spacing: 6) {
+                tag(item.isDrink ? "Drink" : "Food", color: AppColor.gray)
+                if item.plantBased { tag("Plant-based", color: AppColor.success) }
                 if item.onTrail, let trail = festival.trail {
-                    tag(trail.mark, color: .brown).accessibilityLabel(trail.spokenMark)
+                    tag(trail.mark, color: AppColor.brown).accessibilityLabel(trail.spokenMark)
                 }
                 switch item.alcohol {
-                case .always:   tag("21+", color: .red)
-                case .optional: tag("21+ option", color: .red)
+                case .always:   tag("21+", color: AppColor.error)
+                case .optional: tag("21+ option", color: AppColor.error)
                 case .none:     EmptyView()
                 }
             }
@@ -141,18 +144,18 @@ struct FestivalItemView: View {
     // MARK: Wished / Tasted / Favorite
 
     private var stateToggles: some View {
-        HStack(spacing: AppSpacing.sm) {
-            toggleButton("Wished", on: "bookmark.fill", off: "bookmark", isOn: entry.wished, tint: accent,
-                         id: "wished") { journal.toggleWished(itemID) }
+        AdaptiveStack(spacing: AppSpacing.sm) {
+            toggleButton("Wished", on: "bookmark.fill", off: "bookmark", isOn: entry.wished,
+                         tint: festival.park.accentColor, fill: festival.park.accentFill, id: "wished") { journal.toggleWished(itemID) }
             toggleButton("Tasted", on: "checkmark.circle.fill", off: "checkmark.circle", isOn: entry.tasted,
-                         tint: .green, id: "tasted") { journal.toggleTasted(itemID) }
-            toggleButton("Favorite", on: "heart.fill", off: "heart", isOn: entry.favorite, tint: .pink,
-                         id: "favorite") { journal.toggleFavorite(itemID) }
+                         tint: AppColor.success, fill: AppColor.successFill, id: "tasted") { journal.toggleTasted(itemID) }
+            toggleButton("Favorite", on: "heart.fill", off: "heart", isOn: entry.favorite,
+                         tint: AppColor.pink, fill: AppColor.pinkFill, id: "favorite") { journal.toggleFavorite(itemID) }
         }
         .padding(.horizontal, AppSpacing.screenEdge)
     }
 
-    private func toggleButton(_ title: String, on: String, off: String, isOn: Bool, tint: Color,
+    private func toggleButton(_ title: String, on: String, off: String, isOn: Bool, tint: Color, fill: Color,
                               id: String, action: @escaping () -> Void) -> some View {
         Button {
             action()
@@ -170,7 +173,7 @@ struct FestivalItemView: View {
             }
             .frame(maxWidth: .infinity, minHeight: 56)
             .foregroundStyle(isOn ? .white : tint)
-            .background(isOn ? tint : tint.opacity(0.12), in: RoundedRectangle(cornerRadius: AppRadius.lg))
+            .background(isOn ? fill : tint.opacity(0.12), in: RoundedRectangle(cornerRadius: AppRadius.lg))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -302,6 +305,7 @@ private struct FestivalPhotoThumb: View {
                     .foregroundStyle(.white, .black.opacity(0.6))
                     .font(.title3)
                     .padding(4)
+                    .minimumTapArea()
             }
             .accessibilityLabel("Remove photo")
         }

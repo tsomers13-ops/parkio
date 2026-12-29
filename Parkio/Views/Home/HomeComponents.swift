@@ -42,7 +42,7 @@ struct HomeStatsCard: View {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule()
-                        .fill(AppColor.skeleton)
+                        .fill(AppColor.track)
                         .frame(height: 8)
                     Capsule()
                         .fill(
@@ -161,10 +161,10 @@ struct WaitRideCard: View {
                     if let live = liveState, live.status.isRideable {
                         Text(AppColor.waitLabel(minutes: live.waitMinutes ?? 0))
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(waitColor)
                             .padding(.horizontal, AppSpacing.sm)
                             .padding(.vertical, 3)
-                            .background(waitColor)
+                            .background(waitColor.opacity(0.12))
                             .clipShape(Capsule())
                     } else if liveState == nil {
                         // Skeleton placeholder while loading
@@ -251,7 +251,7 @@ struct RecentLogRow: View {
 
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(AppColor.textTertiary)
+                    .foregroundStyle(AppColor.decoration)
             }
             .padding(AppSpacing.md)
             .background(AppColor.card)
@@ -277,13 +277,13 @@ struct StaleBanner: View {
                 .font(.caption.weight(.semibold))
             Text(message)
                 .font(.caption.weight(.medium))
-                .lineLimit(1)
+                .fixedSize(horizontal: false, vertical: true)
             Spacer()
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(.black.opacity(0.85))
         .padding(.horizontal, AppSpacing.screenEdge)
         .padding(.vertical, AppSpacing.sm)
-        .background(AppColor.warning)
+        .background(AppColor.warningFill)
     }
 }
 
@@ -300,6 +300,7 @@ struct HomeLogParkDayButton: View {
                 Image(systemName: "calendar.badge.plus")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(AppColor.brandPrimary)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)   // the circle keeps its size
                     .frame(width: 28, height: 28)
                     .background(AppColor.brandPrimary.opacity(0.12), in: Circle())
 
@@ -311,7 +312,7 @@ struct HomeLogParkDayButton: View {
 
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(AppColor.textTertiary)
+                    .foregroundStyle(AppColor.decoration)
             }
             .padding(.horizontal, AppSpacing.cardPadding)
             .padding(.vertical, AppSpacing.md)

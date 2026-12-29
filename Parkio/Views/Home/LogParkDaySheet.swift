@@ -53,7 +53,7 @@ struct LogParkDaySheet: View {
                     Section {
                         HStack(spacing: AppSpacing.sm) {
                             Image(systemName: "checkmark.circle.fill")
-                                .foregroundStyle(.green)
+                                .foregroundStyle(AppColor.success)
                             Text("Already logged for this day")
                                 .font(.subheadline)
                                 .foregroundStyle(AppColor.textSecondary)
@@ -66,7 +66,7 @@ struct LogParkDaySheet: View {
                     Section {
                         HStack(spacing: AppSpacing.sm) {
                             Image(systemName: "exclamationmark.triangle.fill")
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(AppColor.warning)
                             Text("Could not save — please try again")
                                 .font(.subheadline)
                                 .foregroundStyle(AppColor.textSecondary)
