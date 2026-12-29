@@ -101,7 +101,7 @@ enum WeatherSignal: Equatable {
         switch self {
         case .none:            return .clear
         case .rainSoon,
-             .raining:         return Color.blue
+             .raining:         return AppColor.blue
         case .hotDay:          return AppColor.warning
         }
     }

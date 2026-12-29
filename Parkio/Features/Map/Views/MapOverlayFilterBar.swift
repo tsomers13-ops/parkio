@@ -112,6 +112,7 @@ private struct FilterChip: View {
                 .padding(.horizontal, 10)
                 .frame(height: 32)
                 .background(chipFill, in: Capsule())
+                .minimumTapArea()
         }
         .buttonStyle(.plain)
         // Quick cross-fade between selected and unselected fill.
@@ -150,7 +151,8 @@ private struct FindChip: View {
                 .foregroundStyle(Color.white)
                 .padding(.horizontal, 10)
                 .frame(height: 32)
-                .background(AppColor.brandPrimary, in: Capsule())
+                .background(AppColor.brandFill, in: Capsule())
+                .minimumTapArea()
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Find a place")
@@ -200,6 +202,7 @@ struct ServicesFilterChip: View {
                 .padding(.horizontal, 10)
                 .frame(height: 32)
                 .background(chipFill(isOn: isOn), in: Capsule())
+                .minimumTapArea()
         }
         .animation(AppMotion.quick, value: isOn)
     }

@@ -108,6 +108,9 @@ struct MyDayView: View {
     /// so that liveState(matching: Ride) can be used instead of liveState(for: String).
     @Query private var allRides: [Ride]
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    private var isLargeText: Bool { dynamicTypeSize.isAccessibilitySize }
+
     // MARK: - Planned day
 
     /// The planned day on screen, or nil for Today. A day that has arrived (or was
@@ -250,42 +253,47 @@ struct MyDayView: View {
         return store.items.allSatisfy { !filterMatches($0) }
     }
 
+    @ViewBuilder
+    private var listHeader: some View {
+        // ── Stats + clear row ──────────────────────────────────────────────
+        statsRow
+            .padding(.horizontal, AppSpacing.screenEdge)
+            .padding(.top, AppSpacing.sm)
+            .padding(.bottom, AppSpacing.xs)
+
+        // ── Smart reinforcement text ───────────────────────────────────────
+        // Visible whenever Smart sort is active. Fades in/out as the user
+        // switches sort modes. No background — intentionally minimal.
+        if sortMode == .smart {
+            Text("Optimized for your next ride")
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(AppColor.textSecondary)
+                .frame(maxWidth: .infinity)
+                .multilineTextAlignment(.center)
+                .padding(.top, 2)
+                .padding(.bottom, AppSpacing.sm)
+                .transition(.opacity)
+        }
+
+        // ── First-time Smart explanation card ──────────────────────────────
+        // Shown once when Smart sort is active and the user has not yet
+        // acknowledged it. Animated in from the top; dismissed permanently.
+        if sortMode == .smart && !hasSeenSmartExplanation {
+            SmartExplanationCard {
+                withAnimation(AppMotion.standard) {
+                    hasSeenSmartExplanation = true
+                }
+                AppHaptic.light()
+            }
+            .padding(.horizontal, AppSpacing.screenEdge)
+            .padding(.bottom, AppSpacing.md)
+            .transition(.opacity.combined(with: .move(edge: .top)))
+        }
+    }
+
     private var listContent: some View {
         VStack(spacing: 0) {
-            // ── Stats + clear row ──────────────────────────────────────────────
-            statsRow
-                .padding(.horizontal, AppSpacing.screenEdge)
-                .padding(.top, AppSpacing.sm)
-                .padding(.bottom, AppSpacing.xs)
-
-            // ── Smart reinforcement text ───────────────────────────────────────
-            // Visible whenever Smart sort is active. Fades in/out as the user
-            // switches sort modes. No background — intentionally minimal.
-            if sortMode == .smart {
-                Text("Optimized for your next ride")
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(AppColor.textSecondary)
-                    .frame(maxWidth: .infinity)
-                    .multilineTextAlignment(.center)
-                    .padding(.top, 2)
-                    .padding(.bottom, AppSpacing.sm)
-                    .transition(.opacity)
-            }
-
-            // ── First-time Smart explanation card ──────────────────────────────
-            // Shown once when Smart sort is active and the user has not yet
-            // acknowledged it. Animated in from the top; dismissed permanently.
-            if sortMode == .smart && !hasSeenSmartExplanation {
-                SmartExplanationCard {
-                    withAnimation(AppMotion.standard) {
-                        hasSeenSmartExplanation = true
-                    }
-                    AppHaptic.light()
-                }
-                .padding(.horizontal, AppSpacing.screenEdge)
-                .padding(.bottom, AppSpacing.md)
-                .transition(.opacity.combined(with: .move(edge: .top)))
-            }
+            if !isLargeText { listHeader }
 
             // ── Grouped sections  OR  filter-empty state ───────────────────────
             if isFilterEmpty {
@@ -293,6 +301,14 @@ struct MyDayView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List {
+                    // At the accessibility text sizes this is taller than the space above
+                    // the list, so it scrolls with it.
+                    if isLargeText {
+                        VStack(alignment: .leading, spacing: 0) { listHeader }
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                    }
                     ForEach(MyDaySection.allCases, id: \.self) { section in
                         sectionContent(for: section)
                     }
@@ -350,7 +366,7 @@ struct MyDayView: View {
                                         Label(item.type == .ride ? "Log" : "Done", systemImage: "checkmark.circle.fill")
                                     }
                                 }
-                                .tint(item.isChecked ? Color.accentColor : .green)
+                                .tint(item.isChecked ? AppColor.accentFill : AppColor.successFill)
                             }
                         }
                         // ── Trailing swipe: Delete + Set Time ──────────────────
@@ -376,7 +392,7 @@ struct MyDayView: View {
                                     systemImage: "clock"
                                 )
                             }
-                            .tint(Color.accentColor)
+                            .tint(AppColor.accentFill)
                         }
                         .listRowInsets(
                             EdgeInsets(top: 4, leading: AppSpacing.screenEdge,
@@ -540,8 +556,8 @@ struct MyDayView: View {
     // MARK: - Stats row
 
     private var statsRow: some View {
-        HStack {
-            HStack(spacing: AppSpacing.sm) {
+        AdaptiveStack(stackedSpacing: AppSpacing.xs) {
+            FlowRow(spacing: AppSpacing.sm) {
                 statBubble(count: store.remainingCount(now: clock),
                            label: "remaining",
                            color: AppColor.textPrimary)
@@ -549,7 +565,7 @@ struct MyDayView: View {
                            label: "done",
                            color: AppColor.success)
             }
-            Spacer()
+            AdaptiveSpacer()
             if store.completedCount > 0 {
                 Button {
                     withAnimation(AppMotion.standard) { store.clearCompleted() }
@@ -558,10 +574,12 @@ struct MyDayView: View {
                     Text("Clear done")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(AppColor.textTertiary)
+                        .minimumTapArea()
                 }
                 .buttonStyle(.plain)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder
@@ -612,6 +630,7 @@ struct MyDayView: View {
                     .padding(.horizontal, AppSpacing.xl)
                     .padding(.vertical, 9)
                     .background(Color.accentColor.opacity(0.10), in: Capsule())
+                    .minimumTapArea()
             }
             .buttonStyle(.plain)
         }
@@ -625,6 +644,20 @@ struct MyDayView: View {
     /// Shown when the store has no items at all.
     /// Surfaces Smart mode as a value prop alongside the add CTA.
     private var emptyState: some View {
+        // Centred when it fits; from the top, and scrolling, when large text makes it
+        // taller than the screen.
+        ViewThatFits(in: .vertical) {
+            emptyStateContent
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            ScrollView {
+                emptyStateContent
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, AppSpacing.lg)
+            }
+        }
+    }
+
+    private var emptyStateContent: some View {
         VStack(spacing: AppSpacing.lg) {
             Image(systemName: "list.bullet.clipboard")
                 .font(.system(size: 48, weight: .light))
@@ -643,13 +676,15 @@ struct MyDayView: View {
                         Text("Add rides and turn on Smart mode")
                             .font(.subheadline)
                             .foregroundStyle(AppColor.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     Text("to get real-time recommendations.")
                         .font(.subheadline)
                         .foregroundStyle(AppColor.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .multilineTextAlignment(.center)
-                .padding(.horizontal, AppSpacing.xxl)
+                .padding(.horizontal, isLargeText ? 0 : AppSpacing.xxl)
             }
 
             Button {
@@ -660,16 +695,18 @@ struct MyDayView: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, AppSpacing.xl)
                     .padding(.vertical, 14)
-                    .background(Color.accentColor, in: Capsule())
+                    .background(AppColor.accentFill, in: Capsule())
             }
             .buttonStyle(.plain)
 
             Button("Browse rides, food & shows") { isBrowsing = true }
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Color.accentColor)
+                .multilineTextAlignment(.center)
+                .minimumTapArea()
                 .buttonStyle(.plain)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.horizontal, AppSpacing.screenEdge)
     }
 
     // MARK: - Toolbar
@@ -689,6 +726,7 @@ struct MyDayView: View {
             } label: {
                 Image(systemName: "plus")
                     .font(.body.weight(.semibold))
+                    .minimumTapArea()
             }
             .accessibilityLabel("Add item")
             .accessibilityIdentifier("parkio.myday.add")
@@ -719,6 +757,7 @@ struct MyDayView: View {
                 .labelStyle(.iconOnly)
                 .font(.body.weight(.medium))
                 .foregroundStyle(Color.accentColor)
+                .minimumTapArea()
         }
     }
 
@@ -743,6 +782,7 @@ struct MyDayView: View {
                 .labelStyle(.iconOnly)
                 .font(.body.weight(.medium))
                 .foregroundStyle(Color.accentColor)
+                .minimumTapArea()
         }
     }
 
@@ -825,6 +865,7 @@ private struct SmartExplanationCard: View {
                         .padding(.horizontal, AppSpacing.lg)
                         .padding(.vertical, 7)
                         .background(Color.accentColor.opacity(0.10), in: Capsule())
+                        .minimumTapArea()
                 }
                 .buttonStyle(.plain)
             }
@@ -866,23 +907,27 @@ private struct SectionHeaderView: View {
     var body: some View {
         Button(action: onTap) {
             HStack(spacing: AppSpacing.sm) {
-                // Section icon + title
-                HStack(spacing: 6) {
-                    Image(systemName: section.systemImage)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(section.color)
+                FlowRow(spacing: AppSpacing.sm) {
+                    // Section icon + title
+                    HStack(spacing: 6) {
+                        Image(systemName: section.systemImage)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(section.color)
 
-                    Text(section.rawValue)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(AppColor.textPrimary)
+                        Text(section.rawValue)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(AppColor.textPrimary)
+                    }
+
+                    // Time range descriptor
+                    HStack(spacing: AppSpacing.sm) {
+                        Text("·")
+                            .foregroundStyle(AppColor.textTertiary)
+                        Text(section.timeRange)
+                            .font(.caption)
+                            .foregroundStyle(AppColor.textTertiary)
+                    }
                 }
-
-                // Time range descriptor
-                Text("·")
-                    .foregroundStyle(AppColor.textTertiary)
-                Text(section.timeRange)
-                    .font(.caption)
-                    .foregroundStyle(AppColor.textTertiary)
 
                 Spacer()
 
@@ -895,13 +940,14 @@ private struct SectionHeaderView: View {
                 // Collapse chevron
                 Image(systemName: "chevron.down")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(AppColor.textTertiary)
+                    .foregroundStyle(AppColor.decoration)
                     .rotationEffect(isCollapsed ? .degrees(-90) : .zero)
                     .animation(AppMotion.standard, value: isCollapsed)
             }
             .padding(.horizontal, AppSpacing.screenEdge)
             .padding(.vertical, 10)
             .background(AppColor.background)
+            .minimumTapArea()
         }
         .buttonStyle(.plain)
     }
@@ -935,6 +981,8 @@ private struct MyDayItemRow: View {
     @Environment(MyDayStore.self)        private var store
     @Environment(WaitTimeViewModel.self) private var waitTimeVM
     @Environment(LocationService.self)   private var locationService
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    private var isLargeText: Bool { dynamicTypeSize.isAccessibilitySize }
 
     // MARK: - Live ride state
 
@@ -1024,91 +1072,34 @@ private struct MyDayItemRow: View {
     // MARK: - Body
 
     var body: some View {
-        HStack(spacing: AppSpacing.md) {
-
-            // ── Type icon: tap to log the ride or mark the item done ───────────
-            if opensOn == nil {
-                Button(action: onToggle) { typeIcon }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(actionLabel)
-                    .accessibilityIdentifier("parkio.myday.log")
+        Group {
+            if isLargeText {
+                // The icon and the check go above, so the words get the full width.
+                VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                    HStack {
+                        logIcon
+                        Spacer(minLength: 0)
+                        checkButton
+                    }
+                    textColumn
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             } else {
-                typeIcon.accessibilityHidden(true)
-            }
-
-            // ── Text column ────────────────────────────────────────────────────
-            VStack(alignment: .leading, spacing: 3) {
-                // "Best now" badge — smart sort top pick only
-                if isTopPick {
-                    Label("Best now", systemImage: "sparkles")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Color.accentColor)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(Color.accentColor.opacity(0.10), in: Capsule())
-                        .transition(.opacity.combined(with: .scale(scale: 0.85, anchor: .leading)))
+                HStack(spacing: AppSpacing.md) {
+                    logIcon
+                    textColumn
+                    Spacer(minLength: 0)
+                    liveStatusChip   // ride items only
+                    checkButton
                 }
-
-                // Title
-                Text(item.displayTitle)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(item.isChecked || isMissed
-                                     ? AppColor.textTertiary
-                                     : AppColor.textPrimary)
-                    .strikethrough(item.isChecked, color: AppColor.textTertiary)
-                    .lineLimit(2)
-
-                // Reasoning line — top pick only, ride items only
-                if let text = reasoningText {
-                    Text(text)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(Color.accentColor.opacity(0.85))
-                        .lineLimit(1)
-                        .transition(.opacity)
-                }
-
-                // Subtitle row: type · land · time
-                subtitleRow
-
-                actionRow
-            }
-
-            Spacer(minLength: 0)
-
-            // ── Live status chip (ride items only) ─────────────────────────────
-            if let (label, color) = liveStatusInfo {
-                Text(label)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(color)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(color.opacity(0.10), in: Capsule())
-                    .animation(AppMotion.quick, value: label)
-            }
-
-            // ── Check button ───────────────────────────────────────────────────
-            // The same action as the icon, so VoiceOver reads only the icon.
-            // A ride not logged yet has its "Log ride" button instead.
-            if opensOn == nil && (!isRide || item.isChecked) {
-                Button(action: onToggle) {
-                    Image(systemName: item.isChecked
-                          ? "checkmark.circle.fill"
-                          : "circle")
-                        .font(.title3)
-                        .foregroundStyle(item.isChecked ? AppColor.success : AppColor.textTertiary)
-                        .frame(width: 32, height: 44)
-                        .contentShape(Rectangle().inset(by: -6))
-                }
-                .buttonStyle(.plain)
-                .accessibilityHidden(true)
-                .animation(AppMotion.quick, value: item.isChecked)
             }
         }
         .padding(AppSpacing.md)
         .background(AppColor.card)
         .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
         .shadow(color: .black.opacity(0.04), radius: 3, x: 0, y: 1)
-        .opacity(item.isChecked || isMissed ? 0.65 : 1.0)
+        // Done and missed rows are told apart by the grey, struck-through title. Fading the
+        // whole row on top of that left "Logged" and "Undo" too faint to read.
         .animation(AppMotion.quick, value: item.isChecked)
         .animation(AppMotion.quick, value: isMissed)
         .animation(AppMotion.standard, value: isTopPick)
@@ -1137,6 +1128,96 @@ private struct MyDayItemRow: View {
                     Label("Remove Time", systemImage: "clock.badge.xmark")
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private var logIcon: some View {
+        // ── Type icon: tap to log the ride or mark the item done ───────────
+        if opensOn == nil {
+            Button(action: onToggle) { typeIcon }
+                .buttonStyle(.plain)
+                .accessibilityLabel(actionLabel)
+                .accessibilityIdentifier("parkio.myday.log")
+        } else {
+            typeIcon.accessibilityHidden(true)
+        }
+    }
+
+    private var textColumn: some View {
+        // ── Text column ────────────────────────────────────────────────────
+        VStack(alignment: .leading, spacing: 3) {
+            // "Best now" badge — smart sort top pick only
+            if isTopPick {
+                Label("Best now", systemImage: "sparkles")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(Color.accentColor)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(Color.accentColor.opacity(0.10), in: Capsule())
+                    .transition(.opacity.combined(with: .scale(scale: 0.85, anchor: .leading)))
+            }
+
+            // Title
+            Text(item.displayTitle)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(item.isChecked || isMissed
+                                 ? AppColor.textTertiary
+                                 : AppColor.textPrimary)
+                .strikethrough(item.isChecked, color: AppColor.textTertiary)
+                .lineLimit(isLargeText ? nil : 2)
+                .fixedSize(horizontal: false, vertical: true)
+
+            // Reasoning line — top pick only, ride items only
+            if let text = reasoningText {
+                Text(text)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(Color.accentColor)
+                    .lineLimit(isLargeText ? nil : 1)
+                    .transition(.opacity)
+            }
+
+            // Subtitle row: type · land · time
+            subtitleRow
+
+            // Beside the title there is no room for it at the accessibility sizes.
+            if isLargeText { liveStatusChip }
+
+            actionRow
+        }
+    }
+
+    @ViewBuilder
+    private var checkButton: some View {
+        // ── Check button ───────────────────────────────────────────────────
+        // The same action as the icon, so VoiceOver reads only the icon.
+        // A ride not logged yet has its "Log ride" button instead.
+        if opensOn == nil && (!isRide || item.isChecked) {
+            Button(action: onToggle) {
+                Image(systemName: item.isChecked
+                      ? "checkmark.circle.fill"
+                      : "circle")
+                    .font(.title3)
+                    .foregroundStyle(item.isChecked ? AppColor.success : AppColor.textTertiary)
+                    .frame(minWidth: 32, minHeight: 44)
+                    .contentShape(Rectangle().inset(by: -6))
+            }
+            .buttonStyle(.plain)
+            .accessibilityHidden(true)
+            .animation(AppMotion.quick, value: item.isChecked)
+        }
+    }
+
+    @ViewBuilder
+    private var liveStatusChip: some View {
+        if let (label, color) = liveStatusInfo {
+            Text(label)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(color)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(color.opacity(0.10), in: Capsule())
+                .animation(AppMotion.quick, value: label)
         }
     }
 
@@ -1212,7 +1293,7 @@ private struct MyDayItemRow: View {
                     Button(action: onToggle) {
                         Text("Undo")
                             .foregroundStyle(Color.accentColor)
-                            .contentShape(Rectangle().inset(by: -12))
+                            .minimumTapArea()
                     }
                     .buttonStyle(.plain)
                     .accessibilityHidden(true)
@@ -1222,13 +1303,12 @@ private struct MyDayItemRow: View {
                 Button(action: onToggle) {
                     iconText("Log ride", "checkmark")
                         .font(.caption.weight(.semibold))
-                        .lineLimit(1)
-                        .fixedSize()
+                        .fixedSize(horizontal: !isLargeText, vertical: true)
                         .foregroundStyle(.white)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
-                        .background(Color.accentColor, in: Capsule())
-                        .contentShape(Rectangle().inset(by: -8))
+                        .background(AppColor.accentFill, in: Capsule())
+                        .minimumTapArea()
                 }
                 .buttonStyle(.plain)
                 .accessibilityHidden(true)
@@ -1238,10 +1318,9 @@ private struct MyDayItemRow: View {
             Button(action: showOnMap) {
                 iconText("Show on Map", "map")
                     .font(.caption.weight(.medium))
-                    .lineLimit(1)
-                    .fixedSize()
+                    .fixedSize(horizontal: !isLargeText, vertical: true)
                     .foregroundStyle(Color.accentColor)
-                    .contentShape(Rectangle().inset(by: -8))
+                    .minimumTapArea()
             }
             .buttonStyle(.plain)
         }
@@ -1249,23 +1328,25 @@ private struct MyDayItemRow: View {
 
     @ViewBuilder
     private var subtitleRow: some View {
-        HStack(spacing: 4) {
+        // Wraps when the kind, the land and the time don't fit in one line.
+        FlowRow(spacing: 4, lineSpacing: 2) {
             // Type label
             Text(item.type.label)
                 .foregroundStyle(AppColor.textTertiary)
 
             // Land / location
             if let land = item.land, !land.isEmpty {
-                Text("·").foregroundStyle(AppColor.textTertiary)
-                Text(land).foregroundStyle(AppColor.textTertiary)
+                Text("· \(land)").foregroundStyle(AppColor.textTertiary)
             }
 
             // Scheduled time
             if let time = item.formattedTime {
-                Text("·").foregroundStyle(AppColor.textTertiary)
-                Label(time, systemImage: "clock")
-                    .foregroundStyle(AppColor.textSecondary)
-                    .labelStyle(.titleAndIcon)
+                HStack(spacing: 4) {
+                    Text("·").foregroundStyle(AppColor.textTertiary)
+                    Image(systemName: "clock")
+                    Text(time)
+                }
+                .foregroundStyle(AppColor.textSecondary)
             }
 
             // A past show that was never marked done. Tapping the circle still completes it.
@@ -1280,7 +1361,7 @@ private struct MyDayItemRow: View {
             }
         }
         .font(.caption)
-        .lineLimit(1)
+        .lineLimit(isLargeText ? nil : 1)
     }
 }
 
@@ -1400,6 +1481,7 @@ struct AddMyDayItemSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(MyDayStore.self) private var store
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// The park the lists show. Starts at the active or planned park.
     @State private var park:              Park
@@ -1567,7 +1649,7 @@ struct AddMyDayItemSheet: View {
                 Spacer()
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(AppColor.textTertiary)
+                    .foregroundStyle(AppColor.decoration)
             }
             .contentShape(Rectangle())
         }
@@ -1579,7 +1661,9 @@ struct AddMyDayItemSheet: View {
 
     private var typePicker: some View {
         LazyVGrid(
-            columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4),
+            // Two in a row leaves room for "Food & Drink" at the accessibility sizes.
+            columns: Array(repeating: GridItem(.flexible(), spacing: 10),
+                           count: dynamicTypeSize.isAccessibilitySize ? 2 : 4),
             spacing: 10
         ) {
             ForEach(MyDayItemType.allCases) { type in
@@ -1629,6 +1713,9 @@ private struct TypeSelectionButton: View {
     let isSelected: Bool
     let action:     () -> Void
 
+    /// 10 pt at the default text size.
+    @ScaledMetric(relativeTo: .caption) private var labelSize: CGFloat = 10
+
     var body: some View {
         Button(action: action) {
             VStack(spacing: 5) {
@@ -1642,9 +1729,10 @@ private struct TypeSelectionButton: View {
                     )
 
                 Text(type.label)
-                    .font(.system(size: 10, weight: .medium))
+                    .font(.system(size: labelSize, weight: .medium))
                     .foregroundStyle(isSelected ? AppColor.textPrimary : AppColor.textSecondary)
-                    .lineLimit(1)
+                    .lineLimit(labelSize > 16 ? 2 : 1)
+                    .multilineTextAlignment(.center)
                     .minimumScaleFactor(0.75)
             }
         }

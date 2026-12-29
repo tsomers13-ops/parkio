@@ -8,6 +8,8 @@ import SwiftUI
 
 struct LightningLaneLabel: View {
     let tier: LightningLaneTier
+    /// 10 pt at the default text size, growing with the caption beside it.
+    @ScaledMetric(relativeTo: .caption) private var size: CGFloat = 10
 
     init(tier: LightningLaneTier) { self.tier = tier }
 
@@ -19,7 +21,7 @@ struct LightningLaneLabel: View {
     var body: some View {
         if let label = tier.rowLabel {
             Text(label)
-                .font(.system(size: 10, weight: .semibold))
+                .font(.system(size: size, weight: .semibold))
                 .foregroundStyle(AppColor.brandGoldDeep)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)

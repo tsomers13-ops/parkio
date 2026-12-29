@@ -61,6 +61,8 @@ struct HomeHeaderView: View {
     var weather: ParkWeather? = nil
     var hours: ParkHours? = nil
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     private var greeting: String {
         let hour = Calendar.current.component(.hour, from: Date())
         switch hour {
@@ -79,7 +81,7 @@ struct HomeHeaderView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.md) {
-            HStack(alignment: .top, spacing: AppSpacing.md) {
+            AdaptiveStack(alignment: .top, spacing: AppSpacing.md) {
                 VStack(alignment: .leading, spacing: AppSpacing.xs) {
                     Text("Your Day")
                         .font(.largeTitle.bold())
@@ -94,18 +96,22 @@ struct HomeHeaderView: View {
                         Text("\(park.displayName) · \(Self.dateFormatter.string(from: Date()))")
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(AppColor.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
 
-                Spacer(minLength: AppSpacing.sm)
+                AdaptiveSpacer(minLength: AppSpacing.sm)
 
-                VStack(alignment: .trailing, spacing: AppSpacing.xs) {
+                VStack(alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .trailing, spacing: AppSpacing.xs) {
                     HStack(spacing: AppSpacing.xs) {
                         Image(systemName: crowdLevel.systemImage)
                             .font(.caption.weight(.semibold))
                         Text(crowdLevel.label)
                             .font(.caption.weight(.semibold))
                     }
+                    // One word: it takes the width it needs, and the title gives way.
+                    .lineLimit(1)
+                    .fixedSize()
                     .foregroundStyle(crowdLevel.color)
                     .padding(.horizontal, AppSpacing.md)
                     .padding(.vertical, AppSpacing.xs)
@@ -171,8 +177,7 @@ private struct ParkHoursLine: View {
                 Text(hours.statusText)
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(textColor)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 // The live schedule was unavailable, so these are typical
                 // hours rather than today's confirmed ones.
@@ -229,7 +234,7 @@ struct HomeSectionHeader: View {
     var showsDiningPriceKey: Bool = false
 
     var body: some View {
-        HStack(alignment: .lastTextBaseline, spacing: AppSpacing.md) {
+        AdaptiveStack(alignment: .lastTextBaseline, spacing: AppSpacing.md, stackedSpacing: AppSpacing.xs) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.title3.bold())
@@ -241,7 +246,7 @@ struct HomeSectionHeader: View {
                 }
             }
 
-            Spacer()
+            AdaptiveSpacer()
 
             if showsDiningPriceKey {
                 DiningPriceKeyButton(identifier: "parkio.dining.priceKey.home")
@@ -256,6 +261,7 @@ struct HomeSectionHeader: View {
                     }
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(AppColor.brandPrimary)
+                    .minimumTapArea()
                 }
                 .buttonStyle(.plain)
             }
@@ -284,6 +290,7 @@ struct HomeBestNextRideCard: View {
     let onShowOnMap: () -> Void
 
     @State private var showDetail = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var trendLabel: String? {
         guard state.status.isRideable,
@@ -348,7 +355,7 @@ struct HomeBestNextRideCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.lg) {
-            HStack(alignment: .top, spacing: AppSpacing.md) {
+            AdaptiveStack(alignment: .top, spacing: AppSpacing.md) {
                 VStack(alignment: .leading, spacing: AppSpacing.sm) {
                     Label("Best Next Ride", systemImage: "sparkles")
                         .font(.caption.weight(.bold))
@@ -361,13 +368,12 @@ struct HomeBestNextRideCard: View {
                     Text(ride.name)
                         .font(.system(.title2, design: .rounded).weight(.bold))
                         .foregroundStyle(AppColor.textPrimary)
-                        .lineLimit(3)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                Spacer(minLength: AppSpacing.sm)
+                AdaptiveSpacer(minLength: AppSpacing.sm)
 
-                VStack(alignment: .trailing, spacing: 2) {
+                VStack(alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
                     Text(state.waitDisplay)
                         .font(.title.bold())
                         .foregroundStyle(state.waitColor)
@@ -375,11 +381,11 @@ struct HomeBestNextRideCard: View {
                         .minimumScaleFactor(0.75)
                     Text("wait")
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(AppColor.textTertiary)
+                        .foregroundStyle(AppColor.textSecondary)
                 }
             }
 
-            HStack(spacing: AppSpacing.sm) {
+            FlowRow(spacing: AppSpacing.sm) {
                 HomeMetadataPill(
                     icon: "mappin.circle.fill",
                     text: ride.land.isEmpty ? park.displayName : ride.land,
@@ -401,7 +407,7 @@ struct HomeBestNextRideCard: View {
                     HomeMetadataPill(
                         icon: meters < 150 ? "location.fill" : "figure.walk",
                         text: Self.distanceText(meters),
-                        color: .blue
+                        color: AppColor.blue
                     )
                     .transition(.opacity.combined(with: .scale(scale: 0.9)))
                 }
@@ -412,7 +418,7 @@ struct HomeBestNextRideCard: View {
                 Text(line)
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(AppColor.textSecondary)
-                    .lineLimit(1)
+                    .fixedSize(horizontal: false, vertical: true)
                     .transition(.opacity)
             }
 
@@ -445,7 +451,7 @@ struct HomeBestNextRideCard: View {
                 .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
 
-            HStack(spacing: AppSpacing.sm) {
+            AdaptiveStack(spacing: AppSpacing.sm) {
                 Button {
                     AppHaptic.light()
                     onShowOnMap()
@@ -455,7 +461,7 @@ struct HomeBestNextRideCard: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, AppSpacing.md)
                         .foregroundStyle(.white)
-                        .background(park.accentColor)
+                        .background(park.accentFill)
                         .clipShape(RoundedRectangle(cornerRadius: AppRadius.md))
                 }
                 .buttonStyle(.plain)
@@ -483,10 +489,11 @@ struct HomeBestNextRideCard: View {
                         .font(.caption.weight(.bold))
                 }
                 .foregroundStyle(AppColor.textSecondary)
+                .minimumTapArea()
             }
             .buttonStyle(.plain)
         }
-        .padding(AppSpacing.xl)
+        .padding(dynamicTypeSize.isAccessibilitySize ? AppSpacing.lg : AppSpacing.xl)
         .background(
             LinearGradient(
                 colors: [park.accentBackground, AppColor.card],
@@ -543,13 +550,13 @@ private struct FirstRideNudgeBar: View {
                     Image(systemName: "hand.tap.fill")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(Color.accentColor)
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)   // the circle keeps its size
                         .frame(width: 18)
 
                     Text("Tap to log your first ride and help Smart mode learn what you like.")
                         .font(.caption.weight(.medium))
                         .foregroundStyle(AppColor.textSecondary)
                         .multilineTextAlignment(.leading)
-                        .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
 
                     Spacer(minLength: 0)
@@ -565,9 +572,11 @@ private struct FirstRideNudgeBar: View {
                     .foregroundStyle(AppColor.textTertiary)
                     .frame(width: 20, height: 20)
                     .background(AppColor.textTertiary.opacity(0.12), in: Circle())
+                    .minimumTapArea()
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Dismiss")
+            .accessibilityIdentifier("parkio.home.nudge.dismiss")
         }
         .padding(.horizontal, AppSpacing.md)
         .padding(.vertical, AppSpacing.sm)
@@ -600,7 +609,6 @@ struct RideStreakBanner: View {
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(AppColor.textPrimary)
                     .multilineTextAlignment(.leading)
-                    .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
 
                 Spacer(minLength: AppSpacing.sm)
@@ -616,6 +624,7 @@ struct RideStreakBanner: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(AppColor.card)
             .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+            .contentShape(Rectangle())
             .overlay(
                 RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous)
                     .strokeBorder(AppColor.success.opacity(0.30), lineWidth: 1)
@@ -647,8 +656,7 @@ private struct WeatherHintBar: View {
             Text(hint)
                 .font(.caption.weight(.medium))
                 .foregroundStyle(color)
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
+                .fixedSize(horizontal: false, vertical: true)
 
             Spacer(minLength: 0)
         }
@@ -676,8 +684,7 @@ private struct ClosingSoonHintBar: View {
             Text(hint)
                 .font(.caption.weight(.medium))
                 .foregroundStyle(AppColor.warning)
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
+                .fixedSize(horizontal: false, vertical: true)
 
             Spacer(minLength: 0)
         }
@@ -732,19 +739,20 @@ private struct HomeMetadataPill: View {
     let text: String
     let color: Color
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
         HStack(spacing: AppSpacing.xs) {
             Image(systemName: icon)
                 .font(.caption.weight(.semibold))
             Text(text)
                 .font(.caption.weight(.semibold))
-                .lineLimit(1)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
         }
         .foregroundStyle(color)
         .padding(.horizontal, AppSpacing.sm)
         .padding(.vertical, AppSpacing.xs)
-        .background(color.opacity(0.10))
-        .clipShape(Capsule())
+        .background(color.opacity(0.10), in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
     }
 }
 
@@ -761,12 +769,12 @@ struct HomeQuickFilterRow: View {
     var body: some View {
         // Three chips fill the row evenly without a scroll view now that
         // Short Waits has been removed. HStack expands each chip to equal width.
-        HStack(spacing: AppSpacing.sm) {
+        AdaptiveStack(spacing: AppSpacing.sm) {
             HomeFilterChip(
                 title: "Nearby",
                 value: "Map",
                 icon: "location.fill",
-                color: Color.blue,
+                color: AppColor.blue,
                 action: onNearby
             )
             .frame(maxWidth: .infinity)
@@ -782,7 +790,7 @@ struct HomeQuickFilterRow: View {
                 title: "My Plan",
                 value: "\(plannedCount)",
                 icon: "checklist",
-                color: Color.purple,
+                color: AppColor.purple,
                 action: onMyPlan
             )
             .frame(maxWidth: .infinity)
@@ -797,11 +805,14 @@ private struct HomeFilterChip: View {
     let color: Color
     let action: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
         Button(action: { AppHaptic.light(); action() }) {
             HStack(spacing: AppSpacing.sm) {
                 Image(systemName: icon)
                     .font(.caption.weight(.bold))
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)   // the circle keeps its size
                     .frame(width: 24, height: 24)
                     .foregroundStyle(color)
                     .background(color.opacity(0.11), in: Circle())
@@ -815,6 +826,7 @@ private struct HomeFilterChip: View {
                         .foregroundStyle(AppColor.textPrimary)
                         .monospacedDigit()
                 }
+                if dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
             }
             .padding(.horizontal, AppSpacing.md)
             .padding(.vertical, AppSpacing.sm)
@@ -876,12 +888,10 @@ struct HomeRidePreviewCaption: View {
     let stableID: String
 
     var body: some View {
-        HStack(spacing: AppSpacing.xs) {
+        // Wraps when the land, the status and the label don't fit in one line.
+        FlowRow(spacing: AppSpacing.xs, lineSpacing: AppSpacing.xxs) {
             Text(land)
-                .lineLimit(1)
-            Text("·")
-            Text(statusText)
-                .foregroundStyle(statusColor)
+            Text("· ") + Text(statusText).foregroundStyle(statusColor)
             LightningLaneLabel(stableID: stableID)
         }
         .font(.caption)
@@ -898,6 +908,9 @@ private struct HomeRidePreviewRow: View {
     @State private var showDetail = false
     @State private var picksDate = false
     @Environment(MyDayStore.self) private var myDayStore
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var isLargeText: Bool { dynamicTypeSize.isAccessibilitySize }
 
     /// Attraction type resolved from static master data — O(1), no allocation.
     private var attractionType: AttractionType {
@@ -947,28 +960,32 @@ private struct HomeRidePreviewRow: View {
             AppHaptic.light()
         } label: {
             HStack(spacing: AppSpacing.md) {
-                VStack(spacing: 2) {
-                    Text(waitText)
-                        .font(.headline.weight(.bold))
-                        .foregroundStyle(waitColor)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.72)
-                    Text("wait")
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(AppColor.textTertiary)
-                }
-                .frame(width: 64)
+                // The wait sits above the name at the accessibility sizes: a 64 pt
+                // column can't hold "25 min" there.
+                AdaptiveStack(spacing: AppSpacing.md, stackedSpacing: AppSpacing.xs) {
+                    VStack(alignment: isLargeText ? .leading : .center, spacing: 2) {
+                        Text(waitText)
+                            .font(.headline.weight(.bold))
+                            .foregroundStyle(waitColor)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.72)
+                        Text("wait")
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(AppColor.textTertiary)
+                    }
+                    .frame(width: isLargeText ? nil : 64)
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(ride.name)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(AppColor.textPrimary)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(ride.name)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(AppColor.textPrimary)
+                            .lineLimit(isLargeText ? nil : 2)
+                            .multilineTextAlignment(.leading)
 
-                    HomeRidePreviewCaption(
-                        land: ride.land, statusText: statusText, statusColor: waitColor, stableID: ride.id
-                    )
+                        HomeRidePreviewCaption(
+                            land: ride.land, statusText: statusText, statusColor: waitColor, stableID: ride.id
+                        )
+                    }
                 }
 
                 Spacer(minLength: AppSpacing.sm)
@@ -985,8 +1002,11 @@ private struct HomeRidePreviewRow: View {
                     Image(systemName: "ellipsis.circle.fill")
                         .font(.title3)
                         .foregroundStyle(park.accentColor)
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)   // the circle keeps its size
                         .frame(width: 36, height: 36)
+                        .minimumTapArea()
                 }
+                .accessibilityLabel("More for \(ride.name)")
             }
             .padding(.horizontal, AppSpacing.cardPadding)
             .padding(.vertical, AppSpacing.md)
@@ -1012,7 +1032,7 @@ struct HomeMyDayPreviewCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: AppSpacing.md) {
+            AdaptiveStack(spacing: AppSpacing.md) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(remainingCount) remaining")
                         .font(.headline.weight(.bold))
@@ -1022,7 +1042,7 @@ struct HomeMyDayPreviewCard: View {
                         .foregroundStyle(AppColor.textSecondary)
                 }
 
-                Spacer()
+                AdaptiveSpacer()
 
                 Button(action: { AppHaptic.light(); onAddItem() }) {
                     Label("Add", systemImage: "plus")
@@ -1030,12 +1050,13 @@ struct HomeMyDayPreviewCard: View {
                         .foregroundStyle(AppColor.brandPrimary)
                         .padding(.horizontal, AppSpacing.md)
                         .padding(.vertical, AppSpacing.xs)
-                        .background(AppColor.brandPrimary.opacity(0.10))
-                        .clipShape(Capsule())
+                        .background(AppColor.brandPrimary.opacity(0.10), in: Capsule())
+                        .minimumTapArea()
                 }
                 .buttonStyle(.plain)
             }
             .padding(AppSpacing.cardPadding)
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             if previewItems.isEmpty {
                 Divider()
@@ -1055,7 +1076,6 @@ struct HomeMyDayPreviewCard: View {
                     HomeMyDayPreviewRow(item: item) {
                         onTapItem(item)
                     }
-                    .opacity(index > 3 ? 0.75 : 1)
                 }
             }
 
@@ -1087,6 +1107,8 @@ private struct HomeMyDayPreviewRow: View {
     let item: MyDayItem
     let onTap: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
         Button(action: onTap) {
             HStack(spacing: AppSpacing.md) {
@@ -1096,6 +1118,7 @@ private struct HomeMyDayPreviewRow: View {
                         .frame(width: 34, height: 34)
                     Image(systemName: item.type.systemImage)
                         .font(.caption.weight(.semibold))
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)   // the circle keeps its size
                         .foregroundStyle(item.isChecked ? item.type.color.opacity(0.45) : item.type.color)
                 }
 
@@ -1103,14 +1126,16 @@ private struct HomeMyDayPreviewRow: View {
                     Text(item.displayTitle)
                         .font(.subheadline.weight(item.isChecked ? .regular : .semibold))
                         .foregroundStyle(item.isChecked ? AppColor.textTertiary : AppColor.textPrimary)
-                        .lineLimit(1)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                        .multilineTextAlignment(.leading)
                         .strikethrough(item.isChecked, color: AppColor.textTertiary)
 
                     if let land = item.land {
                         Text(land)
                             .font(.caption)
                             .foregroundStyle(AppColor.textTertiary)
-                            .lineLimit(1)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                            .multilineTextAlignment(.leading)
                     }
                 }
 
@@ -1128,7 +1153,7 @@ private struct HomeMyDayPreviewRow: View {
                 } else {
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.bold))
-                        .foregroundStyle(AppColor.textTertiary)
+                        .foregroundStyle(AppColor.decoration)
                 }
             }
             .padding(.horizontal, AppSpacing.cardPadding)
@@ -1175,6 +1200,7 @@ struct HomeParkDaySummaryCard: View {
                         .foregroundStyle(AppColor.textTertiary)
                         .frame(width: 22, height: 22)
                         .background(AppColor.textTertiary.opacity(0.10), in: Circle())
+                        .minimumTapArea()
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Dismiss")
@@ -1220,20 +1246,21 @@ private struct ParkDayStatRow: View {
     let label: String
     let value: String
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
-        HStack(alignment: .center, spacing: AppSpacing.sm) {
+        AdaptiveStack(alignment: .firstTextBaseline, spacing: AppSpacing.sm, stackedSpacing: AppSpacing.xxs) {
             Text(label)
                 .font(.caption.weight(.medium))
                 .foregroundStyle(AppColor.textTertiary)
-                .frame(width: 82, alignment: .leading)
+                .frame(width: dynamicTypeSize.isAccessibilitySize ? nil : 82, alignment: .leading)
 
             Text(value)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(AppColor.textPrimary)
-                .lineLimit(1)
-                .truncationMode(.tail)
+                .fixedSize(horizontal: false, vertical: true)
 
-            Spacer(minLength: 0)
+            AdaptiveSpacer(minLength: 0)
         }
     }
 }
@@ -1253,6 +1280,8 @@ struct HomeQuickActionsRow: View {
     // lowest-footprint way to surface it without a tab-bar/UI redesign.
     let onShopping: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.md) {
             Text("Quick Actions")
@@ -1260,10 +1289,8 @@ struct HomeQuickActionsRow: View {
                 .foregroundStyle(AppColor.textPrimary)
 
             LazyVGrid(
-                columns: [
-                    GridItem(.flexible(), spacing: AppSpacing.sm),
-                    GridItem(.flexible(), spacing: AppSpacing.sm)
-                ],
+                columns: Array(repeating: GridItem(.flexible(), spacing: AppSpacing.sm),
+                               count: dynamicTypeSize.isAccessibilitySize ? 1 : 2),
                 spacing: AppSpacing.sm
             ) {
                 HomeQuickActionButton(
@@ -1277,21 +1304,21 @@ struct HomeQuickActionsRow: View {
                     icon: "checklist",
                     title: "My Day",
                     subtitle: "Plan & check off",
-                    color: Color.purple,
+                    color: AppColor.purple,
                     action: onMyDay
                 )
                 HomeQuickActionButton(
                     icon: "list.bullet",
                     title: "Attractions",
                     subtitle: "Browse all",
-                    color: Color.blue,
+                    color: AppColor.blue,
                     action: onAttractions
                 )
                 HomeQuickActionButton(
                     icon: "bag.fill",
                     title: "Shopping",
                     subtitle: "Browse shops",
-                    color: Color.pink,
+                    color: AppColor.pink,
                     action: onShopping
                 )
                 HomeQuickActionButton(
@@ -1324,6 +1351,7 @@ private struct HomeQuickActionButton: View {
                 Image(systemName: icon)
                     .font(.headline.weight(.bold))
                     .foregroundStyle(color)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)   // the circle keeps its size
                     .frame(width: 38, height: 38)
                     .background(color.opacity(0.12), in: Circle())
 
@@ -1331,11 +1359,9 @@ private struct HomeQuickActionButton: View {
                     Text(title)
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(AppColor.textPrimary)
-                        .lineLimit(1)
                     Text(subtitle)
                         .font(.caption)
                         .foregroundStyle(AppColor.textSecondary)
-                        .lineLimit(1)
                 }
 
                 Spacer(minLength: 0)
@@ -1455,6 +1481,9 @@ private struct HomeDiningVenueRow: View {
     let recommendation: DiningRecommendation
     let park: Park
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    private var isLargeText: Bool { dynamicTypeSize.isAccessibilitySize }
+
     private var venue:  MasterAttraction    { recommendation.venue }
     private var rating: DiningRating?       { recommendation.rating }
     private var label:  DiningRecommendation.Label { recommendation.label }
@@ -1482,97 +1511,125 @@ private struct HomeDiningVenueRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-
-            // ── Parkio score column (fixed 56 pt) ──────────────────────────────
-            VStack(spacing: 1) {
-                if let score = dining?.parkioScore {
-                    Text("\(score)")
-                        .font(.headline.weight(.bold))
-                        .foregroundStyle(scoreColor)
-                    Text("/ 10")
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(AppColor.textTertiary)
-                } else {
-                    Text("—")
-                        .font(.headline.weight(.bold))
-                        .foregroundStyle(AppColor.textTertiary)
-                }
-            }
-            .frame(width: 56, alignment: .center)
-
-            // ── Hairline column separator ──────────────────────────────────────
-            Rectangle()
-                .fill(AppColor.skeleton.opacity(0.6))
-                .frame(width: 0.5, height: 36)
-                .padding(.trailing, AppSpacing.md)
-
-            // ── Venue name + personalised secondary + signature item ───────────
-            VStack(alignment: .leading, spacing: 3) {
-                // Name row — heart badge when marked favourite
-                HStack(spacing: AppSpacing.xs) {
-                    Text(venue.name)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(AppColor.textPrimary)
-                        .lineLimit(1)
-
-                    if case .markedFavorite = label {
-                        Image(systemName: "heart.fill")
-                            .font(.caption2)
-                            .foregroundStyle(AppColor.error)
+        Group {
+            if isLargeText {
+                VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                    HStack(alignment: .firstTextBaseline) {
+                        HStack(alignment: .firstTextBaseline, spacing: AppSpacing.xs) { score }
+                        Spacer(minLength: AppSpacing.sm)
+                        price
                     }
+                    details
+                    mobileOrder
                 }
+                .padding(.horizontal, AppSpacing.cardPadding)
+            } else {
+                HStack(spacing: 0) {
+                    // ── Parkio score column (fixed 56 pt) ──────────────────────
+                    VStack(spacing: 1) { score }
+                        .frame(width: 56, alignment: .center)
 
-                // Secondary line: personalised label or editorial verdict
-                if let secondary = secondaryText {
-                    HStack(spacing: 3) {
-                        // Star row for rated venues (not favourite — label already shows ❤️)
-                        if let r = rating, !label.isUnvisited {
-                            if case .markedFavorite = label {
-                                // favourite label replaces stars
-                            } else if let stars = r.rating {
-                                compactStars(stars)
-                            }
-                        }
-                        Text(secondary)
-                            .font(.caption)
-                            .foregroundStyle(label.isPositive ? AppColor.textSecondary : AppColor.textTertiary)
-                            .lineLimit(1)
+                    // ── Hairline column separator ──────────────────────────────
+                    Rectangle()
+                        .fill(AppColor.skeleton.opacity(0.6))
+                        .frame(width: 0.5, height: 36)
+                        .padding(.trailing, AppSpacing.md)
+
+                    details
+
+                    Spacer(minLength: AppSpacing.sm)
+
+                    // ── Right: price tier + mobile order badge ─────────────────
+                    VStack(alignment: .trailing, spacing: AppSpacing.xs) {
+                        price
+                        mobileOrder
                     }
-                }
-
-                // Signature item shown for unrated venues (replaces label copy)
-                if label.isUnvisited, let firstItem = dining?.signatureItems.first {
-                    Text(firstItem)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(park.accentColor)
-                        .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .padding(.trailing, AppSpacing.md)
                 }
             }
-
-            Spacer(minLength: AppSpacing.sm)
-
-            // ── Right: price tier + mobile order badge ─────────────────────────
-            VStack(alignment: .trailing, spacing: AppSpacing.xs) {
-                if let tier = dining?.priceTier {
-                    Text(tier.displayString)
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(AppColor.textSecondary)
-                        .accessibilityLabel(tier.accessibilityLabel)
-                }
-
-                if dining?.mobileOrderAvailable == true {
-                    HomeMetadataPill(
-                        icon: "iphone",
-                        text: "Mobile Order",
-                        color: AppColor.success
-                    )
-                }
-            }
-            .padding(.trailing, AppSpacing.md)
         }
         .padding(.vertical, AppSpacing.md)
         .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
+    private var score: some View {
+        if let score = dining?.parkioScore {
+            Text("\(score)")
+                .font(.headline.weight(.bold))
+                .foregroundStyle(scoreColor)
+            Text("/ 10")
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(AppColor.textTertiary)
+        } else {
+            Text("—")
+                .font(.headline.weight(.bold))
+                .foregroundStyle(AppColor.textTertiary)
+        }
+    }
+
+    @ViewBuilder
+    private var price: some View {
+        if let tier = dining?.priceTier {
+            Text(tier.displayString)
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(AppColor.textSecondary)
+                .accessibilityLabel(tier.accessibilityLabel)
+        }
+    }
+
+    @ViewBuilder
+    private var mobileOrder: some View {
+        if dining?.mobileOrderAvailable == true {
+            HomeMetadataPill(icon: "iphone", text: "Mobile Order", color: AppColor.success)
+        }
+    }
+
+    /// Venue name + personalised secondary + signature item.
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            // Name row — heart badge when marked favourite
+            HStack(spacing: AppSpacing.xs) {
+                Text(venue.name)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppColor.textPrimary)
+                    .lineLimit(isLargeText ? nil : 2)
+
+                if case .markedFavorite = label {
+                    Image(systemName: "heart.fill")
+                        .font(.caption2)
+                        .foregroundStyle(AppColor.error)
+                }
+            }
+
+            // Secondary line: personalised label or editorial verdict
+            if let secondary = secondaryText {
+                HStack(spacing: 3) {
+                    // Star row for rated venues (not favourite — label already shows ❤️)
+                    if let r = rating, !label.isUnvisited {
+                        if case .markedFavorite = label {
+                            // favourite label replaces stars
+                        } else if let stars = r.rating {
+                            compactStars(stars)
+                        }
+                    }
+                    Text(secondary)
+                        .font(.caption)
+                        .foregroundStyle(label.isPositive ? AppColor.textSecondary : AppColor.textTertiary)
+                        .lineLimit(isLargeText ? nil : 1)
+                }
+            }
+
+            // Signature item shown for unrated venues (replaces label copy)
+            if label.isUnvisited, let firstItem = dining?.signatureItems.first {
+                Text(firstItem)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(park.accentColor)
+                    .lineLimit(isLargeText ? nil : 1)
+            }
+        }
+        .multilineTextAlignment(.leading)
     }
 
     /// Compact filled/empty stars for the home card (caption2 size).
@@ -1583,7 +1640,7 @@ private struct HomeDiningVenueRow: View {
                 let symbol = StarSymbol.name(star: i, rating: rating)
                 Image(systemName: symbol)
                     .font(.system(size: 7, weight: .bold))
-                    .foregroundStyle(symbol == "star" ? AppColor.skeleton : AppColor.brandGoldDeep)
+                    .foregroundStyle(symbol == "star" ? AppColor.decoration : AppColor.starGold)
             }
         }
     }

@@ -25,6 +25,11 @@ struct RideDetailView: View {
         Park(rawValue: ride.park)?.accentColor ?? AppColor.brandPrimary
     }
 
+    /// The accent under white text.
+    private var accentFill: Color {
+        Park(rawValue: ride.park)?.accentFill ?? AppColor.brandFill
+    }
+
     // MARK: - Type helpers
 
     /// The semantic type of this attraction, resolved from master data.
@@ -63,7 +68,7 @@ struct RideDetailView: View {
     private var diningPriceRow: some View {
         HStack(alignment: .center, spacing: AppSpacing.sm) {
             if let tier = RideMasterData.diningByStableID[ride.id]?.priceTier {
-                HStack(alignment: .firstTextBaseline, spacing: AppSpacing.sm) {
+                AdaptiveStack(alignment: .firstTextBaseline, spacing: AppSpacing.sm) {
                     Text(tier.displayString)
                         .font(.body.weight(.semibold))
                         .foregroundStyle(AppColor.textPrimary)
@@ -186,8 +191,14 @@ struct RideDetailView: View {
                     // ── My Day ────────────────────────────────────
                     Section {
                         AddToPlanMenu(target: PlanTarget(ride: ride)) { isPlanned in
-                            Label(isPlanned ? "On My Day" : "Add to My Day",
-                                  systemImage: isPlanned ? "calendar.badge.checkmark" : "calendar.badge.plus")
+                            // Not a Label: a Label in a menu in a List row keeps to one line
+                            // and was cut to "Add to…" at the largest text size.
+                            HStack(spacing: AppSpacing.sm) {
+                                Image(systemName: isPlanned ? "calendar.badge.checkmark" : "calendar.badge.plus")
+                                Text(isPlanned ? "On My Day" : "Add to My Day")
+                                    .multilineTextAlignment(.leading)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                                 .font(.body.weight(.semibold))
                                 .foregroundStyle(isPlanned ? AppColor.success : accentColor)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -268,7 +279,7 @@ struct RideDetailView: View {
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
-                        .tint(accentColor)
+                        .tint(accentFill)
                         .disabled(attractionType.isDining && selectedDiningConsumption == nil)
                     }
                     .listRowBackground(AppColor.card)

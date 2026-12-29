@@ -124,7 +124,7 @@ private struct ShoppingRow: View {
         HStack(alignment: .top, spacing: AppSpacing.sm) {
             Image(systemName: "bag.fill")
                 .foregroundStyle(shop.category.tintColor)
-                .frame(width: 24)
+                .frame(minWidth: 24)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(shop.name)

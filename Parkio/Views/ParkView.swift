@@ -320,7 +320,7 @@ struct RideRow: View {
 
             Image(systemName: "chevron.right")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(AppColor.textTertiary)
+                .foregroundStyle(AppColor.decoration)
         }
         .padding(.vertical, AppSpacing.xs)
     }

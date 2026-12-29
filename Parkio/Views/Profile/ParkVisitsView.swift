@@ -230,6 +230,7 @@ private struct ParkVisitStatRow: View {
             Image(systemName: stat.park.systemImageName)
                 .font(.headline)
                 .foregroundStyle(stat.park.accentColor)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)   // the circle keeps its size
                 .frame(width: 28, height: 28)
                 .background(stat.park.accentBackground, in: Circle())
 

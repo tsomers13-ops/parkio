@@ -211,7 +211,7 @@ private struct MapContentView: View {
         } else if waitTimeVM.hasDataForActivePark {
             Text(waitTimeVM.lastUpdatedString)
                 .font(.caption2)
-                .foregroundStyle(waitTimeVM.isStale ? AppColor.warning : AppColor.textTertiary)
+                .foregroundStyle(waitTimeVM.isStale ? AppColor.warning : AppColor.textSecondary)
         }
     }
 }
@@ -296,7 +296,6 @@ private struct MapParkSelectorStrip: View {
             }
         }
         .padding(.horizontal, AppSpacing.screenEdge)
-        .padding(.vertical, AppSpacing.xs)
     }
 }
 
@@ -317,7 +316,7 @@ private struct MapParkPill: View {
             .padding(.vertical, 6)
             .foregroundStyle(isSelected ? .white : park.accentColor)
             .background(
-                isSelected ? park.accentColor : park.accentBackground,
+                isSelected ? park.accentFill : park.accentBackground,
                 in: Capsule()
             )
             .overlay(
@@ -326,6 +325,9 @@ private struct MapParkPill: View {
                     lineWidth: 1
                 )
             )
+            // Only the capsule is drawn; the taps it takes are 44 pt tall.
+            .frame(minHeight: MinimumTapArea.side)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .animation(AppMotion.quick, value: isSelected)
@@ -366,7 +368,7 @@ private struct MapWaitTimeBanner: View {
                 .font(.caption2.weight(.semibold))
             Text(text)
                 .font(.caption2.weight(.medium))
-                .lineLimit(1)
+                .lineLimit(3)
             Spacer(minLength: 0)
         }
         .foregroundStyle(color)

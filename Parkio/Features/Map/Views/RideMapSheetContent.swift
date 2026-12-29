@@ -864,7 +864,7 @@ struct LogRideButton: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 14)
             .background(
-                logged ? AppColor.success.opacity(0.18) : AppColor.success,
+                logged ? AppColor.success.opacity(0.18) : AppColor.successFill,
                 in: RoundedRectangle(cornerRadius: AppRadius.md)
             )
             .foregroundStyle(logged ? AppColor.success : .white)

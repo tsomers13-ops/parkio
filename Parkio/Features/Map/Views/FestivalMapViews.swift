@@ -132,7 +132,7 @@ private struct FestivalBoothSheetContent: View {
     @Environment(MyDayStore.self) private var myDay
     @Environment(FestivalItemJournalStore.self) private var journal
 
-    private var accent: Color { Color(red: 0.70, green: 0.10, blue: 0.18) }
+    private var accent: Color { Color(light: "#B31A2E", dark: "#F08A98") }
 
     var body: some View {
         header
@@ -172,7 +172,7 @@ private struct FestivalBoothSheetContent: View {
                     .font(.system(size: 20, weight: .heavy, design: .rounded).monospacedDigit())
                     .foregroundStyle(.white)
                     .frame(width: 44, height: 44)
-                    .background(accent, in: Circle())
+                    .background(Color(hex: "#B31A2E"), in: Circle())
                     .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 2) {
@@ -273,15 +273,17 @@ private struct FestivalSheetItemRow: View {
             }
 
             HStack(spacing: 6) {
-                if let servedAt = item.servedAt {
-                    Text(servedAt).font(.caption2).foregroundStyle(AppColor.textTertiary)
-                }
-                if item.plantBased { tag("Plant-based", .green) }
-                if item.onTrail, let trail { tag(trail.mark, .brown) }
-                switch item.alcohol {
-                case .always:   tag("21+", .red)
-                case .optional: tag("21+ option", .red)
-                case .none:     EmptyView()
+                FlowRow(spacing: 6) {
+                    if let servedAt = item.servedAt {
+                        Text(servedAt).font(.caption2).foregroundStyle(AppColor.textTertiary)
+                    }
+                    if item.plantBased { tag("Plant-based", AppColor.success) }
+                    if item.onTrail, let trail { tag(trail.mark, AppColor.brown) }
+                    switch item.alcohol {
+                    case .always:   tag("21+", AppColor.error)
+                    case .optional: tag("21+ option", AppColor.error)
+                    case .none:     EmptyView()
+                    }
                 }
                 Spacer(minLength: 0)
                 // At accessibility text sizes the three buttons take their own line.
@@ -300,8 +302,8 @@ private struct FestivalSheetItemRow: View {
     @ViewBuilder
     private var toggles: some View {
         toggle("bookmark", "bookmark.fill", "Wished", entry.wished, accent, onWished)
-        toggle("checkmark.circle", "checkmark.circle.fill", "Tasted", entry.tasted, .green, onTasted)
-        toggle("heart", "heart.fill", "Favorite", entry.favorite, .pink, onFavorite)
+        toggle("checkmark.circle", "checkmark.circle.fill", "Tasted", entry.tasted, AppColor.success, onTasted)
+        toggle("heart", "heart.fill", "Favorite", entry.favorite, AppColor.pink, onFavorite)
     }
 
     private func toggle(_ off: String, _ on: String, _ label: String, _ isOn: Bool, _ tint: Color,
@@ -315,7 +317,7 @@ private struct FestivalSheetItemRow: View {
                 .foregroundStyle(isOn ? tint : AppColor.textTertiary)
                 .accessibilityHidden(true)   // symbols such as checkmark.circle speak "Selected" on their own
                 .frame(width: toggleSize, height: toggleSize)
-                .contentShape(Rectangle())
+                .minimumTapArea()
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)

@@ -1,0 +1,111 @@
+import XCTest
+
+/// Whole screens at the largest accessibility text size: nothing hangs off the edge.
+/// And the small close buttons on Home, which take a tap 44 points wide.
+final class LargeTextUITests: XCTestCase {
+
+    private var app: XCUIApplication!
+    private let timeout: TimeInterval = 20
+
+    override func setUp() { continueAfterFailure = false }
+
+    private func launch(_ extra: [String] = [], largeText: Bool = true) {
+        app = XCUIApplication()
+        app.launchArguments = ["-parkio-uitests", "-parkio-suppress-location", "-parkio-stub-showtimes",
+                               "-parkio-stub-ratings", "-hasSeenSmartExplanation", "YES"] + extra
+        if largeText {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName",
+                                    "UICTContentSizeCategoryAccessibilityXXXL"]
+        }
+        app.launch()
+    }
+
+    private func element(_ id: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: id).firstMatch
+    }
+
+    private func drag(up distance: Double = 0.4) {
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.80))
+        from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.80 - distance)),
+                   withVelocity: .fast, thenHoldForDuration: 0.2)
+    }
+
+    private func scroll(to element: XCUIElement, _ what: String) {
+        _ = element.waitForExistence(timeout: timeout)
+        for _ in 0..<25 where !(element.exists && element.isHittable) { drag() }
+        XCTAssertTrue(element.exists && element.isHittable, "\(what) is missing")
+    }
+
+    /// Fully between the left and right edges, and not one letter to a line.
+    private func assertOnScreen(_ element: XCUIElement, _ what: String,
+                                file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(element.waitForExistence(timeout: timeout), "\(what) is missing", file: file, line: line)
+        let frame = element.frame, screen = app.windows.firstMatch.frame
+        XCTAssertGreaterThanOrEqual(frame.minX, screen.minX - 1, "\(what) is cut off on the left", file: file, line: line)
+        XCTAssertLessThanOrEqual(frame.maxX, screen.maxX + 1, "\(what) is cut off on the right", file: file, line: line)
+    }
+
+    func testTheFestivalItemPageFitsTheScreen() {
+        launch(["-parkio-sample-festival", "-parkio-select-epcot"])
+        scroll(to: element("parkio.festival.homeCard"), "the festival card")
+        element("parkio.festival.homeCard").tap()
+        XCTAssertTrue(element("parkio.festival.entertainment").waitForExistence(timeout: timeout))
+        let row = element("parkio.festival.item")
+        for _ in 0..<60 where !(row.exists && row.isHittable) { drag(up: 0.6) }
+        row.tap()
+        XCTAssertTrue(element("parkio.festival.item.screen").waitForExistence(timeout: timeout))
+        // The page's own title block, then the controls further down.
+        for id in ["wished", "tasted", "favorite"] {
+            let toggle = element("parkio.festival.item.\(id)")
+            scroll(to: toggle, id)
+            assertOnScreen(toggle, "the \(id) button")
+            XCTAssertGreaterThan(toggle.frame.width, 200, "the \(id) button is squeezed")
+        }
+    }
+
+    func testMyDayFitsTheScreen() {
+        launch()
+        app.tabBars.buttons["My Day"].tap()
+        assertOnScreen(element("parkio.plan.addDay"), "Plan a day")
+        let title = app.staticTexts["Build your day"]
+        scroll(to: title, "the empty state")
+        assertOnScreen(title, "the empty state")
+        let add = app.buttons["Add Your First Item"]
+        scroll(to: add, "Add Your First Item")
+        assertOnScreen(add, "Add Your First Item")
+    }
+
+    func testTheRideListFitsTheScreenAndItsAddButtonWorks() {
+        launch(["-com.disneytracker.lastActiveParkId", "magic-kingdom"])
+        scroll(to: app.buttons["See All"].firstMatch, "See All")
+        app.buttons["See All"].firstMatch.tap()
+        let row = element("parkio.attraction.row")
+        scroll(to: row, "a ride")
+        assertOnScreen(row, "the ride's row")
+        let add = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier BEGINSWITH 'parkio.attraction.addToMyDay.'")).firstMatch
+        scroll(to: add, "the add button")
+        assertOnScreen(add, "the add button")
+        add.tap()
+        XCTAssertTrue(app.buttons["Add to Today"].firstMatch.waitForExistence(timeout: timeout))
+    }
+
+    /// The close button on the welcome banner is a 10 point cross. A tap 18 points away from
+    /// its middle still closes it.
+    func testTheWelcomeBannerClosesFromBesideTheCross() throws {
+        launch(largeText: false)
+        let close = element("parkio.home.welcome.dismiss")
+        // The banner is for someone who has logged nothing and never closed it.
+        guard close.waitForExistence(timeout: timeout) else {
+            throw XCTSkip("the welcome banner was closed, or a ride logged, on this simulator before")
+        }
+        scroll(to: close, "the welcome banner's close button")
+        // Home grows while its live sections load.
+        var last = CGRect.null
+        for _ in 0..<10 where close.frame != last { last = close.frame; sleep(1) }
+        close.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .withOffset(CGVector(dx: -18, dy: 0)).tap()
+        let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: close)
+        wait(for: [gone], timeout: timeout)
+    }
+}

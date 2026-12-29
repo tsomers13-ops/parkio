@@ -37,7 +37,7 @@ struct CommunityStarRatingInput: View {
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
 
-            HStack(spacing: AppSpacing.sm) {
+            AdaptiveStack(spacing: AppSpacing.sm, stackedSpacing: AppSpacing.xxs) {
                 Text(dimension)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(AppColor.textPrimary)
@@ -48,7 +48,7 @@ struct CommunityStarRatingInput: View {
                         .foregroundStyle(AppColor.textTertiary)
                 }
 
-                Spacer(minLength: AppSpacing.sm)
+                AdaptiveSpacer(minLength: AppSpacing.sm)
 
                 // The value as text, so it is never carried by colour alone.
                 Text(value.map { "\(RatingText.stars($0))/5" } ?? "Not rated")
@@ -78,6 +78,8 @@ struct CommunityStarRatingInput: View {
         let symbol = StarSymbol.name(star: star, rating: value ?? 0)
         return Image(systemName: symbol)
             .font(.title2)
+            // Five of them have to share the row.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
             .foregroundStyle(symbol == "star" ? AppColor.textTertiary : accentColor)
             .frame(minWidth: 44, minHeight: 44)
             .accessibilityHidden(true)

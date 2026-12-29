@@ -217,6 +217,7 @@ struct DiningRatingSection: View {
                 Text("Edit private note")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(accentColor)
+                    .minimumTapArea()
             }
             .buttonStyle(.plain)
 
@@ -238,7 +239,7 @@ struct DiningRatingSection: View {
                 showSheet = true
             }
             .buttonStyle(.borderedProminent)
-            .tint(accentColor)
+            .tint(Park(rawValue: ride.park)?.accentFill ?? AppColor.brandFill)
 
             privateCaption
         }

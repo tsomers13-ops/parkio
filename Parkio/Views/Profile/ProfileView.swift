@@ -157,7 +157,7 @@ struct ProfileView: View {
                                 Image(systemName: mode.icon)
                                     .font(.subheadline)
                                     .foregroundStyle(AppColor.brandPrimary)
-                                    .frame(width: 24)
+                                    .frame(minWidth: 24)
                                 Text(mode.label)
                                     .foregroundStyle(AppColor.textPrimary)
                                 Spacer()
@@ -249,6 +249,8 @@ private struct OverallStatsCard: View {
     let completion: Double
     let since: Date?
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     private static let dateFormatter: DateFormatter = {
         let f = DateFormatter()
         f.dateStyle = .medium
@@ -274,12 +276,13 @@ private struct OverallStatsCard: View {
             }
 
             // Stats row
-            HStack {
-                MiniStat(value: "\(ridden)", label: "Unique Rides")
-                Divider().frame(height: 28)
-                MiniStat(value: "\(total - ridden)", label: "To Go")
-                Divider().frame(height: 28)
-                MiniStat(value: "\(Int(completion * 100))%", label: "Complete")
+            if dynamicTypeSize.isAccessibilitySize {
+                // One figure to a line: a third of the card cut "Unique rides" short.
+                VStack(spacing: AppSpacing.md) { miniStats }
+            } else {
+                HStack {
+                    miniStats
+                }
             }
 
             // Restaurants sit beside the ride figures on their own line: a fourth
@@ -304,7 +307,7 @@ private struct OverallStatsCard: View {
             // Progress bar
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(AppColor.skeleton).frame(height: 10)
+                    Capsule().fill(AppColor.track).frame(height: 10)
                     Capsule()
                         .fill(
                             LinearGradient(
@@ -324,6 +327,20 @@ private struct OverallStatsCard: View {
         .padding(.horizontal, AppSpacing.screenEdge)
         .padding(.vertical, AppSpacing.sm)
     }
+
+    @ViewBuilder
+    private var miniStats: some View {
+        MiniStat(value: "\(ridden)", label: "Unique Rides")
+        statDivider
+        MiniStat(value: "\(total - ridden)", label: "To Go")
+        statDivider
+        MiniStat(value: "\(Int(completion * 100))%", label: "Complete")
+    }
+
+    @ViewBuilder
+    private var statDivider: some View {
+        if !dynamicTypeSize.isAccessibilitySize { Divider().frame(height: 28) }
+    }
 }
 
 private struct MiniStat: View {
@@ -340,7 +357,7 @@ private struct MiniStat: View {
                 .textCase(.uppercase)
                 .tracking(0.3)
                 .multilineTextAlignment(.center)
-                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity)
     }
@@ -353,27 +370,31 @@ private struct ParkProgressRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
-            HStack {
-                Image(systemName: stat.park.systemImageName)
-                    .font(.subheadline)
-                    .foregroundStyle(stat.park.accentColor)
-                    .frame(width: 20)
-                Text(stat.park.shortName)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(AppColor.textPrimary)
-                Spacer()
-                Text("\(stat.ridden) / \(stat.total)")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(AppColor.textSecondary)
-                Text("\(Int(stat.completion * 100))%")
-                    .font(.caption.bold())
-                    .foregroundStyle(stat.park.accentColor)
-                    .frame(width: 32, alignment: .trailing)
+            AdaptiveStack(stackedSpacing: AppSpacing.xs) {
+                HStack {
+                    Image(systemName: stat.park.systemImageName)
+                        .font(.subheadline)
+                        .foregroundStyle(stat.park.accentColor)
+                        .frame(minWidth: 20)
+                    Text(stat.park.shortName)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(AppColor.textPrimary)
+                }
+                AdaptiveSpacer()
+                HStack {
+                    Text("\(stat.ridden) / \(stat.total)")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(AppColor.textSecondary)
+                    Text("\(Int(stat.completion * 100))%")
+                        .font(.caption.bold())
+                        .foregroundStyle(stat.park.accentColor)
+                        .frame(minWidth: 32, alignment: .trailing)
+                }
             }
 
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(AppColor.skeleton).frame(height: 5)
+                    Capsule().fill(AppColor.track).frame(height: 5)
                     Capsule()
                         .fill(stat.park.accentColor)
                         .frame(width: geo.size.width * stat.completion, height: 5)
@@ -413,13 +434,17 @@ private struct ProfileInfoRow: View {
             Image(systemName: icon)
                 .font(.subheadline)
                 .foregroundStyle(AppColor.brandPrimary)
-                .frame(width: 24)
-            Text(label)
-                .foregroundStyle(AppColor.textPrimary)
-            Spacer()
-            Text(value)
-                .foregroundStyle(AppColor.textSecondary)
-                .font(.subheadline)
+                .frame(minWidth: 24)
+            AdaptiveStack(stackedSpacing: AppSpacing.xxs) {
+                Text(label)
+                    .foregroundStyle(AppColor.textPrimary)
+                AdaptiveSpacer()
+                if !value.isEmpty {
+                    Text(value)
+                        .foregroundStyle(AppColor.textSecondary)
+                        .font(.subheadline)
+                }
+            }
         }
     }
 }

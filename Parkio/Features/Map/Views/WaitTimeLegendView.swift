@@ -55,9 +55,9 @@ struct WaitTimeLegendView: View {
     private var gradientBar: some View {
         LinearGradient(
             stops: [
-                .init(color: AppColor.waitColor(minutes: 0),  location: 0.0),
-                .init(color: AppColor.waitColor(minutes: 30), location: 0.5),
-                .init(color: AppColor.waitColor(minutes: 60), location: 1.0),
+                .init(color: AppColor.waitFill(minutes: 0),  location: 0.0),
+                .init(color: AppColor.waitFill(minutes: 30), location: 0.5),
+                .init(color: AppColor.waitFill(minutes: 60), location: 1.0),
             ],
             startPoint: .leading,
             endPoint: .trailing

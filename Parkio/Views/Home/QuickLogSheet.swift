@@ -37,7 +37,7 @@ struct QuickLogSheet: View {
 
                 if let logged = loggedRide {
                     // ── Success state ──────────────────────────────
-                    LogSuccessView(ride: logged, accentColor: park.accentColor) {
+                    LogSuccessView(ride: logged, park: park) {
                         dismiss()
                     }
                     .transition(.scale(scale: 0.85).combined(with: .opacity))
@@ -46,7 +46,7 @@ struct QuickLogSheet: View {
                     ConfirmLogView(
                         ride: pending,
                         logDate: $logDate,
-                        accentColor: park.accentColor,
+                        park: park,
                         onConfirm: {
                             confirmLog(ride: pending)
                         },
@@ -205,7 +205,7 @@ private struct QuickLogRideRow: View {
                 }
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(AppColor.textTertiary)
+                    .foregroundStyle(AppColor.decoration)
             }
             .padding(.vertical, AppSpacing.xs)
         }
@@ -218,7 +218,8 @@ private struct QuickLogRideRow: View {
 private struct ConfirmLogView: View {
     let ride: Ride
     @Binding var logDate: Date
-    let accentColor: Color
+    let park: Park
+    private var accentColor: Color { park.accentColor }
     let onConfirm: () -> Void
     let onCancel: () -> Void
 
@@ -270,7 +271,7 @@ private struct ConfirmLogView: View {
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 16)
-                        .background(accentColor)
+                        .background(park.accentFill)
                         .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg))
                 }
                 Button("Back to list", action: onCancel)
@@ -287,7 +288,8 @@ private struct ConfirmLogView: View {
 
 private struct LogSuccessView: View {
     let ride: Ride
-    let accentColor: Color
+    let park: Park
+    private var accentColor: Color { park.accentColor }
     let onDismiss: () -> Void
 
     var body: some View {
@@ -326,7 +328,7 @@ private struct LogSuccessView: View {
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 16)
-                    .background(accentColor)
+                    .background(park.accentFill)
                     .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg))
             }
             .padding(.horizontal, AppSpacing.screenEdge)

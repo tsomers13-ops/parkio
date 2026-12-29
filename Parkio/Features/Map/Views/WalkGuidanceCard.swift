@@ -40,7 +40,7 @@ struct WalkGuidanceCard: View {
     }
 
     private var iconColor: Color {
-        isArrived ? Color.green : Color.accentColor
+        isArrived ? AppColor.success : Color.accentColor
     }
 
     // MARK: - Body
@@ -63,7 +63,7 @@ struct WalkGuidanceCard: View {
                 if isArrived {
                     Text("You're here")
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(Color.green)
+                        .foregroundStyle(AppColor.success)
                 } else {
                     Text("\(route.formattedDistance) · ~\(route.estimatedMinutes) min walk")
                         .font(.caption)

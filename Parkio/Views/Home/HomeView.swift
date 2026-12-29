@@ -725,7 +725,7 @@ struct HomeView: View {
 
                         DiningServiceFilterBar(
                             selection: $diningServiceFilter,
-                            accent: selectedPark.accentColor,
+                            accent: selectedPark.accentFill,
                             identifierPrefix: "parkio.home.dining.serviceFilter"
                         )
                         .padding(.horizontal, AppSpacing.screenEdge)
@@ -920,6 +920,8 @@ struct ParkSelectorRow: View {
                 }
             }
         }
+        // The pills are 36 pt tall; the taps they take are 44. The row keeps its old height.
+        .padding(.vertical, -4)
     }
 }
 
@@ -939,7 +941,7 @@ private struct ParkPill: View {
             .padding(.horizontal, AppSpacing.md)
             .padding(.vertical, AppSpacing.sm)
             .foregroundStyle(isSelected ? .white : park.accentColor)
-            .background(isSelected ? park.accentColor : park.accentBackground)
+            .background(isSelected ? park.accentFill : park.accentBackground)
             .clipShape(Capsule())
             .overlay(
                 Capsule()
@@ -948,6 +950,8 @@ private struct ParkPill: View {
                         lineWidth: 1
                     )
             )
+            .frame(minHeight: MinimumTapArea.side)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
@@ -979,6 +983,8 @@ private struct HomeFirstLaunchCard: View {
                         .font(.caption)
                         .foregroundStyle(park.accentColor)
                         .underline()
+                        .multilineTextAlignment(.leading)
+                        .minimumTapArea()
                 }
                 .buttonStyle(.plain)
             }
@@ -990,8 +996,11 @@ private struct HomeFirstLaunchCard: View {
                     .font(.caption.weight(.bold))
                     .foregroundStyle(AppColor.textTertiary)
                     .padding(AppSpacing.xs)
+                    .minimumTapArea()
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Dismiss")
+            .accessibilityIdentifier("parkio.home.welcome.dismiss")
         }
         .padding(AppSpacing.cardPadding)
         .background(AppColor.card)
