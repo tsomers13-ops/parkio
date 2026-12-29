@@ -2,7 +2,7 @@ import XCTest
 
 @testable import Parkio
 
-/// Rating eligibility and identity-integrity guard for the 38-venue Disney
+/// Rating eligibility and identity-integrity guard for the 41-venue Disney
 /// California Adventure Dining catalog (RideMasterData.dcaDining). DCA is
 /// the sixth and final park to complete Community Ratings eligibility —
 /// every stableID below is listed explicitly from the catalog itself, not
@@ -34,6 +34,7 @@ final class DCADiningRatingEligibilityTests: XCTestCase {
         "Disney California Adventure|Buena Vista Street|Carthay Circle Lounge",
         "Disney California Adventure|Buena Vista Street|Clarabelle's Hand-Scooped Ice Cream",
         "Disney California Adventure|Buena Vista Street|Fiddler, Fifer & Practical Cafe",
+        "Disney California Adventure|Buena Vista Street|Mortimers Market",
         "Disney California Adventure|Hollywood Land|Award Wieners",
         "Disney California Adventure|Hollywood Land|Studio Catering Co.",
         "Disney California Adventure|Hollywood Land|Hollywood Lounge",
@@ -46,14 +47,16 @@ final class DCADiningRatingEligibilityTests: XCTestCase {
         "Disney California Adventure|San Fransokyo Square|Port of San Fransokyo Cervecería",
         "Disney California Adventure|San Fransokyo Square|Rita's Turbine Blenders",
         "Disney California Adventure|San Fransokyo Square|Cappuccino Cart",
+        "Disney California Adventure|San Fransokyo Square|Boudin Bread Cart",
+        "Disney California Adventure|Performance Corridor|Bountiful Valley Brews",
         "Disney California Adventure|Performance Corridor|Wine Country Trattoria",
         "Disney California Adventure|Performance Corridor|Sonoma Terrace",
         "Disney California Adventure|Performance Corridor|Mendocino Terrace",
         "Disney California Adventure|Performance Corridor|Magic Key Terrace - Magic Key Holder Dining",
     ]
 
-    /// Coordinates were verified via ThemeParks.wiki for these 28; the other
-    /// 10 intentionally ship with no pin (no legitimate source found).
+    /// Coordinates were verified via ThemeParks.wiki for these 30; the other
+    /// 11 intentionally ship with no pin (no legitimate source found).
     private let coordinateVerifiedStableIDs: Set<String> = [
         "Disney California Adventure|Avengers Campus|Pym Test Kitchen",
         "Disney California Adventure|Avengers Campus|Pym Tasting Lab",
@@ -78,6 +81,8 @@ final class DCADiningRatingEligibilityTests: XCTestCase {
         "Disney California Adventure|San Fransokyo Square|Port of San Fransokyo Cervecería",
         "Disney California Adventure|San Fransokyo Square|Rita's Turbine Blenders",
         "Disney California Adventure|San Fransokyo Square|Cappuccino Cart",
+        "Disney California Adventure|San Fransokyo Square|Boudin Bread Cart",
+        "Disney California Adventure|Performance Corridor|Bountiful Valley Brews",
         "Disney California Adventure|Performance Corridor|Wine Country Trattoria",
         "Disney California Adventure|Performance Corridor|Sonoma Terrace",
         "Disney California Adventure|Performance Corridor|Mendocino Terrace",
@@ -96,13 +101,14 @@ final class DCADiningRatingEligibilityTests: XCTestCase {
         "Disney California Adventure|Pixar Pier|Poultry Palace",
         "Disney California Adventure|Pixar Pier|Señor Buzz Churros",
         "Disney California Adventure|Buena Vista Street|Fiddler, Fifer & Practical Cafe",
+        "Disney California Adventure|Buena Vista Street|Mortimers Market",
         "Disney California Adventure|Hollywood Land|Fairfax Market",
         "Disney California Adventure|San Fransokyo Square|Ghirardelli® Soda Fountain and Chocolate Shop",
     ]
 
-    func testAllThirtyEightDCADiningVenuesAreListed() {
-        XCTAssertEqual(dcaDiningStableIDs.count, 38)
-        XCTAssertEqual(Set(dcaDiningStableIDs).count, 38, "duplicate stableID in the fixture list")
+    func testAllFortyOneDCADiningVenuesAreListed() {
+        XCTAssertEqual(dcaDiningStableIDs.count, 41)
+        XCTAssertEqual(Set(dcaDiningStableIDs).count, 41, "duplicate stableID in the fixture list")
     }
 
     func testFixtureMatchesTheLiveCatalogExactly() {
@@ -128,11 +134,18 @@ final class DCADiningRatingEligibilityTests: XCTestCase {
         XCTAssertTrue(Park.californiaAdventure.lands.contains("Performance Corridor"))
     }
 
-    func testBoudinBreadCartWasNotAddedAsAnIdentity() {
-        // Excluded by Product decision: no first-party page, land not
-        // first-party verifiable, cart-class identity.
-        let ids = Set(RideMasterData.dcaDining.map(\.stableID))
-        XCTAssertFalse(ids.contains { $0.hasSuffix("|Boudin Bread Cart") })
+    /// In the app before the website's rating list, which the venue keys are generated
+    /// from. Their page has no Community section until a key exists; take them off then.
+    private let awaitingVenueKeyStableIDs: Set<String> = [
+        "Disney California Adventure|San Fransokyo Square|Boudin Bread Cart",
+        "Disney California Adventure|Performance Corridor|Bountiful Valley Brews",
+        "Disney California Adventure|Buena Vista Street|Mortimers Market",
+    ]
+
+    func testVenuesAwaitingARatingKeyAreStillWithoutOne() {
+        for stableID in awaitingVenueKeyStableIDs {
+            XCTAssertFalse(DiningVenueKeys.isRateable(stableID: stableID), "\(stableID) has a key now: remove it here")
+        }
     }
 
     func testLamplightLoungeBoardwalkDiningIsNotADuplicateIdentity() {
@@ -169,7 +182,7 @@ final class DCADiningRatingEligibilityTests: XCTestCase {
     }
 
     func testEveryDCADiningVenueIsRateable() {
-        for stableID in dcaDiningStableIDs {
+        for stableID in dcaDiningStableIDs where !awaitingVenueKeyStableIDs.contains(stableID) {
             XCTAssertTrue(
                 DiningVenueKeys.isRateable(stableID: stableID),
                 "\(stableID) is in the DCA Dining catalog but has no venueKey — the Community section would never appear for a real venue"
@@ -179,7 +192,7 @@ final class DCADiningRatingEligibilityTests: XCTestCase {
     }
 
     func testEveryDCADiningVenueResolvesToADcaVenueKey() {
-        for stableID in dcaDiningStableIDs {
+        for stableID in dcaDiningStableIDs where !awaitingVenueKeyStableIDs.contains(stableID) {
             guard let key = DiningVenueKeys.venueKey(forStableID: stableID) else {
                 XCTFail("\(stableID) has no venueKey")
                 continue

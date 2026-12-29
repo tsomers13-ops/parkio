@@ -2,7 +2,7 @@ import XCTest
 
 @testable import Parkio
 
-/// Rating eligibility and identity-integrity guard for the 35-venue Disneyland
+/// Rating eligibility and identity-integrity guard for the 36-venue Disneyland
 /// Dining catalog (RideMasterData.disneylandDining). Every stableID below is
 /// listed explicitly from the catalog itself, not derived, so a regression in
 /// either the dining catalog or the generated venueKey mapping fails this
@@ -33,6 +33,7 @@ final class DisneylandDiningRatingEligibilityTests: XCTestCase {
         "Disneyland|Frontierland|Rancho del Zocalo Restaurante",
         "Disneyland|Frontierland|River Belle Terrace",
         "Disneyland|Frontierland|Stage Door Café",
+        "Disneyland|Frontierland|Ship to Shore Marketplace",
         "Disneyland|Fantasyland|Edelweiss Snacks",
         "Disneyland|Fantasyland|Maurice's Treats",
         "Disneyland|Fantasyland|Red Rose Taverne",
@@ -49,7 +50,7 @@ final class DisneylandDiningRatingEligibilityTests: XCTestCase {
     ]
 
     /// Coordinates were verified via ThemeParks.wiki for these 28; the other
-    /// 7 intentionally ship with no pin (no legitimate source found).
+    /// 8 intentionally ship with no pin (no legitimate source found).
     private let coordinateVerifiedStableIDs: Set<String> = [
         "Disneyland|Main Street, U.S.A.|Carnation Café",
         "Disneyland|Main Street, U.S.A.|Gibson Girl Ice Cream Parlor",
@@ -81,7 +82,7 @@ final class DisneylandDiningRatingEligibilityTests: XCTestCase {
         "Disneyland|Star Wars: Galaxy's Edge|Ronto Roasters",
     ]
 
-    /// The 7 venues with no verified coordinate — must NOT have a map pin.
+    /// The 8 venues with no verified coordinate — must NOT have a map pin.
     private let noCoordinateStableIDs: [String] = [
         "Disneyland|Main Street, U.S.A.|Market House",
         "Disneyland|Adventureland|South Seas Traders",
@@ -90,11 +91,24 @@ final class DisneylandDiningRatingEligibilityTests: XCTestCase {
         "Disneyland|Fantasyland|Maurice's Treats",
         "Disneyland|Mickey's Toontown|Good Boy! Grocers",
         "Disneyland|Star Wars: Galaxy's Edge|Kat Saka's Kettle",
+        "Disneyland|Frontierland|Ship to Shore Marketplace",
     ]
 
-    func testAllThirtyFiveDisneylandDiningVenuesAreListed() {
-        XCTAssertEqual(disneylandDiningStableIDs.count, 35)
-        XCTAssertEqual(Set(disneylandDiningStableIDs).count, 35, "duplicate stableID in the fixture list")
+    /// In the app before the website's rating list, which the venue keys are generated
+    /// from. Their page has no Community section until a key exists; take them off then.
+    private let awaitingVenueKeyStableIDs: Set<String> = [
+        "Disneyland|Frontierland|Ship to Shore Marketplace",
+    ]
+
+    func testVenuesAwaitingARatingKeyAreStillWithoutOne() {
+        for stableID in awaitingVenueKeyStableIDs {
+            XCTAssertFalse(DiningVenueKeys.isRateable(stableID: stableID), "\(stableID) has a key now: remove it here")
+        }
+    }
+
+    func testAllThirtySixDisneylandDiningVenuesAreListed() {
+        XCTAssertEqual(disneylandDiningStableIDs.count, 36)
+        XCTAssertEqual(Set(disneylandDiningStableIDs).count, 36, "duplicate stableID in the fixture list")
     }
 
     func testFixtureMatchesTheLiveCatalogExactly() {
@@ -150,7 +164,7 @@ final class DisneylandDiningRatingEligibilityTests: XCTestCase {
     }
 
     func testEveryDisneylandDiningVenueIsRateable() {
-        for stableID in disneylandDiningStableIDs {
+        for stableID in disneylandDiningStableIDs where !awaitingVenueKeyStableIDs.contains(stableID) {
             XCTAssertTrue(
                 DiningVenueKeys.isRateable(stableID: stableID),
                 "\(stableID) is in the Disneyland Dining catalog but has no venueKey — the Community section would never appear for a real venue"
@@ -160,7 +174,7 @@ final class DisneylandDiningRatingEligibilityTests: XCTestCase {
     }
 
     func testEveryDisneylandDiningVenueResolvesToADlVenueKey() {
-        for stableID in disneylandDiningStableIDs {
+        for stableID in disneylandDiningStableIDs where !awaitingVenueKeyStableIDs.contains(stableID) {
             guard let key = DiningVenueKeys.venueKey(forStableID: stableID) else {
                 XCTFail("\(stableID) has no venueKey")
                 continue
