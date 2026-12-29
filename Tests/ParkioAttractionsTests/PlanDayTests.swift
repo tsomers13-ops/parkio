@@ -89,6 +89,13 @@ final class PlanDayTests: XCTestCase {
         XCTAssertEqual(PlanCatalog.filter(food, query: "  ").count, food.count)
     }
 
+    func testShipToShoreMarketplaceIsOnTheFrontierlandFoodList() throws {
+        let food = PlanCatalog.choices(.dining, park: .disneyland)
+        let stand = try XCTUnwrap(PlanCatalog.filter(food, query: "ship to shore").first)
+        XCTAssertEqual(stand.name, "Ship to Shore Marketplace")
+        XCTAssertEqual(stand.land, "Frontierland")
+    }
+
     func testShowsIncludeTodaysLiveNamesWithTimesMarkedAsToday() throws {
         let now = try XCTUnwrap(PlanDates.date("2026-12-28", hour: 10, in: losAngeles))
         let events = [

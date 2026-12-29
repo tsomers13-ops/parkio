@@ -1012,9 +1012,12 @@ extension RideMasterData {
     // two packages above, its own page omits a specific land, and it was
     // confirmed temporarily unavailable as of 2026-10-05), Club 33
     // (membership-gated, absent from Disney's public dining directory),
-    // Ship to Shore Marketplace and Tropical Imports (absent from Disney's
-    // current directory — stale names; South Seas Traders is the real
-    // current venue).
+    // Tropical Imports (the old name of South Seas Traders).
+    //
+    // Added 2026-12-29: Ship to Shore Marketplace. It was left out in October
+    // because Disney's directory doesn't list it, but it is a real, open stand:
+    // Disney's own Turkey Legs page and the 2026 holiday food guides name it.
+    // The directory is not complete, so a missing entry there isn't proof.
     static let disneylandDining: [MasterAttraction] = [
 
         // ── Main Street, U.S.A. ──────────────────────────────────────────────
@@ -1204,6 +1207,12 @@ extension RideMasterData {
            entityId: "fae2515c-777b-4f37-b647-06383c1904d3",
            dining: DM(price: .budget)),
 
+        // factual-only; no verified coordinate, so no pin — added 2026-12-29
+        MA("Ship to Shore Marketplace",
+           park: .disneyland, land: "Frontierland",
+           type: .snackStand, outdoor: true, seed: true,
+           dining: DM(price: .budget)),
+
         // ── Fantasyland ───────────────────────────────────────────────────────
         // factual-only — Product decision 2026-10-05
         MA("Edelweiss Snacks",
@@ -1335,9 +1344,12 @@ extension RideMasterData {
     //     identical ThemeParks.wiki coordinates); represented entirely
     //     through the single existing Lamplight Lounge identity below.
     //
-    // Excluded by Product decision: Boudin Bread Cart (no retrievable
-    // first-party page, land not first-party verifiable, cart-class
-    // identity); the six park-wide umbrella cart categories (Churro/Fruit/
+    // Added 2026-12-29: Bountiful Valley Brews (opened 2026-11-19), Boudin
+    // Bread Cart (left out in October for want of a Disney page; Disney now has
+    // one, and it gives San Fransokyo Square) and Mortimers Market (open, but
+    // not in Disney's directory, like Ship to Shore Marketplace).
+    //
+    // Excluded by Product decision: the six park-wide umbrella cart categories (Churro/Fruit/
     // Lemonade/Popcorn/Pretzel/Turkey Leg Carts — span multiple physical
     // locations, don't map to Park|Land|Name); three seasonal marketplaces
     // (Festive Food Marketplace, Food & Wine Festival Marketplaces, Lunar
@@ -1525,6 +1537,13 @@ extension RideMasterData {
            type: .quickService, outdoor: false, seed: true,
            dining: DM(price: .budget)),
 
+        // factual-only; no verified coordinate, so no pin — added 2026-12-29
+        MA("Mortimers Market",
+           park: .californiaAdventure, land: "Buena Vista Street",
+           type: .snackStand, outdoor: true, seed: true,
+           aliases: ["Mortimer's Market"],
+           dining: DM(price: .budget)),
+
         // ── Hollywood Land ────────────────────────────────────────────────────
         // factual-only — Product decision 2026-10-06
         MA("Award Wieners",
@@ -1612,6 +1631,13 @@ extension RideMasterData {
            entityId: "0eefcad3-0b3f-4cb9-b91a-9d493af7222a",
            dining: DM(price: .budget)),
 
+        // factual-only — added 2026-12-29
+        MA("Boudin Bread Cart",
+           park: .californiaAdventure, land: "San Fransokyo Square",
+           type: .snackStand, outdoor: true, map: 3, seed: true,
+           entityId: "e3c08a4b-9d27-4fb1-bbbd-dab7c04b630a",
+           dining: DM(price: .budget)),
+
         // ── Performance Corridor ──────────────────────────────────────────────
         // factual-only — Product decision 2026-10-06
         MA("Wine Country Trattoria",
@@ -1642,6 +1668,13 @@ extension RideMasterData {
            type: .lounge, outdoor: true, map: 3, seed: true,
            entityId: "a098bd7c-f1a9-4ffb-97db-e85925509f19",
            dining: DM(price: .moderate)),
+
+        // factual-only — added 2026-12-29
+        MA("Bountiful Valley Brews",
+           park: .californiaAdventure, land: "Performance Corridor",
+           type: .quickService, outdoor: true, map: 3, seed: true,
+           entityId: "67c1d5f0-4bd2-44dd-b351-36800baac725",
+           dining: DM(price: .budget)),
     ]
 }
 
