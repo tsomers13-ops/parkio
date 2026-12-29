@@ -61,3 +61,22 @@ extension Park {
         }
     }
 }
+
+// MARK: - The park whose colours the app wears
+
+private struct TintParkKey: EnvironmentKey {
+    static let defaultValue: Park? = nil
+}
+
+extension EnvironmentValues {
+    /// Set beside `.tint(park.accentColor)`. Views that draw with `Color.accentColor` take
+    /// the matching fill from here, so a filled button stays in the park's colour too.
+    var tintPark: Park? {
+        get { self[TintParkKey.self] }
+        set { self[TintParkKey.self] = newValue }
+    }
+
+    /// Goes under white text or a white icon.
+    var accentFill: Color { tintPark?.accentFill ?? AppColor.accentFill }
+    var calendarTint: Color { tintPark?.calendarTint ?? AppColor.calendarTint }
+}

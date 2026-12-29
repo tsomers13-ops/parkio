@@ -108,6 +108,7 @@ struct MyDayView: View {
     /// so that liveState(matching: Ride) can be used instead of liveState(for: String).
     @Query private var allRides: [Ride]
 
+    @Environment(\.accentFill) private var accentFill
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private var isLargeText: Bool { dynamicTypeSize.isAccessibilitySize }
 
@@ -366,7 +367,7 @@ struct MyDayView: View {
                                         Label(item.type == .ride ? "Log" : "Done", systemImage: "checkmark.circle.fill")
                                     }
                                 }
-                                .tint(item.isChecked ? AppColor.accentFill : AppColor.successFill)
+                                .tint(item.isChecked ? accentFill : AppColor.successFill)
                             }
                         }
                         // ── Trailing swipe: Delete + Set Time ──────────────────
@@ -392,7 +393,7 @@ struct MyDayView: View {
                                     systemImage: "clock"
                                 )
                             }
-                            .tint(AppColor.accentFill)
+                            .tint(accentFill)
                         }
                         .listRowInsets(
                             EdgeInsets(top: 4, leading: AppSpacing.screenEdge,
@@ -695,7 +696,7 @@ struct MyDayView: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, AppSpacing.xl)
                     .padding(.vertical, 14)
-                    .background(AppColor.accentFill, in: Capsule())
+                    .background(accentFill, in: Capsule())
             }
             .buttonStyle(.plain)
 
@@ -981,6 +982,7 @@ private struct MyDayItemRow: View {
     @Environment(MyDayStore.self)        private var store
     @Environment(WaitTimeViewModel.self) private var waitTimeVM
     @Environment(LocationService.self)   private var locationService
+    @Environment(\.accentFill) private var accentFill
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private var isLargeText: Bool { dynamicTypeSize.isAccessibilitySize }
 
@@ -1307,7 +1309,7 @@ private struct MyDayItemRow: View {
                         .foregroundStyle(.white)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
-                        .background(AppColor.accentFill, in: Capsule())
+                        .background(accentFill, in: Capsule())
                         .minimumTapArea()
                 }
                 .buttonStyle(.plain)
@@ -1713,6 +1715,7 @@ private struct TypeSelectionButton: View {
     let isSelected: Bool
     let action:     () -> Void
 
+    @Environment(\.accentFill) private var accentFill
     /// 10 pt at the default text size.
     @ScaledMetric(relativeTo: .caption) private var labelSize: CGFloat = 10
 
@@ -1724,7 +1727,7 @@ private struct TypeSelectionButton: View {
                     .foregroundStyle(isSelected ? .white : type.color)
                     .frame(width: 44, height: 44)
                     .background(
-                        isSelected ? type.fill : type.color.opacity(0.12),
+                        isSelected ? type.fill(accent: accentFill) : type.color.opacity(0.12),
                         in: RoundedRectangle(cornerRadius: 12, style: .continuous)
                     )
 

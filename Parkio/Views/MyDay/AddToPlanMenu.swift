@@ -113,6 +113,7 @@ struct PlanDayPickerSheet: View {
     @State private var date: Date
     @State private var park: Park
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.calendarTint) private var calendarTint
 
     init(title: String, confirm: String, park fixedPark: Park? = nil, suggestedPark: Park = .magicKingdom,
          initialKey: String? = nil, onSave: @escaping (PlanDay) -> Void) {
@@ -140,7 +141,7 @@ struct PlanDayPickerSheet: View {
                            in: Calendar.current.startOfDay(for: MyDayClock.now)...,
                            displayedComponents: .date)
                     .datePickerStyle(.graphical)
-                    .tint(AppColor.calendarTint)
+                    .tint(calendarTint)
                     .accessibilityIdentifier("parkio.plan.datePicker")
             }
             .navigationTitle(title)

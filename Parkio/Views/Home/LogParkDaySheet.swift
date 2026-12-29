@@ -10,6 +10,7 @@ import SwiftData
 struct LogParkDaySheet: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss)      private var dismiss
+    @Environment(\.calendarTint) private var calendarTint
 
     @State private var selectedPark: Park?
     @State private var visitDate:    Date
@@ -47,7 +48,7 @@ struct LogParkDaySheet: View {
                         in: ...Date(),
                         displayedComponents: [.date]
                     )
-                    .tint(AppColor.calendarTint)
+                    .tint(calendarTint)
                 }
 
                 if outcome == .alreadyLogged {
