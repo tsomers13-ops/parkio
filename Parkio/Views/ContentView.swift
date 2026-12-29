@@ -68,6 +68,7 @@ struct ContentView: View {
                 .tag(4)
         }
         .tint(selectedPark.accentColor)
+        .environment(\.tintPark, selectedPark)
         // Propagate park changes into the view model so it fetches the right park.
         .onChange(of: selectedPark) { _, newPark in
             waitTimeVM.activeParkId = newPark.backendId

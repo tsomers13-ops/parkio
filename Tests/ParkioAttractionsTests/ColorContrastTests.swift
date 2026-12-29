@@ -107,7 +107,7 @@ final class ColorContrastTests: XCTestCase {
             ("successFill", AppColor.successFill), ("pinkFill", AppColor.pinkFill),
         ]
         for park in Park.allCases { fills.append(("\(park.shortName) fill", park.accentFill)) }
-        for type in MyDayItemType.allCases { fills.append(("\(type.label) fill", type.fill)) }
+        for type in MyDayItemType.allCases { fills.append(("\(type.label) fill", type.fill(accent: AppColor.accentFill))) }
         for (name, fill) in fills {
             let light = rgb(fill, dark: false)
             XCTAssertEqual(light, rgb(fill, dark: true), "\(name) must not change with the mode: the text on it is always white")

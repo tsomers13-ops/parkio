@@ -13,6 +13,7 @@ struct PlanDayStrip: View {
     let onAddDay: () -> Void
 
     @Environment(MyDayStore.self) private var store
+    @Environment(\.accentFill) private var accentFill
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -99,7 +100,7 @@ struct PlanDayStrip: View {
             .foregroundStyle(isSelected ? .white : AppColor.textPrimary)
             .padding(.horizontal, AppSpacing.md)
             .frame(minHeight: 44)
-            .background(isSelected ? AppColor.accentFill : AppColor.card,
+            .background(isSelected ? accentFill : AppColor.card,
                         in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -124,6 +125,7 @@ struct PlannedDayCard: View {
 
     @State private var hours: Hours = .loading
     @Environment(MyDayStore.self) private var store
+    @Environment(\.accentFill) private var accentFill
 
     private var isPast: Bool { day.key < MyDayStore.todayKey }
 
@@ -165,7 +167,7 @@ struct PlannedDayCard: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, AppSpacing.md)
                         .foregroundStyle(.white)
-                        .background(AppColor.accentFill, in: RoundedRectangle(cornerRadius: AppRadius.md))
+                        .background(accentFill, in: RoundedRectangle(cornerRadius: AppRadius.md))
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("parkio.plan.browse")

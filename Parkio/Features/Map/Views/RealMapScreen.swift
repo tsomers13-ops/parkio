@@ -1092,6 +1092,7 @@ private struct RecenterMapButton: View {
 private struct BestNextRideChip: View {
     let recommendation: RideRecommendation
     let action: () -> Void
+    @Environment(\.accentFill) private var accentFill
 
     private var waitLabel: String {
         guard let mins = recommendation.waitMinutes else { return "Open" }
@@ -1114,7 +1115,7 @@ private struct BestNextRideChip: View {
             .foregroundStyle(.white)
             .padding(.horizontal, 11)
             .padding(.vertical, 7)
-            .background(AppColor.accentFill, in: Capsule())
+            .background(accentFill, in: Capsule())
             .shadow(color: Color.accentColor.opacity(0.30), radius: 6, x: 0, y: 3)
         }
         .buttonStyle(.plain)

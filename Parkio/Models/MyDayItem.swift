@@ -71,10 +71,10 @@ enum MyDayItemType: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    /// The same colour under a white icon, in both modes.
-    var fill: Color {
+    /// The same colour under a white icon, in both modes. A ride takes the app's accent.
+    func fill(accent: Color) -> Color {
         switch self {
-        case .ride:      return AppColor.accentFill
+        case .ride:      return accent
         case .food:      return Color(hex: "#C24E00")
         case .show:      return Color(hex: "#9728D0")
         case .character: return AppColor.pinkFill
