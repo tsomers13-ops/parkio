@@ -45,14 +45,19 @@ final class LargeTextUITests: XCTestCase {
         XCTAssertLessThanOrEqual(frame.maxX, screen.maxX + 1, "\(what) is cut off on the right", file: file, line: line)
     }
 
-    func testTheFestivalItemPageFitsTheScreen() {
+    func testTheFestivalItemPageFitsTheScreen() throws {
         launch(["-parkio-sample-festival", "-parkio-select-epcot"])
         scroll(to: element("parkio.festival.homeCard"), "the festival card")
         element("parkio.festival.homeCard").tap()
         XCTAssertTrue(element("parkio.festival.entertainment").waitForExistence(timeout: timeout))
-        let row = element("parkio.festival.item")
-        for _ in 0..<60 where !(row.exists && row.isHittable) { drag(up: 0.6) }
-        row.tap()
+        // The first booths are far down at this size: fast swipes, then any row on screen.
+        let rows = app.descendants(matching: .any).matching(identifier: "parkio.festival.item")
+        var row: XCUIElement?
+        for _ in 0..<30 where row == nil {
+            if rows.firstMatch.exists { row = rows.allElementsBoundByIndex.first(where: \.isHittable) }
+            if row == nil { app.swipeUp(velocity: .fast) }
+        }
+        try XCTUnwrap(row, "no festival item on screen").tap()
         XCTAssertTrue(element("parkio.festival.item.screen").waitForExistence(timeout: timeout))
         // The page's own title block, then the controls further down.
         for id in ["wished", "tasted", "favorite"] {
