@@ -7,7 +7,8 @@ concurrency:
   group: a11y-plan-${{ github.ref }}-${{ github.sha }}
 jobs:
   tests:
-    name: plan-a-day
+    strategy: { fail-fast: false, matrix: { n: [1, 2] } }
+    name: plan-a-day-${{ matrix.n }}
     runs-on: macos-26
     timeout-minutes: 110
     steps:
