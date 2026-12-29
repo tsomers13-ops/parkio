@@ -1,0 +1,129 @@
+import XCTest
+
+/// Only on the check branch: prints pictures and Apple's audit findings to the log.
+final class A11yShotUITests: XCTestCase {
+    private var app: XCUIApplication!
+    private let env = ProcessInfo.processInfo.environment
+    private var size: String { env["A11Y_SIZE"] ?? "L" }
+    private var dark: Bool { env["A11Y_DARK"] == "1" }
+    private var tag: String { (dark ? "dark" : "light") + "-" + size }
+    private let myDayFile = "a11y-shots"
+
+    override func setUp() { continueAfterFailure = true }
+
+    private func launch(_ extra: [String] = [], size override: String? = nil) {
+        app = XCUIApplication()
+        app.launchArguments = ["-parkio-uitests", "-parkio-suppress-location", "-parkio-stub-showtimes", "-parkio-stub-ratings",
+                               "-parkio-myday-file", myDayFile, "-hasSeenSmartExplanation", "YES",
+                               "-com.disneytracker.appearanceMode", dark ? "dark" : "light",
+                               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory" + (override ?? size)]
+        if !extra.contains("-com.disneytracker.lastActiveParkId") {
+            app.launchArguments += ["-com.disneytracker.lastActiveParkId", "magic-kingdom"]
+        }
+        app.launchArguments += extra
+        app.launch()
+    }
+
+    private func shoot(_ name: String, audit: Bool = true) {
+        sleep(1)
+        let image = XCUIScreen.main.screenshot().image
+        let size = CGSize(width: 402, height: 402 * image.size.height / image.size.width)
+        let format = UIGraphicsImageRendererFormat(); format.scale = 1.25
+        let small = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+        let text = small.jpegData(compressionQuality: 0.5)!.base64EncodedString()
+        var rest = Substring(text), n = 0
+        while !rest.isEmpty { print("SHOT \(tag)_\(name) \(n) \(rest.prefix(4000))"); rest = rest.dropFirst(4000); n += 1 }
+        guard audit else { return }
+        let types: XCUIAccessibilityAuditType = [.contrast, .hitRegion, .textClipped, .dynamicType]
+        try? app.performAccessibilityAudit(for: types) { [tag] issue in
+            let e = issue.element
+            print("AUDIT \(tag)_\(name) | \(issue.compactDescription) | \(e?.label.prefix(60) ?? "-") | \(e?.identifier ?? "") | \(e.map { "\($0.frame.integral)" } ?? "")")
+            return true
+        }
+    }
+
+    private func el(_ id: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: id).firstMatch }
+    @discardableResult private func tap(_ e: XCUIElement, _ what: String) -> Bool {
+        guard e.waitForExistence(timeout: 15) else { print("MISSING \(tag) \(what)"); return false }
+        for _ in 0..<12 where !e.isHittable { drag(0.75, 0.45) }
+        e.tap(); return true
+    }
+    private func drag(_ from: Double, _ to: Double) {
+        let a = app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: from))
+        a.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: to)),
+                withVelocity: .fast, thenHoldForDuration: 0.2)
+    }
+
+    func test1Home() {
+        launch(); sleep(12)
+        for page in 1...(size == "L" ? 4 : 7) { shoot("home\(page)", audit: page < 5); drag(0.82, 0.18) }
+        launch(["-parkio-sample-festival", "-parkio-select-epcot"]); sleep(6)
+        shoot("epcothome")
+    }
+
+    func test2Lists() {
+        launch(); sleep(4)
+        if tap(app.buttons["See All"].firstMatch, "See All") {
+            sleep(4); shoot("seeall1"); drag(0.8, 0.3); shoot("seeall2", audit: false)
+            if tap(el("parkio.attraction.row"), "ride row") {
+                sleep(4); shoot("ride1"); drag(0.8, 0.3); shoot("ride2"); drag(0.8, 0.3); shoot("ride3", audit: false)
+            }
+        }
+        launch(["-parkio-open-epcot-dining"]); sleep(5)
+        shoot("food1"); drag(0.8, 0.3); shoot("food2", audit: false)
+        let row = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'parkio.dining.venueRow.'")).firstMatch
+        if tap(row, "venue row") {
+            sleep(4); for p in 1...4 { shoot("restaurant\(p)", audit: p < 3); drag(0.8, 0.25) }
+        }
+    }
+
+    func test3MyDay() {
+        launch(size: "L"); app.tabBars.buttons["My Day"].tap()
+        for (kind, name) in [("ride", "Space Mountain"), ("ride", "Seven Dwarfs Mine Train")] {
+            _ = kind
+            tap(el("parkio.myday.add"), "add"); tap(el("parkio.myday.select"), "select")
+            tap(app.searchFields.firstMatch, "search"); app.searchFields.firstMatch.typeText(name)
+            tap(el("parkio.plan.choice"), name); tap(app.navigationBars.buttons["Add"].firstMatch, "Add"); sleep(1)
+        }
+        tap(el("parkio.myday.log"), "log")
+        tap(el("parkio.plan.addDay"), "Plan a day"); tap(el("parkio.plan.saveDate"), "Plan")
+        tap(el("parkio.plan.browse"), "browse"); sleep(2)
+        tap(app.descendants(matching: .any).matching(identifier: "parkio.plan.browseRow").firstMatch, "browse row"); sleep(1)
+        tap(app.navigationBars.buttons["Done"].firstMatch, "Done")
+        launch(); sleep(5); app.tabBars.buttons["My Day"].tap()
+        shoot("myday1"); drag(0.8, 0.35); shoot("myday2", audit: false)
+        let day = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier BEGINSWITH 'parkio.plan.day.2'")).firstMatch
+        if tap(day, "planned day") { sleep(4); shoot("planned1"); drag(0.8, 0.35); shoot("planned2", audit: false) }
+        tap(el("parkio.myday.add"), "add"); sleep(2); shoot("additem")
+        app.terminate()
+        launch(["-parkio-myday-file", "a11y-empty"])
+        app.terminate(); app.launchArguments = app.launchArguments.map { $0 == myDayFile ? "a11y-empty" : $0 }; app.launch()
+        app.tabBars.buttons["My Day"].tap(); shoot("mydayempty")
+    }
+
+    func test4Festival() {
+        launch(["-parkio-sample-festival", "-parkio-select-epcot"], size: "L")
+        tap(el("parkio.festival.homeCard"), "festival card")
+        let search = app.textFields["parkio.festival.search"]
+        for _ in 0..<15 where !(search.exists && search.isHittable) { app.swipeUp() }
+        search.tap(); search.typeText("Cheese Fondue\n")
+        if tap(el("parkio.festival.item"), "item"), (el("parkio.festival.item.wished").value as? String) != "on" {
+            el("parkio.festival.item.wished").tap()
+        }
+        launch(["-parkio-sample-festival", "-parkio-select-epcot"]); sleep(3)
+        if tap(el("parkio.festival.homeCard"), "festival card") {
+            sleep(3); for p in 1...3 { shoot("festival\(p)", audit: p < 3); drag(0.8, 0.2) }
+            tap(el("parkio.festival.wishListButton"), "wish list"); sleep(2); shoot("wishlist")
+            if tap(el("parkio.festival.wishlist.row"), "wish row") {
+                sleep(3); shoot("festitem1"); drag(0.8, 0.25); shoot("festitem2"); drag(0.8, 0.25); shoot("festitem3", audit: false)
+            }
+        }
+    }
+
+    func test5MapAndProfile() {
+        launch(["-parkio-open-map"]); app.tabBars.buttons["Map"].tap(); sleep(10); shoot("map")
+        app.tabBars.buttons["Profile"].tap(); sleep(2)
+        for p in 1...(size == "L" ? 2 : 4) { shoot("profile\(p)", audit: p < 3); drag(0.8, 0.2) }
+    }
+}
