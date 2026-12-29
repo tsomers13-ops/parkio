@@ -4,15 +4,15 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: a11y-ui-${{ github.ref }}-${{ github.sha }}
+  group: a11y-test-${{ github.ref }}-${{ github.sha }}
 jobs:
   test:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: ui-a, only: "-only-testing:ParkioUITests/PlanTripUITests -only-testing:ParkioUITests/ShowtimesMyDayUITests -only-testing:ParkioUITests/BestFoodNearbyNavigationUITests -only-testing:ParkioUITests/BestFoodNearbyServiceFilterUITests -only-testing:ParkioUITests/DiningServiceFilterUITests -only-testing:ParkioUITests/DiningPriceKeyUITests -only-testing:ParkioUITests/LogParkDayUITests" }
-          - { name: ui-b, only: "-only-testing:ParkioUITests/FestivalEntryUITests -only-testing:ParkioUITests/RatingsAndTogglesUITests -only-testing:ParkioUITests/CommunityRatingNavigationUITests -only-testing:ParkioUITests/EpcotMapUITests -only-testing:ParkioUITests/EpcotDiningSheetUITests -only-testing:ParkioUITests/EpcotFestivalNearbyCardsUITests -only-testing:ParkioUITests/MapSearchUITests" }
+          - { name: unit, only: "-only-testing:ParkioTests" }
+          - { name: large-text, only: "-only-testing:ParkioUITests/LargeTextUITests" }
     name: ${{ matrix.name }}
     runs-on: macos-26
     timeout-minutes: 70
