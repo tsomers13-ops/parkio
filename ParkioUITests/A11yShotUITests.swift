@@ -88,7 +88,11 @@ final class A11yShotUITests: XCTestCase {
             tap(el("parkio.plan.choice"), name); tap(app.navigationBars.buttons["Add"].firstMatch, "Add"); sleep(1)
         }
         tap(el("parkio.myday.log"), "log")
-        tap(el("parkio.plan.addDay"), "Plan a day"); tap(el("parkio.plan.saveDate"), "Plan")
+        tap(el("parkio.plan.addDay"), "Plan a day"); sleep(2)
+        let last = app.buttons.matching(NSPredicate(format: "label ENDSWITH ' 31'")).firstMatch
+        if tap(last, "the 31st") { sleep(1); shoot("Ldayplan", audit: false) }
+        tap(app.buttons.matching(NSPredicate(format: "label ENDSWITH ' 30'")).firstMatch, "the 30th")
+        tap(el("parkio.plan.saveDate"), "Plan")
         for months in 1...2 {
             tap(el("parkio.plan.addDay"), "Plan a day"); for _ in 0..<months { tap(app.buttons["Next Month"].firstMatch, "Next Month") }
             tap(app.buttons.matching(NSPredicate(format: "label ENDSWITH ' 15'")).firstMatch, "the 15th")
