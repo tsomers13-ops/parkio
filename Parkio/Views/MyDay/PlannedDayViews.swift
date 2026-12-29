@@ -70,7 +70,12 @@ struct PlanDayStrip: View {
             AppHaptic.light()
             onAddDay()
         } label: {
-            Label("Plan a day", systemImage: "calendar.badge.plus")
+            // Not a Label: at the accessibility sizes this sits in a List, where a Label
+            // lost its words.
+            HStack(spacing: 6) {
+                Image(systemName: "calendar.badge.plus").accessibilityHidden(true)
+                Text("Plan a day")
+            }
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Color.accentColor)
                 .padding(.horizontal, AppSpacing.md)
