@@ -58,13 +58,9 @@ final class ShoppingUITests: XCTestCase {
         let row = app.buttons.matching(identifier: "parkio.shopping.row")
             .matching(NSPredicate(format: "label CONTAINS %@", shop)).firstMatch
         let add = element("parkio.shop.addToMyDay")
-        XCTAssertTrue(row.waitForExistence(timeout: timeout), "\(shop) is missing")
-        // A tap while the keyboard is still going away is lost.
-        for _ in 0..<3 where !add.exists {
-            if row.isHittable { row.tap() }
-            _ = add.waitForExistence(timeout: 6)
-        }
-        XCTAssertTrue(add.exists, "no Add to My Day for \(shop)")
+        // Taps the middle of the row, which is blank for a shop with a short name.
+        tapWhenReady(row, shop)
+        XCTAssertTrue(add.waitForExistence(timeout: timeout), "no Add to My Day for \(shop)")
     }
 
     /// The way in from Home is testADisneylandShopGoesOnAnotherDay's.

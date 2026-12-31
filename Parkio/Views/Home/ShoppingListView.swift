@@ -154,6 +154,7 @@ private struct ShoppingRow: View {
             }
         }
         .padding(.vertical, 4)
+        .contentShape(Rectangle())   // the blank middle of the row opens the shop too
     }
 }
 
