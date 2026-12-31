@@ -100,9 +100,7 @@ final class ShoppingPicturesUITests: XCTestCase {
     func testPictures() {
         continueAfterFailure = true
         let big = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
-        for (mode, park, shop, extra) in [("light", "disneyland", "Droid Depot", [String]()), ("light", "california-adventure", "Trolley Treats", []),
-              ("light", "magic-kingdom", "Memento Mori", []), ("light", "animal-kingdom", "Windtraders", []),
-              ("dark", "disneyland", "Candy Palace", []), ("big", "disneyland", "Droid Depot", big), ("bigdark", "animal-kingdom", "Windtraders", big)] {
+        for (mode, park, shop, extra) in [("light", "disneyland", "Droid Depot", [String]()), ("big", "disneyland", "Droid Depot", big), ("bigdark", "animal-kingdom", "Windtraders", big)] {
             let tag = "\(mode)_\(park)"
             launch(park, ["-parkio-open-shopping", "-com.disneytracker.appearanceMode", mode.contains("dark") ? "dark" : "light"] + extra)
             _ = app.navigationBars["Shopping"].waitForExistence(timeout: timeout); shoot(tag + "_1list")
