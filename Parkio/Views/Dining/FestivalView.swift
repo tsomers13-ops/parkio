@@ -331,7 +331,7 @@ struct FestivalView: View {
                     if on { filters.remove(filter) } else { filters.insert(filter) }
                     AppHaptic.selection()
                 } label: {
-                    Label(filter.title(at: festival), systemImage: filter.systemImage)
+                    Label(filter.title(at: festival), systemImage: filter.systemImage(at: festival))
                         .font(.caption.weight(.semibold))
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                         .frame(maxWidth: .infinity)
@@ -761,6 +761,15 @@ struct FestivalAddBoothButton: View {
 private struct FestivalBudgetSummaryCard: View {
     let summary: FestivalBudgetSummary
 
+    private var note: String {
+        let lower = "Totals use the lower price where an item has two."
+        switch summary.unpriced {
+        case 0:  return lower
+        case 1:  return lower + " 1 item has no published price yet and isn't in the totals."
+        default: return lower + " \(summary.unpriced) items have no published price yet and aren't in the totals."
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
             Text("Budget")
@@ -772,9 +781,10 @@ private struct FestivalBudgetSummaryCard: View {
             row("Wishes remaining", summary.wishesRemaining, "remaining")
             Divider()
             row("All items", summary.all, "all")
-            Text("Totals use the lower price where an item has two.")
+            Text(note)
                 .font(.caption2)
                 .foregroundStyle(AppColor.textTertiary)
+                .accessibilityIdentifier("parkio.festival.budget.note")
         }
         .padding(AppSpacing.md)
         .frame(maxWidth: .infinity, alignment: .leading)

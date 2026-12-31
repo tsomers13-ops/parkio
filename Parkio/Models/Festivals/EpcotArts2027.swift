@@ -26,6 +26,7 @@ extension Festival {
             name: "Cuisine Walk",
             mark: "🎨",
             spokenMark: "Wonderful Walk of Colorful Cuisine item",
+            symbol: "paintpalette.fill",
             summary: "Wonderful Walk of Colorful Cuisine: buy any five 🎨 items, then redeem your stamped passport at Deco Delights.",
             redemptionBoothID: "arts27-deco-delights"
         )

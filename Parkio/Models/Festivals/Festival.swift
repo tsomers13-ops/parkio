@@ -66,6 +66,8 @@ struct FestivalTrail: Hashable, Sendable {
     let mark: String
     /// What VoiceOver reads for the mark.
     let spokenMark: String
+    /// SF Symbol on the filter chip.
+    var symbol = "circle.dotted"
     /// How it works, in a line or two.
     let summary: String
     /// Id of the booth where it is redeemed; that booth's card repeats the summary.

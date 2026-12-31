@@ -91,6 +91,7 @@ final class FestivalRegistryTests: XCTestCase {
         XCTAssertEqual(Festival.sample.contentsLabel, "Shows, food & drink")
         XCTAssertEqual(Festival.sample.filters, FestivalFilter.allCases)
         XCTAssertEqual(FestivalFilter.trail.title(at: .sample), "Cookie Stroll")
+        XCTAssertEqual(FestivalFilter.trail.systemImage(at: .sample), "circle.dotted", "the palette is the Arts trail's")
 
         var showsOnly = Festival.epcotArts2027
         showsOnly.booths = []

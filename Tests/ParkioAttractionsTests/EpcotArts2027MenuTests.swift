@@ -71,6 +71,9 @@ final class EpcotArts2027MenuTests: XCTestCase {
         XCTAssertEqual(unpriced.map(\.name), ["Hazelnut Praline Bolle"])
         XCTAssertEqual(unpriced.first?.price, "Price not published yet")
         XCTAssertEqual(FestivalTracker.lowerPrice(of: try XCTUnwrap(unpriced.first?.price)), 0)
+        // The budget card says the totals leave it out.
+        let all = FestivalTracker.allItems(booths: festival.booths)
+        XCTAssertEqual(FestivalTracker.summary(of: all, entries: [:]).unpriced, 1)
     }
 
     func testPricesAreAsDisneyListsThem() throws {
@@ -124,6 +127,8 @@ final class EpcotArts2027MenuTests: XCTestCase {
     func testEveryFilterFindsSomething() {
         XCTAssertEqual(festival.filters, FestivalFilter.allCases)
         XCTAssertEqual(FestivalFilter.trail.title(at: festival), "Cuisine Walk")
+        XCTAssertEqual(FestivalFilter.trail.systemImage(at: festival), "paintpalette.fill")
+        XCTAssertEqual(FestivalFilter.wished.systemImage(at: festival), "bookmark.fill")
         XCTAssertEqual(festival.contentsLabel, "Food & drink")
     }
 }
