@@ -56,7 +56,13 @@ final class LargeTextUITests: XCTestCase {
     }
 
     private func tapPark(_ name: String) {
-        let choice = app.buttons[name].firstMatch
+        // A menu entry is a button or a menu item depending on the iOS version, and the
+        // picker's own label also contains the park's name, so leave the picker out.
+        let choice = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == %@ AND identifier != %@", name, "parkio.plan.parkPicker"))
+            .matching(NSPredicate(format: "elementType == %d OR elementType == %d",
+                                  XCUIElement.ElementType.button.rawValue, XCUIElement.ElementType.menuItem.rawValue))
+            .firstMatch
         XCTAssertTrue(choice.waitForExistence(timeout: timeout), "\(name) is not in the park menu")
         choice.tap()
     }
@@ -99,9 +105,13 @@ final class LargeTextUITests: XCTestCase {
         // The park is written out, not "Magi…gdom", and can be changed.
         let park = element("parkio.plan.parkPicker")
         assertOnScreen(park, "the park")
-        park.tap()
-        tapPark("EPCOT")
-        XCTAssertTrue(park.label.contains("EPCOT"), "the park didn't change: \(park.label)")
+        // The sheet starts on the park that is selected elsewhere, so pick one it isn't on.
+        let target = park.label.contains("EPCOT") ? "Magic Kingdom" : "EPCOT"
+        // The whole row is labelled as the picker; the menu opens from the button inside it.
+        let opener = park.buttons.firstMatch
+        (opener.exists ? opener : park).tap()
+        tapPark(target)
+        XCTAssertTrue(park.label.contains(target), "the park didn't change: \(park.label)")
         save.tap()
         XCTAssertTrue(element("parkio.plan.title").waitForExistence(timeout: timeout))
         // "Wednesday, December 30" needs two lines, about 65 points each: one line is cut off.
