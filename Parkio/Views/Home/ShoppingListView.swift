@@ -126,6 +126,9 @@ struct ShoppingListView: View {
 private struct ShoppingRow: View {
     let shop: MasterShop
 
+    /// At the accessibility text sizes the badge goes under the name, which gets the full width.
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
         HStack(alignment: .top, spacing: AppSpacing.sm) {
             Image(systemName: "bag.fill")
@@ -139,22 +142,28 @@ private struct ShoppingRow: View {
                 Text(shop.category.label)
                     .font(.caption)
                     .foregroundStyle(AppColor.textSecondary)
+                if dynamicTypeSize.isAccessibilitySize { badge }
             }
 
-            Spacer()
+            Spacer(minLength: 0)
 
-            if shop.tier != .standard {
-                Text(shop.tier.label)
-                    .font(.caption2.weight(.semibold))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(shop.tier.badgeColor.opacity(0.15))
-                    .foregroundStyle(shop.tier.badgeColor)
-                    .clipShape(Capsule())
-            }
+            if !dynamicTypeSize.isAccessibilitySize { badge }
         }
         .padding(.vertical, 4)
         .contentShape(Rectangle())   // the blank middle of the row opens the shop too
+    }
+
+    @ViewBuilder
+    private var badge: some View {
+        if shop.tier != .standard {
+            Text(shop.tier.label)
+                .font(.caption2.weight(.semibold))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(shop.tier.badgeColor.opacity(0.15))
+                .foregroundStyle(shop.tier.badgeColor)
+                .clipShape(Capsule())
+        }
     }
 }
 
