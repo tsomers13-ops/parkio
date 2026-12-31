@@ -149,14 +149,48 @@ final class A11yShotUITests: XCTestCase {
 
     func test6Build43() {
         launch(["-parkio-select-epcot"]); sleep(12)
-        for page in 1...(size == "L" ? 4 : 9) { shoot("e\(page)", audit: false); drag(0.82, 0.18) }
+        for page in 1...(size == "L" ? 1 : 4) { shoot("e\(page)", audit: false); drag(0.82, 0.18) }
         launch(["-parkio-open-epcot-dining"]); sleep(5); shoot("dining", audit: false)
         launch(["-parkio-open-epcot-attractions"]); sleep(5); shoot("attractions", audit: false)
-        tap(el("parkio.attractions.category.dining"), "Dining chip"); sleep(2); shoot("attrdining", audit: false)
+        if size == "L" { tap(el("parkio.attractions.category.dining"), "Dining chip"); sleep(2); shoot("attrdining", audit: false) }
         launch(["-parkio-select-epcot"])
         app.terminate(); app.launchArguments = app.launchArguments.map { $0 == myDayFile ? "a11y-empty43" : $0 }; app.launch()
         app.tabBars.buttons["My Day"].tap(); sleep(2); shoot("empty1", audit: false); drag(0.75, 0.35); shoot("empty2", audit: false)
         for _ in 0..<4 where !(el("parkio.plan.addDay").exists && el("parkio.plan.addDay").isHittable) { drag(0.4, 0.8) }
         tap(el("parkio.plan.addDay"), "Plan a day"); sleep(2); shoot("plan", audit: false)
+    }
+
+    func test7Arts() {
+        launch(["-parkio-select-epcot"], size: "L")
+        tap(el("parkio.festival.homeCard"), "festival card")
+        for (query, id) in [("Enchanted Rose", "rose"), ("Hazelnut Praline", "bolle")] {
+            let search = app.textFields["parkio.festival.search"]
+            for _ in 0..<15 where !(search.exists && search.isHittable) { app.swipeUp() }
+            search.tap()
+            if let old = search.value as? String, old != search.placeholderValue { search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count)) }
+            search.typeText(query + "\n")
+            if tap(el("parkio.festival.item"), id), (el("parkio.festival.item.wished").value as? String) != "on" {
+                el("parkio.festival.item.wished").tap()
+            }
+            app.navigationBars.buttons.element(boundBy: 0).tap(); sleep(1)
+        }
+        launch(["-parkio-select-epcot"]); sleep(6)
+        let pill = el("parkio.festival.homeWishLink")
+        for _ in 0..<12 where !(pill.exists && pill.isHittable) { drag(0.7, 0.45) }
+        shoot("pill", audit: false)
+        if tap(pill, "pill") {
+            sleep(2); shoot("wish1", audit: false); drag(0.8, 0.3); shoot("wish2", audit: false); drag(0.8, 0.3); shoot("wish3", audit: false)
+            for _ in 0..<4 { drag(0.3, 0.8) }
+            if tap(el("parkio.festival.wishlist.row"), "wish row") { sleep(2); for p in 1...3 { shoot("dish\(p)", audit: false); drag(0.8, 0.25) } }
+        }
+        launch(["-parkio-select-epcot"]); sleep(6)
+        if tap(el("parkio.festival.homeCard"), "festival card") {
+            sleep(3)
+            let chip = el("parkio.festival.filter.trail")
+            let note = el("parkio.festival.budget.note")
+            for _ in 0..<12 where !(note.exists && note.isHittable) { drag(0.75, 0.45) }
+            shoot("budget", audit: false)
+            tap(chip, "trail chip"); sleep(1); shoot("trail", audit: false)
+        }
     }
 }
