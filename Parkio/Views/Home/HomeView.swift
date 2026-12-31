@@ -798,6 +798,7 @@ struct HomeView: View {
                     selectedPark = .epcot
                     showDiningList = true
                 }
+                if UITestConfiguration.opensShopping { showShoppingList = true }
                 if UITestConfiguration.opensEpcotAttractions {
                     selectedPark = .epcot
                     showAttractionsList = true
