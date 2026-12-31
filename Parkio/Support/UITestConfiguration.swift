@@ -71,6 +71,12 @@ enum UITestConfiguration {
             && ProcessInfo.processInfo.arguments.contains("-parkio-open-epcot-dining")
     }
 
+    /// Open Shopping on launch, for the park that is selected.
+    static var opensShopping: Bool {
+        isRunningUITests
+            && ProcessInfo.processInfo.arguments.contains("-parkio-open-shopping")
+    }
+
     /// Open EPCOT's full attraction list on launch, the one with a chip per category.
     static var opensEpcotAttractions: Bool {
         isRunningUITests
