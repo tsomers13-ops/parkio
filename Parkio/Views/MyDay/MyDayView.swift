@@ -700,7 +700,8 @@ struct MyDayView: View {
                             .foregroundStyle(AppColor.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    Text("to get real-time recommendations.")
+                    // "recommendations" is wider than the screen at the largest text size.
+                    Text("to get real-time suggestions.")
                         .font(.subheadline)
                         .foregroundStyle(AppColor.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)

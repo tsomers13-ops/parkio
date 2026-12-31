@@ -796,6 +796,10 @@ struct HomeView: View {
                     selectedPark = .epcot
                     showDiningList = true
                 }
+                if UITestConfiguration.opensEpcotAttractions {
+                    selectedPark = .epcot
+                    showAttractionsList = true
+                }
                 if UITestConfiguration.selectsEpcotOnHome {
                     selectedPark = .epcot
                 }

@@ -175,6 +175,11 @@ struct AttractionsListView: View {
         case unavailable
     }
 
+    /// False when Home's food links opened this as the park's dining list: Rides and Shows
+    /// have no place there. Someone who came from All Attractions keeps the row, because it
+    /// is the way back from Dining to the rest.
+    private let offersCategories: Bool
+
     // MARK: - Init
     //
     // Keep this view free of @Query. SwiftData query setup/fetch happens
@@ -193,6 +198,7 @@ struct AttractionsListView: View {
             .filter { $0.park == park.rawValue }
             .sorted { $0.order < $1.order }
         _categoryFilter = State(initialValue: initialCategoryFilter)
+        offersCategories = initialCategoryFilter != .dining
         _diningServiceFilter = State(initialValue: initialDiningServiceFilter)
 
         // Load persisted favorites for this park
@@ -554,7 +560,7 @@ struct AttractionsListView: View {
         if filtersToOpen {
             return "Remove the Open Only filter to see all attractions."
         }
-        if categoryFilter != .all {
+        if categoryFilter != .all && offersCategories {
             return "Switch the category to All to see every attraction."
         }
         return "Attraction data is not available right now. Pull to refresh."
@@ -714,6 +720,45 @@ struct AttractionsListView: View {
         .accessibilityIdentifier("parkio.attractions.openOnly")
     }
 
+    /// All / Rides / Shows / Characters / Dining.
+    private var categoryChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: AppSpacing.xs) {
+                ForEach(AttractionCategoryFilter.allCases) { cat in
+                    let selected = categoryFilter == cat
+                    Button {
+                        withAnimation(AppMotion.quick) { categoryFilter = cat }
+                        AppHaptic.selection()
+                    } label: {
+                        HStack(spacing: AppSpacing.xxs) {
+                            Image(systemName: cat.systemImage)
+                                .font(.caption2.weight(.bold))
+                            Text(cat.rawValue)
+                                .font(.caption.weight(.semibold))
+                        }
+                        .foregroundStyle(selected ? .white : AppColor.textSecondary)
+                        .padding(.horizontal, AppSpacing.sm)
+                        .padding(.vertical, AppSpacing.xxs + 2)
+                        .background(
+                            selected
+                                ? park.accentFill
+                                : AppColor.skeleton.opacity(0.55),
+                            in: Capsule()
+                        )
+                        // Only the capsule is drawn; the taps it takes are 44 pt tall.
+                        .frame(minHeight: MinimumTapArea.side)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .accessibilityIdentifier("parkio.attractions.category.\(cat.rawValue.lowercased())")
+                    .animation(AppMotion.quick, value: selected)
+                }
+            }
+        }
+        .padding(.vertical, -8)
+    }
+
     private func filterChipStrip(snap: RenderSnapshot) -> some View {
         VStack(alignment: .leading, spacing: AppSpacing.xs) {
 
@@ -732,42 +777,8 @@ struct AttractionsListView: View {
                 if categoryFilter != .dining { openOnlyChip }
             }
 
-            // Row 2: category selector chips (All / Rides / Shows / Characters)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: AppSpacing.xs) {
-                    ForEach(AttractionCategoryFilter.allCases) { cat in
-                        let selected = categoryFilter == cat
-                        Button {
-                            withAnimation(AppMotion.quick) { categoryFilter = cat }
-                            AppHaptic.selection()
-                        } label: {
-                            HStack(spacing: AppSpacing.xxs) {
-                                Image(systemName: cat.systemImage)
-                                    .font(.caption2.weight(.bold))
-                                Text(cat.rawValue)
-                                    .font(.caption.weight(.semibold))
-                            }
-                            .foregroundStyle(selected ? .white : AppColor.textSecondary)
-                            .padding(.horizontal, AppSpacing.sm)
-                            .padding(.vertical, AppSpacing.xxs + 2)
-                            .background(
-                                selected
-                                    ? park.accentFill
-                                    : AppColor.skeleton.opacity(0.55),
-                                in: Capsule()
-                            )
-                            // Only the capsule is drawn; the taps it takes are 44 pt tall.
-                            .frame(minHeight: MinimumTapArea.side)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(selected ? .isSelected : [])
-                        .accessibilityIdentifier("parkio.attractions.category.\(cat.rawValue.lowercased())")
-                        .animation(AppMotion.quick, value: selected)
-                    }
-                }
-            }
-            .padding(.vertical, -8)
+            // Row 2: category selector chips
+            if offersCategories { categoryChips }
 
             // Row 3: dining service style. Only while Dining is selected —
             // the other categories are not dining lists.

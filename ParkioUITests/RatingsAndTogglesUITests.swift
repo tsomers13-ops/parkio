@@ -158,7 +158,7 @@ final class RatingsAndTogglesUITests: XCTestCase {
 
     /// EPCOT list → Rides → Spaceship Earth.
     private func openSpaceshipEarth(extra: [String] = []) {
-        app.launchArguments += ["-parkio-uitests", "-parkio-open-epcot-dining", "-parkio-suppress-location",
+        app.launchArguments += ["-parkio-uitests", "-parkio-open-epcot-attractions", "-parkio-suppress-location",
                                 "-parkio-stub-ratings"] + extra
         app.launch()
         let rides = app.buttons["Rides"].firstMatch

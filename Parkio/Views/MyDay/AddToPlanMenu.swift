@@ -137,24 +137,30 @@ struct PlanDayPickerSheet: View {
     }
 
     /// The same menu with the park's name on as many lines as it needs. The system's own
-    /// label stays on one and read "Magi…gdom".
+    /// label stays on one and read "Magi…gdom". The menu's label is the whole row, margins
+    /// included, so a tap anywhere on it opens the menu.
     private var largeTextParkPicker: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.xs) {
-            Text("Park").accessibilityHidden(true)
-            Menu {
-                Picker("Park", selection: $park) {
-                    ForEach(Park.allCases) { Text($0.displayName).tag($0) }
-                }
-            } label: {
+        Menu {
+            Picker("Park", selection: $park) {
+                ForEach(Park.allCases) { Text($0.displayName).tag($0) }
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                Text("Park").foregroundStyle(AppColor.textPrimary)
                 HStack {
                     Text(park.displayName).multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.semibold))
                 }
             }
-            .accessibilityLabel("Park, \(park.displayName)")
-            .accessibilityIdentifier("parkio.plan.parkPicker")
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, AppSpacing.lg)
+            .padding(.vertical, AppSpacing.md)
+            .contentShape(Rectangle())
         }
+        .listRowInsets(EdgeInsets())
+        .accessibilityLabel("Park, \(park.displayName)")
+        .accessibilityIdentifier("parkio.plan.parkPicker")
     }
 
     var body: some View {

@@ -260,7 +260,8 @@ struct HomeSectionHeader: View {
                             .font(.caption.weight(.bold))
                     }
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(AppColor.brandPrimary)
+                    // The park's colour, like every other link on the screen.
+                    .foregroundStyle(Color.accentColor)
                     .minimumTapArea()
                 }
                 .buttonStyle(.plain)
@@ -1047,10 +1048,10 @@ struct HomeMyDayPreviewCard: View {
                 Button(action: { AppHaptic.light(); onAddItem() }) {
                     Label("Add", systemImage: "plus")
                         .font(.caption.weight(.bold))
-                        .foregroundStyle(AppColor.brandPrimary)
+                        .foregroundStyle(Color.accentColor)
                         .padding(.horizontal, AppSpacing.md)
                         .padding(.vertical, AppSpacing.xs)
-                        .background(AppColor.brandPrimary.opacity(0.10), in: Capsule())
+                        .background(Color.accentColor.opacity(0.10), in: Capsule())
                         .minimumTapArea()
                 }
                 .buttonStyle(.plain)
@@ -1092,7 +1093,7 @@ struct HomeMyDayPreviewCard: View {
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.bold))
                 }
-                .foregroundStyle(AppColor.brandPrimary)
+                .foregroundStyle(Color.accentColor)
                 .padding(AppSpacing.cardPadding)
             }
             .buttonStyle(.plain)
@@ -1462,7 +1463,7 @@ struct HomeBestFoodNearbyCard: View {
                         Image(systemName: "chevron.right")
                             .font(.caption.weight(.bold))
                     }
-                    .foregroundStyle(AppColor.brandPrimary)
+                    .foregroundStyle(Color.accentColor)
                     .padding(AppSpacing.cardPadding)
                     // Plain style makes the Spacer untappable; without a shape
                     // only the text and chevron respond.

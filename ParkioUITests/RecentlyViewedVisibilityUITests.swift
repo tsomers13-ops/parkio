@@ -60,6 +60,15 @@ final class RecentlyViewedVisibilityUITests: XCTestCase {
         chip.tap()
     }
 
+    /// Start again on EPCOT's full attraction list: the dining list has no category chips.
+    private func relaunchOnAllAttractions() {
+        app.terminate()
+        app.launchArguments = app.launchArguments.map {
+            $0 == "-parkio-open-epcot-dining" ? "-parkio-open-epcot-attractions" : $0
+        }
+        app.launch()
+    }
+
     // MARK: - 1. After viewing a Dining venue and returning
 
     func testRecentlyViewedAbsentAfterViewingDiningVenueAndReturning() {
@@ -84,6 +93,7 @@ final class RecentlyViewedVisibilityUITests: XCTestCase {
     // MARK: - 2. Every category filter
 
     func testRecentlyViewedAbsentInAllCategoryFilters() {
+        relaunchOnAllAttractions()
         // Tap each chip in turn; asserting absent after each transition ensures
         // no filter switch causes a deferred appearance.
         for label in ["All", "Rides", "Shows", "Characters", "Dining"] {
@@ -178,7 +188,8 @@ final class RecentlyViewedVisibilityUITests: XCTestCase {
         )
         assertRecentlyViewedAbsent(context: "Dining filter, after terminate and relaunch")
 
-        // Sweep every filter on the fresh launch.
+        // Sweep every filter on another fresh launch, on the list that has them all.
+        relaunchOnAllAttractions()
         for label in ["All", "Rides", "Shows", "Characters", "Dining"] {
             tapCategoryChip(label)
             assertRecentlyViewedAbsent(context: "\(label) filter, after relaunch")

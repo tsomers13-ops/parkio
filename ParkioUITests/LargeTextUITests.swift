@@ -107,11 +107,15 @@ final class LargeTextUITests: XCTestCase {
         assertOnScreen(park, "the park")
         // The sheet starts on the park that is selected elsewhere, so pick one it isn't on.
         let target = park.label.contains("EPCOT") ? "Magic Kingdom" : "EPCOT"
-        // The whole row is labelled as the picker; the menu opens from the button inside it.
-        let opener = park.buttons.firstMatch
-        (opener.exists ? opener : park).tap()
-        tapPark(target)
-        XCTAssertTrue(park.label.contains(target), "the park didn't change: \(park.label)")
+        let start = target == "EPCOT" ? "Magic Kingdom" : "EPCOT"
+        // The menu opens from the top of the row, beside "Park", as well as from its bottom.
+        XCTAssertGreaterThan(park.frame.height, 130, "the row's margins and its title aren't part of the button")
+        for (height, name) in [(0.08, target), (0.92, start), (0.5, target)] {
+            park.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: height)).tap()
+            tapPark(name)
+            let changed = expectation(for: NSPredicate(format: "label CONTAINS %@", name), evaluatedWith: park)
+            wait(for: [changed], timeout: timeout)
+        }
         save.tap()
         XCTAssertTrue(element("parkio.plan.title").waitForExistence(timeout: timeout))
         // "Wednesday, December 30" needs two lines, about 65 points each: one line is cut off.
