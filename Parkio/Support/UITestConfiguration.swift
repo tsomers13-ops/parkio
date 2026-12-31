@@ -71,6 +71,12 @@ enum UITestConfiguration {
             && ProcessInfo.processInfo.arguments.contains("-parkio-open-epcot-dining")
     }
 
+    /// Open EPCOT's full attraction list on launch, the one with a chip per category.
+    static var opensEpcotAttractions: Bool {
+        isRunningUITests
+            && ProcessInfo.processInfo.arguments.contains("-parkio-open-epcot-attractions")
+    }
+
     /// Select EPCOT and stay on Home — the surface Best Food Nearby lives on.
     /// Only the park is forced; the recommendations themselves come from
     /// DiningRecommendationService exactly as in production.

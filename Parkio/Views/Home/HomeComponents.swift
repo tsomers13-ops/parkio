@@ -297,10 +297,10 @@ struct HomeLogParkDayButton: View {
             HStack(spacing: AppSpacing.sm) {
                 Image(systemName: "calendar.badge.plus")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(AppColor.brandPrimary)
+                    .foregroundStyle(Color.accentColor)
                     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)   // the circle keeps its size
                     .frame(width: 28, height: 28)
-                    .background(AppColor.brandPrimary.opacity(0.12), in: Circle())
+                    .background(Color.accentColor.opacity(0.12), in: Circle())
 
                 Text("Log park day")
                     .font(.subheadline.weight(.semibold))

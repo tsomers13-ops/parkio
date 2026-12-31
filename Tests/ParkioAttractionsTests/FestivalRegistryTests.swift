@@ -10,9 +10,12 @@ final class FestivalRegistryTests: XCTestCase {
         Festival.orlando.date(from: DateComponents(year: y, month: m, day: d, hour: h, minute: min))!
     }
 
-    /// Festival of the Arts with one made-up booth, as it will be once its menu is loaded.
+    /// A festival with one made-up booth and nothing else, to test the rules on.
     private var artsWithABooth: Festival {
         var festival = Festival.epcotArts2027
+        festival.shownFrom = nil
+        festival.menuNote = nil
+        festival.trail = nil
         festival.booths = [
             FestivalBooth(id: "arts27-test-studio", area: "World Showcase", name: "Test Studio", location: nil,
                           mapNumber: nil, note: nil, legacyName: nil, items: [
@@ -24,11 +27,15 @@ final class FestivalRegistryTests: XCTestCase {
 
     // MARK: The holidays are out
 
-    func testNoFestivalIsOfferedOnAnyDateInThisVersion() {
+    /// The holidays are offered on no date; the Arts takes their place at EPCOT from the day
+    /// its menus came out through its last day.
+    func testOnlyTheArtsIsOfferedAndOnlyAtEpcotWhileItIsShown() {
         var day = orlando(2026, 11, 20)
         while day < orlando(2027, 4, 1) {
+            let shown = day >= orlando(2026, 12, 29) && day < orlando(2027, 3, 2)
             for park in Park.allCases {
-                XCTAssertNil(Festivals.current(at: park, on: day, in: Festivals.shipped), "\(park) \(day)")
+                XCTAssertEqual(Festivals.current(at: park, on: day, in: Festivals.shipped)?.id,
+                               park == .epcot && shown ? "epcot-festival-of-the-arts-2027" : nil, "\(park) \(day)")
             }
             day = day.addingTimeInterval(24 * 60 * 60)
         }
@@ -46,15 +53,18 @@ final class FestivalRegistryTests: XCTestCase {
 
     // MARK: Festival of the Arts 2027
 
-    func testArtsHasDisneysDatesAndNothingInvented() {
+    func testArtsHasDisneysDatesItsFoodAndNothingInvented() {
         let arts = Festival.epcotArts2027
         XCTAssertEqual(arts.firstDay, FestivalDay(2027, 1, 15))
         XCTAssertEqual(arts.lastDay, FestivalDay(2027, 3, 1))
-        XCTAssertFalse(arts.hasFood || arts.hasShows || arts.hasMap)
-        XCTAssertFalse(arts.isOffered(on: orlando(2027, 1, 20)), "nothing loaded, nothing offered")
+        XCTAssertTrue(arts.hasFood)
+        XCTAssertFalse(arts.hasShows || arts.hasMap)
+        XCTAssertEqual(arts.datesLabel(on: orlando(2026, 12, 29)), "starts Jan 15")
+        XCTAssertFalse(arts.isRunning(on: orlando(2027, 1, 14, 23, 59)), "Add to My Day waits for the first day")
+        XCTAssertTrue(arts.isRunning(on: orlando(2027, 1, 15, 0, 0)))
     }
 
-    func testArtsAppearsByItselfOnceItsMenuIsLoaded() {
+    func testAFestivalAppearsByItselfOnItsFirstDayAndLeavesAfterItsLast() {
         let festivals = [Festival.epcotHolidays2026, artsWithABooth]
         func current(_ date: Date) -> String? { Festivals.current(at: .epcot, on: date, in: festivals)?.name }
         XCTAssertNil(current(orlando(2027, 1, 14, 23, 59)))
@@ -83,6 +93,7 @@ final class FestivalRegistryTests: XCTestCase {
         XCTAssertEqual(FestivalFilter.trail.title(at: .sample), "Cookie Stroll")
 
         var showsOnly = Festival.epcotArts2027
+        showsOnly.booths = []
         showsOnly.entertainment = [FestivalShowSection(title: "Concerts", intro: "Nightly at 5:15 p.m.",
                                                        rowsHeading: nil, rows: [], note: nil)]
         XCTAssertEqual(showsOnly.contentsLabel, "Shows")

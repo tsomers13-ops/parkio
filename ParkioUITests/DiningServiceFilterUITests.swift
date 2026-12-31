@@ -55,6 +55,8 @@ final class DiningServiceFilterUITests: XCTestCase {
         XCTAssertTrue(quick.waitForExistence(timeout: timeout), "Quick service filter chip did not appear")
         XCTAssertTrue(sitDown.waitForExistence(timeout: timeout), "Sit-down filter chip did not appear")
         XCTAssertTrue(all.isSelected, "All should be the selected dining filter on launch")
+        // Opened as the dining list, it has one row of filters: Rides and Shows aren't dining.
+        XCTAssertFalse(element("parkio.attractions.category.rides").exists, "the dining list still offers Rides")
 
         // All — both buckets are on the list.
         search("Akershus")

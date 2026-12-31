@@ -264,8 +264,8 @@ final class FestivalEntryUITests: XCTestCase {
 
     // MARK: After a festival
 
-    /// What a guest saved during a festival is still theirs when it is over: no card or
-    /// link is left, and Profile ▸ Past festivals has the item, with its toggles.
+    /// What a guest saved during a festival is still theirs when it is over: its card and
+    /// link are gone, and Profile ▸ Past festivals has the item, with its toggles.
     func testSavedItemsAreInPastFestivalsOnceTheFestivalIsOver() {
         // During the festival: wish one item.
         app.launchArguments += ["-parkio-uitests", "-parkio-select-epcot", "-parkio-suppress-location"]
@@ -285,13 +285,17 @@ final class FestivalEntryUITests: XCTestCase {
         XCTAssertTrue(wished.waitForExistence(timeout: timeout))
         if (wished.value as? String) != "on" { wished.tap() }
 
-        // Over: the app as shipped, with no festival on.
+        // Over: the app as shipped, where the holidays are gone. Another festival may be on,
+        // with nothing wished at it.
         app.terminate()
         app = XCUIApplication()
         app.launchArguments = ["-parkio-uitests", "-parkio-select-epcot", "-parkio-suppress-location"]
         app.launch()
         XCTAssertTrue(app.tabBars.buttons["Profile"].waitForExistence(timeout: timeout))
-        XCTAssertFalse(element("parkio.festival.homeCard").waitForExistence(timeout: 5), "a festival card is left on Home")
+        let next = element("parkio.festival.homeCard")
+        if next.waitForExistence(timeout: 5) {
+            XCTAssertFalse(next.label.contains("Festival of the Holidays"), "the holiday card is left on Home")
+        }
         XCTAssertFalse(element("parkio.festival.homeWishLink").exists)
 
         app.tabBars.buttons["Profile"].tap()
@@ -312,11 +316,61 @@ final class FestivalEntryUITests: XCTestCase {
         XCTAssertTrue(element("parkio.festival.item.screen").exists, "clearing the last thing saved closed the screen")
     }
 
-    /// Between festivals the dining list and the map have no way in to an empty screen.
-    func testNoFestivalLinksBetweenFestivals() {
+    // MARK: The app as shipped
+
+    /// Whether Festival of the Arts 2027 is offered today: Dec 29, 2026 through Mar 1, 2027
+    /// in Orlando.
+    private var artsIsShown: Bool {
+        var orlando = Calendar(identifier: .gregorian)
+        orlando.timeZone = TimeZone(identifier: "America/New_York")!
+        let from = orlando.date(from: DateComponents(year: 2026, month: 12, day: 29))!
+        let to = orlando.date(from: DateComponents(year: 2027, month: 3, day: 2))!
+        return (from..<to).contains(Date())
+    }
+
+    /// The Arts has the holidays' place on EPCOT Home, and a dish on its menu can be found,
+    /// opened and wished. Outside its dates there is no card.
+    func testFestivalOfTheArtsIsOnHomeWithItsMenu() {
+        app.launchArguments = ["-parkio-uitests", "-parkio-select-epcot", "-parkio-suppress-location"]
+        app.launch()
+        let card = element("parkio.festival.homeCard")
+        guard artsIsShown else {
+            XCTAssertTrue(app.tabBars.buttons["Profile"].waitForExistence(timeout: timeout))
+            XCTAssertFalse(card.waitForExistence(timeout: 5), "a festival card outside its dates")
+            return
+        }
+        XCTAssertTrue(card.waitForExistence(timeout: timeout), "Festival of the Arts card missing")
+        XCTAssertTrue(card.label.contains("Festival of the Arts"), card.label)
+        card.tap()
+
+        let search = app.textFields["parkio.festival.search"]
+        XCTAssertTrue(search.waitForExistence(timeout: timeout), "the festival screen did not open")
+        XCTAssertFalse(element("parkio.festival.entertainment").exists, "an empty Entertainment heading")
+        for _ in 0..<15 where !search.isHittable { app.swipeUp() }
+        search.tap()
+        search.typeText("Enchanted Rose\n")
+        let row = element("parkio.festival.item")
+        XCTAssertTrue(row.waitForExistence(timeout: timeout), "Enchanted Rose is not listed")
+        XCTAssertTrue(row.label.contains("$6.99"), row.label)
+        row.tap()
+
+        XCTAssertTrue(element("parkio.festival.item.screen").waitForExistence(timeout: timeout))
+        let wished = element("parkio.festival.item.wished")
+        XCTAssertTrue(wished.waitForExistence(timeout: timeout))
+        let before = wished.value as? String
+        wished.tap()
+        XCTAssertNotEqual(wished.value as? String, before, "Wished did not toggle")
+        wished.tap()   // leave the saved state as it was
+        XCTAssertEqual(wished.value as? String, before)
+    }
+
+    /// The dining list links to the Arts while it is shown, and to nothing otherwise.
+    func testDiningListLinksToTheArtsOnlyWhileItIsShown() {
         app.launchArguments = ["-parkio-uitests", "-parkio-open-epcot-dining", "-parkio-suppress-location"]
         app.launch()
         XCTAssertTrue(app.staticTexts["Akershus Royal Banquet Hall"].firstMatch.waitForExistence(timeout: timeout))
-        XCTAssertFalse(element("parkio.festival.entry").exists)
+        let link = element("parkio.festival.entry")
+        XCTAssertEqual(link.exists, artsIsShown)
+        if artsIsShown { XCTAssertTrue(link.label.contains("Festival of the Arts"), link.label) }
     }
 }
