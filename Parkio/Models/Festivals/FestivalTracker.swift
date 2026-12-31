@@ -15,6 +15,9 @@ struct FestivalListItem: Identifiable, Hashable, Sendable {
     /// The lower price: the first number when the guide gives two ("$6.29/$9.75",
     /// "$12.25 to $15.50", "$5.29 (non-alcoholic) or $14.75 (with …)").
     var lowerPrice: Double { FestivalTracker.lowerPrice(of: item.price) }
+
+    /// False while the price reads "Price not published yet".
+    var hasPrice: Bool { item.price.contains("$") }
 }
 
 enum FestivalFilter: String, CaseIterable, Identifiable, Sendable {
@@ -49,6 +52,11 @@ enum FestivalFilter: String, CaseIterable, Identifiable, Sendable {
         self == .trail ? (festival.trail?.name ?? title) : title
     }
 
+    /// The chip's icon at a festival; its food trail has its own.
+    func systemImage(at festival: Festival) -> String {
+        self == .trail ? (festival.trail?.symbol ?? systemImage) : systemImage
+    }
+
     /// Wished, Tasted and Favorites describe the guest's own list.
     var isJournalState: Bool { self == .wished || self == .tasted || self == .favorites }
 }
@@ -65,6 +73,8 @@ struct FestivalBudgetSummary: Equatable, Sendable {
     /// Wished but not yet tasted.
     let wishesRemaining: FestivalBudgetLine
     let all: FestivalBudgetLine
+    /// Items on the menu with no price yet. They count as $0 in the totals.
+    let unpriced: Int
 }
 
 enum FestivalTracker {
@@ -197,7 +207,8 @@ enum FestivalTracker {
             tasted: line { $0.tasted },
             favorites: line { $0.favorite },
             wishesRemaining: line { $0.wished && !$0.tasted },
-            all: line { _ in true }
+            all: line { _ in true },
+            unpriced: items.filter { !$0.hasPrice }.count
         )
     }
 

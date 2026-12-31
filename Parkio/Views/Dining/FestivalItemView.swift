@@ -127,7 +127,7 @@ struct FestivalItemView: View {
                 tag(item.isDrink ? "Drink" : "Food", color: AppColor.gray)
                 if item.plantBased { tag("Plant-based", color: AppColor.success) }
                 if item.onTrail, let trail = festival.trail {
-                    tag(trail.mark, color: AppColor.brown).accessibilityLabel(trail.spokenMark)
+                    tag("\(trail.mark) \(trail.name)", color: AppColor.brown).accessibilityLabel(trail.spokenMark)
                 }
                 switch item.alcohol {
                 case .always:   tag("21+", color: AppColor.error)

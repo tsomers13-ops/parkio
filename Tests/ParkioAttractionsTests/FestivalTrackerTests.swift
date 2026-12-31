@@ -208,6 +208,7 @@ final class FestivalTrackerTests: XCTestCase {
         XCTAssertEqual(summary.all.count, 172)
         XCTAssertEqual(summary.all.total, all.reduce(0) { $0 + $1.lowerPrice }, accuracy: 0.001)
         XCTAssertEqual(summary.wished, FestivalBudgetLine(count: 0, total: 0))
+        XCTAssertEqual(summary.unpriced, 0, "every holiday item had a price, so the card has nothing to add")
     }
 
     func testTastingAWishedItemRemovesItFromWishesRemaining() throws {

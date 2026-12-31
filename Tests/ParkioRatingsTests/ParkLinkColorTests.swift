@@ -17,10 +17,21 @@ final class ParkLinkColorTests: XCTestCase {
 
     /// How many pixels of the drawn view are within a step or two of `color`.
     private func pixels<V: View>(of color: Color, in view: V, park: Park) throws -> Int {
-        let renderer = ImageRenderer(content: view.frame(width: 360).background(Color.white)
-            .tint(park.accentColor).environment(\.tintPark, park).environment(\.colorScheme, .light))
-        renderer.scale = 2
-        let image = try XCTUnwrap(renderer.cgImage)
+        // In a window, like the app: drawn on its own, a view doesn't get the tint.
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 360, height: 400))
+        window.overrideUserInterfaceStyle = .light
+        window.rootViewController = UIHostingController(rootView: view.padding().background(Color.white)
+            .tint(park.accentColor).environment(\.tintPark, park))
+        window.isHidden = false
+        window.layoutIfNeeded()
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 2
+        format.preferredRange = .standard
+        let picture = UIGraphicsImageRenderer(size: window.bounds.size, format: format).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        window.isHidden = true
+        let image = try XCTUnwrap(picture.cgImage)
         var data = [UInt8](repeating: 0, count: image.width * image.height * 4)
         let context = try XCTUnwrap(CGContext(
             data: &data, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,

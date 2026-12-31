@@ -105,6 +105,10 @@ final class RecentlyViewedVisibilityUITests: XCTestCase {
     // MARK: - 3. By Land sort mode
 
     func testRecentlyViewedAbsentInByLandSortMode() {
+        // From the full list, since this test switches off Dining at the end.
+        relaunchOnAllAttractions()
+        tapCategoryChip("Dining")
+
         // First tap a venue so its ID would have been stored under the old
         // implementation — this maximises the chance of a regression if
         // any recording path was missed.

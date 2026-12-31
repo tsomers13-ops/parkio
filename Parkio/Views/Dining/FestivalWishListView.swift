@@ -126,70 +126,91 @@ private struct WishRow: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
+    private var isLargeText: Bool { dynamicTypeSize.isAccessibilitySize }
+
     var body: some View {
-        HStack(spacing: AppSpacing.sm) {
-            Button {
-                onTasted()
-                AppHaptic.light()
-            } label: {
+        if isLargeText {
+            // Beside the check mark the text had half the row, and "Enchanted" broke in two.
+            VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                link
+                tastedButton
+            }
+        } else {
+            HStack(spacing: AppSpacing.sm) {
+                tastedButton
+                link
+            }
+        }
+    }
+
+    private var tastedButton: some View {
+        Button {
+            onTasted()
+            AppHaptic.light()
+        } label: {
+            HStack(spacing: AppSpacing.sm) {
                 Image(systemName: entry.tasted ? "checkmark.circle.fill" : "checkmark.circle")
                     .font(.title3)
-                    .foregroundStyle(entry.tasted ? AppColor.success : AppColor.textTertiary)
                     .accessibilityHidden(true)   // the symbol's own "Selected" must not be spoken
-                    .frame(minWidth: 36, minHeight: 36)
-                    .minimumTapArea()
+                // Under the dish it needs its word; beside it the check mark is enough.
+                if isLargeText { Text("Tasted").font(.subheadline) }
             }
-            .buttonStyle(.plain)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Tasted, \(item.name)")
-            .accessibilityValue(entry.tasted ? "on" : "off")
-            .accessibilityAddTraits([.isButton, .isToggle])
-            .accessibilityIdentifier("parkio.festival.wishlist.tasted")
+            .foregroundStyle(entry.tasted ? AppColor.success : AppColor.textTertiary)
+            .frame(minWidth: 36, minHeight: 36)
+            .minimumTapArea()
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Tasted, \(item.name)")
+        .accessibilityValue(entry.tasted ? "on" : "off")
+        .accessibilityAddTraits([.isButton, .isToggle])
+        .accessibilityIdentifier("parkio.festival.wishlist.tasted")
+    }
 
-            NavigationLink {
-                FestivalItemView(festival: festival, booth: booth, item: item, accent: accent)
-            } label: {
-                VStack(alignment: .leading, spacing: 3) {
-                    if item.price.count > 14 || dynamicTypeSize.isAccessibilitySize {
-                        // A long price ("$5.29 (non-alcoholic) or $14.75 (with maple
-                        // whiskey)") gets its own line instead of a squeezed column.
+    private var link: some View {
+        NavigationLink {
+            FestivalItemView(festival: festival, booth: booth, item: item, accent: accent)
+        } label: {
+            VStack(alignment: .leading, spacing: 3) {
+                if item.price.count > 14 || isLargeText {
+                    // A long price ("$5.29 (non-alcoholic) or $14.75 (with maple
+                    // whiskey)") gets its own line instead of a squeezed column.
+                    Text(item.name)
+                        .font(.subheadline)
+                        .foregroundStyle(AppColor.textPrimary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    FestivalItemDescription(text: item.description)
+                    Text(item.price)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(AppColor.textPrimary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    HStack(alignment: .firstTextBaseline) {
                         Text(item.name)
                             .font(.subheadline)
                             .foregroundStyle(AppColor.textPrimary)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        FestivalItemDescription(text: item.description)
                         Text(item.price)
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(AppColor.textPrimary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    } else {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(item.name)
-                                .font(.subheadline)
-                                .foregroundStyle(AppColor.textPrimary)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            Text(item.price)
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(AppColor.textPrimary)
-                                .fixedSize(horizontal: true, vertical: false)
-                        }
-                        FestivalItemDescription(text: item.description)
+                            .fixedSize(horizontal: true, vertical: false)
                     }
-                    FlowRow(spacing: 6) {
-                        if item.plantBased { tag("Plant-based", AppColor.success) }
-                        if item.onTrail, let trail = festival.trail { tag(trail.mark, AppColor.brown) }
-                        switch item.alcohol {
-                        case .always:   tag("21+", AppColor.error)
-                        case .optional: tag("21+ option", AppColor.error)
-                        case .none:     EmptyView()
-                        }
+                    FestivalItemDescription(text: item.description)
+                }
+                FlowRow(spacing: 6) {
+                    if item.plantBased { tag("Plant-based", AppColor.success) }
+                    if item.onTrail, let trail = festival.trail { tag(trail.mark, AppColor.brown) }
+                    switch item.alcohol {
+                    case .always:   tag("21+", AppColor.error)
+                    case .optional: tag("21+ option", AppColor.error)
+                    case .none:     EmptyView()
                     }
                 }
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel([item.name, item.description, item.price].compactMap { $0 }.joined(separator: ", "))
             }
-            .accessibilityIdentifier("parkio.festival.wishlist.row")
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel([item.name, item.description, item.price].compactMap { $0 }.joined(separator: ", "))
         }
+        .accessibilityIdentifier("parkio.festival.wishlist.row")
     }
 
     private func tag(_ text: String, _ color: Color) -> some View {
@@ -266,6 +287,8 @@ struct FestivalWishListLink: View {
     let festival: Festival
 
     @Environment(FestivalItemJournalStore.self) private var journal
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    private var isLargeText: Bool { dynamicTypeSize.isAccessibilitySize }
 
     var body: some View {
         let count = FestivalTracker.wishSummary(in: festival, entries: journal.entries).wished
@@ -274,15 +297,19 @@ struct FestivalWishListLink: View {
                 NavigationLink {
                     FestivalWishListView(festival: festival)
                 } label: {
-                    HStack(spacing: 6) {
+                    HStack(spacing: isLargeText ? AppSpacing.md : 6) {
                         Image(systemName: "bookmark.fill")
                         Text("My festival wish list (\(count))")
+                            .multilineTextAlignment(.leading)
                     }
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(festival.park.accentColor)
-                    .padding(.horizontal, AppSpacing.md)
-                    .padding(.vertical, 7)
-                    .background(festival.park.accentColor.opacity(0.12), in: Capsule())
+                    .padding(.horizontal, isLargeText ? AppSpacing.lg : AppSpacing.md)
+                    .padding(.vertical, isLargeText ? AppSpacing.md : 7)
+                    // A capsule's round ends cut into the text once it takes two lines.
+                    .background(festival.park.accentColor.opacity(0.12),
+                                in: RoundedRectangle(cornerRadius: isLargeText ? AppRadius.xl : AppRadius.full,
+                                                     style: .continuous))
                     .minimumTapArea()
                 }
                 .buttonStyle(.plain)
