@@ -146,4 +146,17 @@ final class A11yShotUITests: XCTestCase {
         app.tabBars.buttons["Profile"].tap(); sleep(2)
         for p in 1...(size == "L" ? 2 : 4) { shoot("profile\(p)", audit: p < 3); drag(0.8, 0.2) }
     }
+
+    func test6Build43() {
+        launch(["-parkio-select-epcot"]); sleep(12)
+        for page in 1...(size == "L" ? 4 : 9) { shoot("e\(page)", audit: false); drag(0.82, 0.18) }
+        launch(["-parkio-open-epcot-dining"]); sleep(5); shoot("dining", audit: false)
+        launch(["-parkio-open-epcot-attractions"]); sleep(5); shoot("attractions", audit: false)
+        tap(el("parkio.attractions.category.dining"), "Dining chip"); sleep(2); shoot("attrdining", audit: false)
+        launch(["-parkio-select-epcot"])
+        app.terminate(); app.launchArguments = app.launchArguments.map { $0 == myDayFile ? "a11y-empty43" : $0 }; app.launch()
+        app.tabBars.buttons["My Day"].tap(); sleep(2); shoot("empty1", audit: false); drag(0.75, 0.35); shoot("empty2", audit: false)
+        for _ in 0..<4 where !(el("parkio.plan.addDay").exists && el("parkio.plan.addDay").isHittable) { drag(0.4, 0.8) }
+        tap(el("parkio.plan.addDay"), "Plan a day"); sleep(2); shoot("plan", audit: false)
+    }
 }
