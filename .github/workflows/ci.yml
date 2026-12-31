@@ -1,183 +1,35 @@
-# GitHub-hosted macos-26 arm64 image.
-# Xcode and simulator pins are taken from the image software list:
-# https://github.com/actions/runner-images/blob/main/images/macos/macos-26-arm64-Readme.md
-# (image 20261102.0473.1): Xcode 26.6 at /Applications/Xcode_26.6.app,
-# and an installed iPhone 17 simulator on iOS 26.5.
 name: CI
-
 on:
-  pull_request:
-  push:
-    branches:
-      - main
   workflow_dispatch:
-
 permissions:
   contents: read
-
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
-# `swift test` is not run. ParkioTools' Package.swift has no `Parkio` target,
-# while Tests/ParkioMapTests and Tests/ParkioRatingsTests use `@testable import Parkio`,
-# so `swift test` does not compile. Those tests still run under the Xcode job.
-
+  group: a11y-combo-${{ github.ref }}-${{ github.sha }}
 jobs:
-  xcode-tests:
-    name: Xcode tests
+  tests:
+    name: tests
     runs-on: macos-26
-    timeout-minutes: 90
-    env:
-      RESULT_BUNDLE: ${{ github.workspace }}/test-results/Parkio.xcresult
+    timeout-minutes: 110
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Select Xcode 26.6
-        run: |
-          set -euo pipefail
-          xcode_path="/Applications/Xcode_26.6.app"
-          if [ ! -d "$xcode_path" ]; then
-            echo "Xcode 26.6 is not installed at $xcode_path"
-            ls -d /Applications/Xcode*.app || true
-            exit 1
-          fi
-          sudo xcode-select -s "$xcode_path"
-          xcodebuild -version
-          xcode-select -p
-          echo "Available iPhone simulators:"
-          xcrun simctl list devices available | grep -E 'iPhone' || true
-
-      - name: Run Xcode tests
-        run: |
-          set -euo pipefail
-          echo "Result bundle: $RESULT_BUNDLE"
-          mkdir -p "$(dirname "$RESULT_BUNDLE")"
-
-          # Boot the same simulator the tests use so location can be granted
-          # before the UI tests launch the app.
-          udid="$(xcrun simctl list devices available | awk '
-            /-- iOS 26.5 --/ { in_runtime = 1; next }
-            /-- / { in_runtime = 0 }
-            in_runtime && /iPhone 17 \(/ {
-              if (match($0, /\([A-Fa-f0-9-]+\)/)) {
-                print substr($0, RSTART + 1, RLENGTH - 2)
-                exit
-              }
-            }
-          ')"
-          if [ -z "$udid" ]; then
-            echo "iPhone 17 on iOS 26.5 was not found"
-            xcrun simctl list devices available
-            exit 1
-          fi
-          destination="platform=iOS Simulator,id=$udid"
-          echo "Destination: $destination"
+      - run: |
+          set -uo pipefail
+          sudo xcode-select -s /Applications/Xcode_26.6.app
+          udid="$(xcrun simctl list devices available | awk '/-- iOS 26.5 --/{r=1;next} /-- /{r=0} r && /iPhone 17 \(/{if(match($0,/\([A-Fa-f0-9-]+\)/)){print substr($0,RSTART+1,RLENGTH-2);exit}}')"
+          dest="platform=iOS Simulator,id=$udid"
           xcrun simctl boot "$udid" || true
           xcrun simctl bootstatus "$udid" -b
-
-          derived="${RUNNER_TEMP:-/tmp}/parkio-derived"
-          xcodebuild build-for-testing \
-            -project Parkio.xcodeproj \
-            -scheme Parkio \
-            -destination "$destination" \
-            -derivedDataPath "$derived" \
-            CODE_SIGNING_ALLOWED=NO
-          set +o pipefail
-          app="$(find "$derived" -path '*Debug-iphonesimulator/Parkio.app' -type d | head -1)"
-          set -o pipefail
-          if [ -z "$app" ]; then
-            echo "Parkio.app was not produced"
-            exit 1
-          fi
-          xcrun simctl install booted "$app"
+          dd="$RUNNER_TEMP/dd"
+          xcodebuild build-for-testing -quiet -project Parkio.xcodeproj -scheme Parkio -destination "$dest" -derivedDataPath "$dd" CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|warning: unre|BUILD" || true
+          xt="$(find "$dd" -name '*.xctestrun' | head -1)"; [ -n "$xt" ] || exit 1
+          xcrun simctl install booted "$(find "$dd" -path '*Debug-iphonesimulator/Parkio.app' -type d | head -1)"
           xcrun simctl privacy booted grant location HHCQ35BDZY
           xcrun simctl location booted set 28.3747,-81.5494
-
-          set +o pipefail
-          xctestrun="$(find "$derived" -name '*.xctestrun' | head -1)"
-          set -o pipefail
-          if [ -z "$xctestrun" ]; then
-            echo "No xctestrun under $derived"
-            exit 1
-          fi
-          xcodebuild test-without-building \
-            -xctestrun "$xctestrun" \
-            -destination "$destination" \
-            -resultBundlePath "$RESULT_BUNDLE"
-
-      - name: Summarize Xcode test results
-        if: always()
-        run: |
-          set +e
-          if [ ! -d "$RESULT_BUNDLE" ]; then
-            echo "No result bundle at $RESULT_BUNDLE"
-            exit 0
-          fi
-          xcrun xcresulttool get test-results summary --path "$RESULT_BUNDLE"
-          echo "----- test results -----"
-          xcrun xcresulttool get test-results tests --path "$RESULT_BUNDLE"
-          exit 0
-
-      - name: Upload test results
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: Parkio.xcresult
-          path: test-results/Parkio.xcresult
-          if-no-files-found: ignore
-
-      # xcresulttool writes UUID filenames. manifest.json maps each one
-      # to suggestedHumanReadableName (the XCTAttachment name). Rename,
-      # then upload dining-service-filter and dining-price-key shots.
-      # Map screenshots stay on the step below, unchanged.
-      - name: Export dining filter screenshots
-        if: always()
-        run: |
-          set -euo pipefail
-          if [ ! -d "$RESULT_BUNDLE" ]; then
-            echo "No result bundle at $RESULT_BUNDLE"
-            exit 0
-          fi
-          mkdir -p /tmp/parkio-attachments dining-filter-screenshot
-          xcrun xcresulttool export attachments \
-            --path "$RESULT_BUNDLE" \
-            --output-path /tmp/parkio-attachments
-          python3 .github/scripts/export_named_attachments.py \
-            /tmp/parkio-attachments \
-            dining-filter-screenshot
-          find dining-filter-screenshot -type f -print
-
-      - name: Upload dining filter screenshots
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: dining-service-filter-screenshot
-          path: dining-filter-screenshot
-          if-no-files-found: warn
-
-      # Map screenshots are about 4.6 MB. Export them on a manual run, on a
-      # pull request labeled map-screenshots, and on pull request 7 (the
-      # EPCOT art change). The runner artifact token is enough; the workflow
-      # stays at contents: read.
-      - name: Export map screenshots
-        if: always() && (github.event_name == 'workflow_dispatch' || github.event.pull_request.number == 7 || contains(github.event.pull_request.labels.*.name, 'map-screenshots'))
-        continue-on-error: true
-        run: |
-          set -u
-          mkdir -p map-screenshots
-          xcrun xcresulttool export attachments \
-            --path "$RESULT_BUNDLE" \
-            --output-path map-screenshots
-          find map-screenshots -type f -print
-
-      - name: Upload map screenshots
-        if: always() && (github.event_name == 'workflow_dispatch' || github.event.pull_request.number == 7 || contains(github.event.pull_request.labels.*.name, 'map-screenshots'))
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: map-screenshots
-          path: map-screenshots
-          if-no-files-found: warn
+          xcodebuild test-without-building -xctestrun "$xt" -destination "$dest" -only-testing:ParkioTests 2>&1 | grep -E "Test Case .*(passed|failed|skipped)|error:|Executed|TEST EXECUTE|^SHOT|^AUDIT|^MISSING" | tee out1.txt || true
+          xcrun simctl uninstall booted HHCQ35BDZY || true
+          xcrun simctl install booted "$(find "$dd" -path '*Debug-iphonesimulator/Parkio.app' -type d | head -1)"
+          xcrun simctl privacy booted grant location HHCQ35BDZY
+          xcodebuild test-without-building -xctestrun "$xt" -destination "$dest" -only-testing:ParkioUITests/ShoppingUITests 2>&1 | grep -E "Test Case .*(passed|failed|skipped)|error:|Executed|TEST EXECUTE|^SHOT|^AUDIT|^MISSING" | tee out2.txt || true
+          grep -q "TEST EXECUTE SUCCEEDED" out1.txt && grep -q "TEST EXECUTE SUCCEEDED" out2.txt

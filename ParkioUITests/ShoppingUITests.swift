@@ -122,4 +122,31 @@ final class ShoppingUITests: XCTestCase {
         let myDay = app.tabBars.buttons["My Day"]
         wait(for: [expectation(for: NSPredicate(format: "selected == true"), evaluatedWith: myDay)], timeout: timeout)
     }
+
+    private func shoot(_ name: String) {
+        sleep(1)
+        let image = XCUIScreen.main.screenshot().image
+        let size = CGSize(width: 402, height: 402 * image.size.height / image.size.width)
+        let format = UIGraphicsImageRendererFormat(); format.scale = 1.25
+        let small = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+        var rest = Substring(small.jpegData(compressionQuality: 0.5)!.base64EncodedString()), n = 0
+        while !rest.isEmpty { print("SHOT \(name) \(n) \(rest.prefix(4000))"); rest = rest.dropFirst(4000); n += 1 }
+    }
+    func testZPictures() {
+        for (mode, extra) in [("light", [String]()), ("dark", []), ("big", ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])] {
+            for (park, shop) in [("disneyland", "Droid Depot"), ("california-adventure", "Trolley Treats"), ("magic-kingdom", "Memento Mori"), ("animal-kingdom", "Windtraders")] {
+                if mode != "light" && park != "disneyland" { continue }
+                app = XCUIApplication()
+                app.launchArguments = ["-parkio-uitests", "-parkio-suppress-location", "-parkio-stub-showtimes", "-hasSeenSmartExplanation", "YES",
+                    "-com.disneytracker.lastActiveParkId", park, "-com.disneytracker.appearanceMode", mode == "dark" ? "dark" : "light"] + extra
+                app.launch()
+                openShopping(park); shoot("\(mode)_\(park)_list")
+                app.swipeUp(); shoot("\(mode)_\(park)_list2")
+                for _ in 0..<4 { app.swipeDown() }
+                search(shop); shoot("\(mode)_\(park)_shop")
+                element("parkio.shop.addToMyDay").tap(); tapWhenReady(app.buttons["Add to Today"].firstMatch, "today"); shoot("\(mode)_\(park)_added")
+                app.navigationBars.buttons["Done"].firstMatch.tap(); app.tabBars.buttons["My Day"].tap(); shoot("\(mode)_\(park)_myday")
+            }
+        }
+    }
 }
