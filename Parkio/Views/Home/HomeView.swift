@@ -697,7 +697,9 @@ struct HomeView: View {
                             remainingCount: myDayStore.remainingCount,
                             completedCount: myDayStore.completedCount,
                             onTapItem: { item in
-                                if let rideId = item.rideId {
+                                // Most shops and some restaurants have no pin: those open My Day.
+                                if let rideId = item.rideId, let parkId = item.parkId,
+                                   MapCoordinateService.shared.annotation(forRideId: rideId, parkId: parkId) != nil {
                                     coordinator.showOnMap(rideId: rideId)
                                 } else {
                                     coordinator.selectedTab = 2

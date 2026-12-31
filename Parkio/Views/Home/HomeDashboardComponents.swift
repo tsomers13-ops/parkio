@@ -1322,6 +1322,7 @@ struct HomeQuickActionsRow: View {
                     color: AppColor.pink,
                     action: onShopping
                 )
+                .accessibilityIdentifier("parkio.home.shopping")
                 HomeQuickActionButton(
                     icon: "plus.circle.fill",
                     title: "Add Item",

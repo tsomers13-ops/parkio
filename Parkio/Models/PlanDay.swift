@@ -87,6 +87,11 @@ struct PlanTarget: Equatable {
         self.init(stableID: ride.id, name: ride.name, land: ride.land,
                   parkId: Park(rawValue: ride.park)?.backendId)
     }
+
+    init(shop: MasterShop) {
+        self.init(stableID: shop.stableID, name: shop.name, land: shop.land,
+                  parkId: shop.parkId, type: .shopping)
+    }
 }
 
 extension MyDayItemType {

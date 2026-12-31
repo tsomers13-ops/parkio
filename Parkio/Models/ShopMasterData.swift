@@ -241,7 +241,12 @@ enum ShopMasterData {
     // Overpass/Google Maps are blocked to this environment) and are
     // deliberately left `map: nil` rather than estimated — see Unresolved.
 
-    static let all: [MasterShop] = [
+    /// Every shop in all six parks. Disneyland, Disney California Adventure, Magic
+    /// Kingdom and Animal Kingdom are in ShopMasterData+OtherParks.swift.
+    static let all: [MasterShop] = epcotAndHollywoodStudios
+        + disneyland + californiaAdventure + magicKingdom + animalKingdom
+
+    static let epcotAndHollywoodStudios: [MasterShop] = [
 
         // ── EPCOT — World Celebration ────────────────────────────────────
         MasterShop(
@@ -630,13 +635,7 @@ enum ShopMasterData {
         ),
     ]
 
-    // MARK: - Lookups (data-architecture support for search/filtering)
-    //
-    // No dedicated Shopping screen exists yet — these are the minimum
-    // additive API surface so a future screen (or the website) can query
-    // Shopping without a second database. See Priority 5 report,
-    // "App Integration" section, for why this isn't wired into
-    // AttractionsListView this phase.
+    // MARK: - Lookups (ShoppingListView, the map and My Day read these)
 
     /// All shops for a given park.
     static func shops(for park: Park) -> [MasterShop] {

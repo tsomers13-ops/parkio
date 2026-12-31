@@ -63,15 +63,20 @@ struct ShoppingListView: View {
         }
     }
 
+    private var emptyMessage: String {
+        let search = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !search.isEmpty { return "No shops match \"\(search)\"." }
+        if let selectedCategory { return "\(park.displayName) has no shops under \(selectedCategory.label)." }
+        return "No shops are listed for \(park.displayName) yet."
+    }
+
     var body: some View {
         List {
             if filteredShops.isEmpty {
                 ContentUnavailableView(
                     "No Shops Found",
                     systemImage: "bag",
-                    description: Text(searchText.isEmpty
-                        ? "No Shopping is catalogued for \(park.displayName) yet."
-                        : "No shops match \"\(searchText)\".")
+                    description: Text(emptyMessage)
                 )
                 .listRowSeparator(.hidden)
             } else {
@@ -84,6 +89,7 @@ struct ShoppingListView: View {
                                 ShoppingRow(shop: shop)
                             }
                             .buttonStyle(.plain)
+                            .accessibilityIdentifier("parkio.shopping.row")
                         }
                     }
                 }
@@ -169,6 +175,23 @@ struct ShoppingDetailSheet: View {
                             .foregroundStyle(AppColor.textSecondary)
                     }
                     .padding(.vertical, 4)
+                }
+
+                Section {
+                    AddToPlanMenu(target: PlanTarget(shop: shop)) { isPlanned in
+                        // Not a Label: see the same row in RideDetailView.
+                        HStack(spacing: AppSpacing.sm) {
+                            Image(systemName: isPlanned ? "calendar.badge.checkmark" : "calendar.badge.plus")
+                            Text(isPlanned ? "On My Day" : "Add to My Day")
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(isPlanned ? AppColor.success : shop.park.accentColor)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .accessibilityIdentifier("parkio.shop.addToMyDay")
                 }
 
                 Section("Details") {
