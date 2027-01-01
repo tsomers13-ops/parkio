@@ -77,7 +77,7 @@ final class OldStarsUITests: XCTestCase {
     func testSwipingItAwayIsANo() {
         launch(["-parkio-open-epcot-dining"])
         waitForQuestion()
-        let title = element("parkio.oldStars.title")
+        let title = element("parkio.oldStars.title").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         title.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)),
                     withVelocity: .fast, thenHoldForDuration: 0)
         waitUntilGone()
