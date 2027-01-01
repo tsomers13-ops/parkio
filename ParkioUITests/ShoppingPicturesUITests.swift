@@ -100,14 +100,24 @@ final class ShoppingPicturesUITests: XCTestCase {
     func testPictures() {
         continueAfterFailure = true
         let big = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
-        for (mode, park, shop, extra) in [("light", "disneyland", "Droid Depot", [String]()), ("big", "disneyland", "Droid Depot", big), ("bigdark", "animal-kingdom", "Windtraders", big)] {
-            let tag = "\(mode)_\(park)"
-            launch(park, ["-parkio-open-shopping", "-com.disneytracker.appearanceMode", mode.contains("dark") ? "dark" : "light"] + extra)
-            _ = app.navigationBars["Shopping"].waitForExistence(timeout: timeout); shoot(tag + "_1list")
-            search(shop); shoot(tag + "_2shop")
-            element("parkio.shop.addToMyDay").tap(); sleep(1); shoot(tag + "_3menu")
-            tapWhenReady(app.buttons["Add to Today"].firstMatch, "today"); shoot(tag + "_4added")
-            app.navigationBars.buttons["Done"].firstMatch.tap(); app.tabBars.buttons["My Day"].tap(); shoot(tag + "_5myday")
+        for (mode, park, extra) in [("light", "disneyland", [String]()), ("dark", "animal-kingdom", []), ("big", "disneyland", big)] {
+            launch(park, ["-com.disneytracker.appearanceMode", mode.contains("dark") ? "dark" : "light"] + extra)
+            app.tabBars.buttons["My Day"].tap(); sleep(2); shoot(mode + "_1empty")
+            tapWhenReady(element("parkio.plan.addDay"), "Plan a day")
+            tapWhenReady(element("parkio.plan.saveDate"), "Plan")
+            _ = element("parkio.plan.title").waitForExistence(timeout: timeout); shoot(mode + "_2day")
+            for _ in 0..<4 where !element("parkio.plan.browse").isHittable { app.swipeUp() }
+            tapWhenReady(element("parkio.plan.browse"), "browse"); sleep(1); shoot(mode + "_3rides")
+            for (i, kind) in ["Characters", "Shops"].enumerated() {
+                tapWhenReady(app.segmentedControls.buttons[kind].firstMatch, kind); shoot(mode + "_\(4 + i)" + kind)
+            }
+            element("parkio.plan.browseRow").tap(); shoot(mode + "_6added")
+            app.navigationBars.buttons["Done"].firstMatch.tap(); sleep(1); shoot(mode + "_7day")
+            tapWhenReady(element("parkio.myday.add"), "add"); sleep(1); app.swipeUp()
+            app.swipeDown(); _ = app.buttons["Shopping"].firstMatch.waitForExistence(timeout: timeout)
+            app.buttons["Shopping"].firstMatch.tap(); shoot(mode + "_8additem")
+            app.swipeUp(); shoot(mode + "_9additem")
+            app.terminate()
         }
     }
 }
