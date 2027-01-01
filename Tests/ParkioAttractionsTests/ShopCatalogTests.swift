@@ -77,4 +77,59 @@ final class ShopCatalogTests: XCTestCase {
         XCTAssertEqual(reopened.items.map(\.type), Array(repeating: .shopping, count: Park.allCases.count))
         XCTAssertEqual(reopened.items(on: trip).count, Park.allCases.count)
     }
+
+    // MARK: My Day's add page
+
+    func testTheAddPageOffersEveryShopInEveryPark() throws {
+        XCTAssertEqual(PlanCatalog.categories, [.rides, .dining, .shows, .characters, .shops])
+        for park in Park.allCases {
+            let choices = PlanCatalog.choices(.shops, park: park)
+            XCTAssertEqual(choices.map(\.id).sorted(), ShopMasterData.shops(for: park).map(\.stableID).sorted(), "\(park)")
+            for choice in choices {
+                let item = PlanCatalog.item(choice, .shops, park: park)
+                XCTAssertEqual(item.type, .shopping)
+                XCTAssertEqual(item.land, choice.land)
+                XCTAssertEqual(item.parkId, park.backendId)
+                // The same item the shop's own page adds, so neither page offers it twice.
+                XCTAssertEqual(item.rideId, choice.stableID)
+                XCTAssertNotNil(PlanCatalog.existing(choice, .shops, in: [item]))
+            }
+            for kind in PlanCatalog.categories where kind != .shops {
+                XCTAssertTrue(Set(PlanCatalog.choices(kind, park: park).map(\.id)).isDisjoint(with: choices.map(\.id)),
+                              "a shop is under \(kind) in \(park)")
+            }
+        }
+    }
+
+    /// All Attractions is a list of rides, shows and restaurants, with no shops to show.
+    func testAllAttractionsHasNoShopsChip() {
+        XCTAssertEqual(Set(AttractionCategoryFilter.allCases).subtracting(AttractionCategoryFilter.listed), [.shops])
+    }
+
+    func testShopsAreFoundByNameLandOrKind() {
+        let shops = PlanCatalog.choices(.shops, park: .disneyland)
+        XCTAssertEqual(PlanCatalog.filter(shops, query: "star trader").map(\.name), ["The Star Trader"])
+        XCTAssertTrue(PlanCatalog.filter(shops, query: "fantasyland").allSatisfy { $0.land == "Fantasyland" })
+        XCTAssertTrue(PlanCatalog.filter(shops, query: "confectionery").map(\.name).contains("Candy Palace and Candy Kitchen"))
+    }
+
+    func testShoppingIsAShopAThingOrBoth() throws {
+        let shop = try XCTUnwrap(PlanCatalog.choices(.shops, park: .disneyland).first { $0.name == "The Star Trader" })
+        let place = try XCTUnwrap(PlanCatalog.item(" ", at: shop, .shops, location: "", park: .disneyland))
+        XCTAssertEqual(place.title, "The Star Trader")
+        XCTAssertEqual(place.land, "Tomorrowland")
+
+        let both = try XCTUnwrap(PlanCatalog.item("Ears", at: shop, .shops, location: "", park: .disneyland))
+        XCTAssertEqual(both.title, "Ears at The Star Trader")
+        XCTAssertEqual(both.type, .shopping)
+        XCTAssertEqual(both.rideId, shop.stableID)
+
+        let thing = try XCTUnwrap(PlanCatalog.item("Ears", at: nil, .shops, location: "Main Street", park: .disneyland))
+        XCTAssertEqual(thing.title, "Ears")
+        XCTAssertEqual(thing.type, .shopping)
+        XCTAssertEqual(thing.land, "Main Street")
+        XCTAssertNil(thing.rideId)
+
+        XCTAssertNil(PlanCatalog.item("", at: nil, .shops, location: "Main Street", park: .disneyland))
+    }
 }

@@ -2,6 +2,7 @@
 //
 // Rides, restaurants, shows and characters come from RideMasterData, each kind on its
 // own: the old ride picker listed every row in the store, restaurants included.
+// Shops come from ShopMasterData.
 // Shows and characters also include the names on the park's live list, because most
 // parades, fireworks and bands are not in the master data. Only their names (and
 // today's times, labelled as today's) are used, never as times for another day.
@@ -19,7 +20,7 @@ struct PlanChoice: Identifiable, Equatable {
     let stableID: String?
     /// Second line, e.g. "Today: 9:00 PM · 10:30 PM".
     var detail: String? = nil
-    /// Extra words the search looks at (a restaurant's signature dishes).
+    /// Extra words the search looks at (a restaurant's signature dishes, what a shop sells).
     var keywords: [String] = []
 }
 
@@ -28,7 +29,7 @@ enum PlanCatalog {
     static let liveSection = "Listed at the park today"
 
     /// The kinds offered when planning, in order.
-    static let categories: [AttractionCategoryFilter] = [.rides, .dining, .shows, .characters]
+    static let categories: [AttractionCategoryFilter] = [.rides, .dining, .shows, .characters, .shops]
 
     static func choices(
         _ category: AttractionCategoryFilter,
@@ -36,6 +37,13 @@ enum PlanCatalog {
         events: [LiveEvent] = [],
         now: Date = Date()
     ) -> [PlanChoice] {
+        if category == .shops {
+            return ShopMasterData.shops(for: park).map {
+                PlanChoice(id: $0.stableID, name: $0.name, section: $0.land, land: $0.land,
+                           stableID: $0.stableID, detail: $0.category.label,
+                           keywords: [$0.category.label] + ($0.editorial?.merchandiseFocus ?? []))
+            }
+        }
         guard let types = category.allowedTypes else { return [] }
         let isLiveKind = category == .shows || category == .characters
 
@@ -112,17 +120,19 @@ enum PlanCatalog {
         }
     }
 
-    /// Food on My Day: a restaurant, a food or drink, or "Dole Whip at Tropical Hideaway".
-    static func foodItem(restaurant: PlanChoice?, food: String, location: String, park: Park) -> MyDayItem? {
-        let food     = food.trimmingCharacters(in: .whitespaces)
+    /// Food or shopping on My Day: a place, a thing to get, or "Dole Whip at Tropical Hideaway".
+    static func item(_ thing: String, at place: PlanChoice?, _ category: AttractionCategoryFilter,
+                     location: String, park: Park) -> MyDayItem? {
+        let thing    = thing.trimmingCharacters(in: .whitespaces)
         let location = location.trimmingCharacters(in: .whitespaces)
-        if let restaurant {
-            var item = Self.item(restaurant, .dining, park: park)
-            if !food.isEmpty { item.title = "\(food) at \(restaurant.name)" }
+        if let place {
+            var item = Self.item(place, category, park: park)
+            if !thing.isEmpty { item.title = "\(thing) at \(place.name)" }
             return item
         }
-        guard !food.isEmpty else { return nil }
-        return MyDayItem(title: food, type: .food, land: location.isEmpty ? nil : location, parkId: park.backendId)
+        guard !thing.isEmpty else { return nil }
+        return MyDayItem(title: thing, type: category.myDayType, land: location.isEmpty ? nil : location,
+                         parkId: park.backendId)
     }
 }
 
@@ -132,6 +142,7 @@ extension AttractionCategoryFilter {
         case .dining:      return .food
         case .shows:       return .show
         case .characters:  return .character
+        case .shops:       return .shopping
         case .rides, .all: return .ride
         }
     }
@@ -142,6 +153,7 @@ extension AttractionCategoryFilter {
         case .dining:      return "restaurant"
         case .shows:       return "show"
         case .characters:  return "character"
+        case .shops:       return "shop"
         case .rides, .all: return "ride"
         }
     }

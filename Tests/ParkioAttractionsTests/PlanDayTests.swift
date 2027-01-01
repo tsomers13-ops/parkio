@@ -123,21 +123,21 @@ final class PlanDayTests: XCTestCase {
         let hideaway = try XCTUnwrap(PlanCatalog.choices(.dining, park: .disneyland)
             .first { $0.name == "The Tropical Hideaway" })
 
-        let place = try XCTUnwrap(PlanCatalog.foodItem(restaurant: hideaway, food: " ", location: "", park: .disneyland))
+        let place = try XCTUnwrap(PlanCatalog.item(" ", at: hideaway, .dining, location: "", park: .disneyland))
         XCTAssertEqual(place.title, "The Tropical Hideaway")
         XCTAssertEqual(place.type, .food)
         XCTAssertEqual(place.rideId, hideaway.stableID)
         XCTAssertEqual(place.land, "Adventureland")
 
-        let both = try XCTUnwrap(PlanCatalog.foodItem(restaurant: hideaway, food: "Dole Whip", location: "", park: .disneyland))
+        let both = try XCTUnwrap(PlanCatalog.item("Dole Whip", at: hideaway, .dining, location: "", park: .disneyland))
         XCTAssertEqual(both.title, "Dole Whip at The Tropical Hideaway")
 
-        let dish = try XCTUnwrap(PlanCatalog.foodItem(restaurant: nil, food: "Churro", location: "Frontierland", park: .disneyland))
+        let dish = try XCTUnwrap(PlanCatalog.item("Churro", at: nil, .dining, location: "Frontierland", park: .disneyland))
         XCTAssertEqual(dish.title, "Churro")
         XCTAssertEqual(dish.land, "Frontierland")
         XCTAssertNil(dish.rideId)
 
-        XCTAssertNil(PlanCatalog.foodItem(restaurant: nil, food: "", location: "Frontierland", park: .disneyland))
+        XCTAssertNil(PlanCatalog.item("", at: nil, .dining, location: "Frontierland", park: .disneyland))
     }
 
     // MARK: Adding

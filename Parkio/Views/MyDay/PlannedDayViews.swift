@@ -223,7 +223,7 @@ struct PlannedDayCard: View {
                     AppHaptic.light()
                     onBrowse()
                 } label: {
-                    Label("Add rides, food & shows", systemImage: "plus.circle.fill")
+                    Label("Add rides, food, shows & shops", systemImage: "plus.circle.fill")
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, AppSpacing.md)

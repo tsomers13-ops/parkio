@@ -1,4 +1,4 @@
-// PlanPickers.swift — searchable lists of rides, restaurants, shows and characters.
+// PlanPickers.swift — searchable lists of rides, restaurants, shows, characters and shops.
 //
 //   PlanChoicePicker — pick one (Add Item sheet)
 //   PlanBrowseView   — add as many as you like to one day, without leaving the list
