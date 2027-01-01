@@ -107,6 +107,46 @@ final class ShoppingUITests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: timeout), "the shop is not on the planned day")
     }
 
+    /// My Day's own add page, in every park. A day to come is in PlanTripUITests.
+    func testTheAddPageAddsAShopInEveryPark() {
+        let parks = [("disneyland", "Candy Palace and Candy Kitchen"), ("california-adventure", "Elias & Co."),
+                     ("magic-kingdom", "Memento Mori"), ("animal-kingdom", "Windtraders"),
+                     ("epcot", "Creations Shop"), ("hollywood-studios", "Mickey's of Hollywood")]
+        for (park, shop) in parks {
+            launch(park)
+            app.tabBars.buttons["My Day"].tap()
+            tapWhenReady(app.buttons["Browse rides, food, shows & shops"].firstMatch, "the add page in \(park)")
+            tapWhenReady(app.segmentedControls.buttons["Shops"].firstMatch, "Shops")
+            let rows = app.descendants(matching: .any).matching(identifier: "parkio.plan.browseRow")
+            XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: timeout), "no shops in \(park)")
+            tapWhenReady(app.searchFields.firstMatch, "search")
+            app.searchFields.firstMatch.typeText(shop)
+            let row = rows.matching(NSPredicate(format: "label == %@", shop)).firstMatch
+            tapWhenReady(row, shop)
+            wait(for: [expectation(for: NSPredicate(format: "value == 'Added'"), evaluatedWith: row)], timeout: timeout)
+            app.terminate()
+        }
+    }
+
+    /// Add Item's Shopping takes a shop from the list and something to buy there.
+    func testAddItemTakesAShopAndAThingToBuy() {
+        launch("disneyland")
+        app.tabBars.buttons["My Day"].tap()
+        tapWhenReady(element("parkio.myday.add"), "the add button")
+        tapWhenReady(app.buttons["Shopping"].firstMatch, "the Shopping type")
+        XCTAssertTrue(app.staticTexts["Select a shop…"].waitForExistence(timeout: timeout))
+        let field = element("parkio.myday.buy")
+        tapWhenReady(field, "Something to buy")
+        field.typeText("Ears")
+        element("parkio.myday.select").tap()
+        tapWhenReady(app.searchFields.firstMatch, "shop search")
+        app.searchFields.firstMatch.typeText("Star Trader")
+        tapWhenReady(app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == 'parkio.plan.choice' AND label BEGINSWITH 'The Star Trader'")).firstMatch, "The Star Trader")
+        tapWhenReady(app.navigationBars.buttons["Add"].firstMatch, "Add")
+        XCTAssertTrue(app.staticTexts["Ears at The Star Trader"].waitForExistence(timeout: timeout), "not on My Day")
+    }
+
     /// Most shops have no map pin. Tapping one in Home's My Day card opens My Day, not a map
     /// with nothing selected.
     func testAShopWithoutAPinOpensMyDayFromHome() {

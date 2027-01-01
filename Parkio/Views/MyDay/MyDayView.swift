@@ -722,7 +722,7 @@ struct MyDayView: View {
             }
             .buttonStyle(.plain)
 
-            Button("Browse rides, food & shows") { isBrowsing = true }
+            Button("Browse rides, food, shows & shops") { isBrowsing = true }
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Color.accentColor)
                 .multilineTextAlignment(.center)
@@ -1497,7 +1497,8 @@ private struct TimePickerSheet: View {
 // MARK: - AddMyDayItemSheet
 
 /// Bottom sheet for adding any item type to today's list or a planned day. Rides, shows
-/// and characters come from a list of that kind; food takes a restaurant, a dish, or both.
+/// and characters come from a list of that kind; food takes a restaurant, a dish, or both,
+/// and shopping takes a shop, something to buy, or both.
 struct AddMyDayItemSheet: View {
 
     /// Called with the new item, and the planned day it goes on (nil → today).
@@ -1546,17 +1547,21 @@ struct AddMyDayItemSheet: View {
         case .food:      return .dining
         case .show:      return .shows
         case .character: return .characters
-        case .shopping, .note, .custom: return nil
+        case .shopping:  return .shops
+        case .note, .custom: return nil
         }
     }
+
+    /// Food and shopping: a place from the list, a thing typed in, or both.
+    private var takesAThing: Bool { selectedType == .food || selectedType == .shopping }
 
     private var hasTitle: Bool { !title.trimmingCharacters(in: .whitespaces).isEmpty }
 
     private var canAdd: Bool {
         switch selectedType {
         case .ride, .show, .character: return choice != nil
-        case .food:                    return choice != nil || hasTitle
-        case .shopping, .note, .custom: return hasTitle
+        case .food, .shopping:         return choice != nil || hasTitle
+        case .note, .custom:           return hasTitle
         }
     }
 
@@ -1583,6 +1588,9 @@ struct AddMyDayItemSheet: View {
                     if selectedType == .food {
                         TextField("Food or drink (optional)", text: $title)
                             .accessibilityIdentifier("parkio.myday.food")
+                    } else if selectedType == .shopping {
+                        TextField("Something to buy (optional)", text: $title)
+                            .accessibilityIdentifier("parkio.myday.buy")
                     } else if category == nil {
                         TextField(selectedType.titlePlaceholder, text: $title)
                     }
@@ -1590,7 +1598,7 @@ struct AddMyDayItemSheet: View {
                     // Auto-filled land (read-only), or a place of the guest's own.
                     if let land = choice?.land {
                         LabeledContent("Land", value: land)
-                    } else if category == nil || (selectedType == .food && choice == nil) {
+                    } else if category == nil || (takesAThing && choice == nil) {
                         TextField("Location (optional)", text: $location)
                     }
                     TextField("Notes (optional)", text: $detail)
@@ -1710,15 +1718,15 @@ struct AddMyDayItemSheet: View {
         let trimmedDetail = detail.trimmingCharacters(in: .whitespaces)
 
         var item: MyDayItem
-        if selectedType == .food {
-            guard let food = PlanCatalog.foodItem(restaurant: choice, food: title, location: location, park: park)
+        if takesAThing, let category {
+            guard let made = PlanCatalog.item(title, at: choice, category, location: location, park: park)
             else { return }
-            item = food
+            item = made
         } else if let category, let choice {
             // rideId holds the stableID, so waits and "Show on Map" find the attraction.
             item = PlanCatalog.item(choice, category, park: park)
         } else {
-            // Free-form — Shopping, Note, Custom.
+            // Free-form — Note, Custom.
             let trimmedLocation = location.trimmingCharacters(in: .whitespaces)
             item      = MyDayItem(title: title.trimmingCharacters(in: .whitespaces), type: selectedType)
             item.land = trimmedLocation.isEmpty ? nil : trimmedLocation

@@ -193,7 +193,7 @@ final class PlanTripUITests: XCTestCase {
 
     // MARK: A day ahead
 
-    func testPlanADayWithARideFoodAndAShow() {
+    func testPlanADayWithARideFoodAShowAndAShop() {
         app.tabBars.buttons["My Day"].tap()
         tapWhenReady(element("parkio.plan.addDay"), "Plan a day")
         // The sheet opens on tomorrow at the park on screen.
@@ -201,13 +201,14 @@ final class PlanTripUITests: XCTestCase {
         XCTAssertTrue(element("parkio.plan.title").waitForExistence(timeout: timeout), "the planned day did not open")
         XCTAssertTrue(app.staticTexts["Disneyland"].exists)
 
-        tapWhenReady(element("parkio.plan.browse"), "Add rides, food & shows")
+        tapWhenReady(element("parkio.plan.browse"), "Add rides, food, shows & shops")
         addFromBrowse("Space Mountain", kind: "Rides")
         addFromBrowse("Carnation Café", kind: "Food")
         addFromBrowse("Enchanted Tiki Room", kind: "Shows")
+        addFromBrowse("Candy Palace and Candy Kitchen", kind: "Shops")
         app.navigationBars.buttons["Done"].firstMatch.tap()
 
-        for title in ["Space Mountain", "Carnation Café", "Enchanted Tiki Room"] {
+        for title in ["Space Mountain", "Carnation Café", "Enchanted Tiki Room", "Candy Palace and Candy Kitchen"] {
             let row = app.staticTexts[title].firstMatch
             for _ in 0..<4 where !row.exists { app.swipeUp() }
             XCTAssertTrue(row.waitForExistence(timeout: timeout), "\(title) is not on the day")
@@ -291,9 +292,9 @@ final class PlanTripUITests: XCTestCase {
         tapWhenReady(element("parkio.plan.saveDate"), "Plan")
         XCTAssertTrue(tripChip.waitForExistence(timeout: timeout), "January 6 was not planned")
 
-        tapWhenReady(element("parkio.plan.browse"), "Add rides, food & shows")
-        let titles = ["Space Mountain", "Carnation Café", "Enchanted Tiki Room"]
-        for (title, kind) in zip(titles, ["Rides", "Food", "Shows"]) { addFromBrowse(title, kind: kind) }
+        tapWhenReady(element("parkio.plan.browse"), "Add rides, food, shows & shops")
+        let titles = ["Space Mountain", "Carnation Café", "Enchanted Tiki Room", "The Star Trader"]
+        for (title, kind) in zip(titles, ["Rides", "Food", "Shows", "Shops"]) { addFromBrowse(title, kind: kind) }
 
         // Killed with the list still open, as a force quit would find it.
         app.terminate()

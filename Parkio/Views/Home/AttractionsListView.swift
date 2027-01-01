@@ -53,6 +53,11 @@ enum AttractionCategoryFilter: String, CaseIterable, Identifiable {
     case shows      = "Shows"
     case characters = "Characters"
     case dining     = "Dining"
+    /// Only when adding to My Day. Shops aren't attractions, so All Attractions has none.
+    case shops      = "Shops"
+
+    /// The chips in All Attractions.
+    static let listed: [AttractionCategoryFilter] = [.all, .rides, .shows, .characters, .dining]
 
     var id: String { rawValue }
 
@@ -63,6 +68,7 @@ enum AttractionCategoryFilter: String, CaseIterable, Identifiable {
         case .shows:      return "theatermasks.fill"
         case .characters: return "person.fill.checkmark"
         case .dining:     return "fork.knife"
+        case .shops:      return "bag.fill"
         }
     }
 
@@ -74,6 +80,7 @@ enum AttractionCategoryFilter: String, CaseIterable, Identifiable {
         case .shows:      return [.show, .walkthrough]
         case .characters: return [.characterMeet]
         case .dining:     return [.quickService, .snackStand, .tableService, .lounge, .festivalBooth]
+        case .shops:      return []
         }
     }
 }
@@ -724,7 +731,7 @@ struct AttractionsListView: View {
     private var categoryChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: AppSpacing.xs) {
-                ForEach(AttractionCategoryFilter.allCases) { cat in
+                ForEach(AttractionCategoryFilter.listed) { cat in
                     let selected = categoryFilter == cat
                     Button {
                         withAnimation(AppMotion.quick) { categoryFilter = cat }
