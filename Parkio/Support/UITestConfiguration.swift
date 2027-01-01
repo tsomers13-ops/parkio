@@ -53,6 +53,24 @@ enum UITestConfiguration {
             && ProcessInfo.processInfo.arguments.contains("-parkio-stub-ratings")
     }
 
+    /// Ask the question about old private stars (`-parkio-old-stars NAME`), keeping the
+    /// answer under NAME so a UI test can close the app and open it again. nil unless set,
+    /// and then no UI test sees the question.
+    static var oldStarsSuite: UserDefaults? {
+        guard stubsRatings else { return nil }
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: "-parkio-old-stars"), i + 1 < args.count else { return nil }
+        return UserDefaults(suiteName: args[i + 1])
+    }
+
+    /// The stars that test asks about: one restaurant and one festival item, or none with
+    /// `-parkio-no-old-stars`. nil outside such a test.
+    static var sampleOldStars: OldStars? {
+        guard oldStarsSuite != nil else { return nil }
+        if ProcessInfo.processInfo.arguments.contains("-parkio-no-old-stars") { return OldStars() }
+        return OldStars(festival: [EpcotHolidays2026.itemIDs.min() ?? "": 4], restaurants: ["ep-akershus": 4.5])
+    }
+
     /// Have a complete sample festival on today (SampleFestival.swift), whatever the date.
     /// Also works without `-parkio-uitests`, to look at the festival screens by hand.
     static var runsSampleFestival: Bool {
