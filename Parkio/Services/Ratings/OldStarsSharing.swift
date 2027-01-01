@@ -43,6 +43,7 @@ final class OldStarsSharing {
 
     /// Runs on every launch. `canAsk` says whether the screen is free of other sheets.
     func start(found: OldStars, canAsk: @MainActor () -> Bool) async {
+        NSLog("DIAG start phase=%@", saved.map { "\($0.phase)" } ?? "nil")
         if saved == nil {
             // An earlier 1.0.10 test build may have sent them already.
             let sent = defaults.bool(forKey: LeftoverPrivateRatingsUpload.uploadedFlagKey)
@@ -65,15 +66,17 @@ final class OldStarsSharing {
             guard !stars.isEmpty else { return save(Saved(phase: .done)) }
             save(Saved(phase: .toAsk, stars: stars))
         }
+        NSLog("DIAG readyToAsk count=%d", stars.count)
         while !canAsk() {
             try? await sleep(.seconds(1))
             if Task.isCancelled { return }
         }
+        NSLog("DIAG asking")
         isAsking = true
     }
 
     /// The question is on screen: it won't come back, however the guest leaves it.
-    func wasShown() { save(Saved(phase: .done)) }
+    func wasShown() { NSLog("DIAG wasShown"); save(Saved(phase: .done)) }
 
     /// Yes. What can't be sent now, offline for example, is sent on a later launch.
     func share() async {
@@ -142,6 +145,9 @@ private struct OldStarsQuestionModifier: ViewModifier {
         let scene = UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .first { $0.activationState == .foregroundActive }
+        NSLog("DIAG scenes=%@ key=%@ presented=%@",
+              UIApplication.shared.connectedScenes.map { "\($0.activationState.rawValue)" }.joined(separator: ","),
+              "\(scene?.keyWindow != nil)", "\(String(describing: scene?.keyWindow?.rootViewController?.presentedViewController.map { type(of: $0) }))")
         guard let root = scene?.keyWindow?.rootViewController else { return false }
         return root.presentedViewController == nil
     }

@@ -6,8 +6,8 @@ permissions:
 concurrency:
   group: a11y-combo-${{ github.ref }}-${{ github.sha }}
 jobs:
-  uia:
-    name: uia
+  wire:
+    name: wire
     runs-on: macos-26
     timeout-minutes: 110
     steps:
@@ -27,14 +27,10 @@ jobs:
           xcrun simctl install booted "$(find "$dd" -path '*Debug-iphonesimulator/Parkio.app' -type d | head -1)"
           xcrun simctl privacy booted grant location HHCQ35BDZY
           xcrun simctl location booted set 28.3747,-81.5494
-          xcodebuild test-without-building -xctestrun "$xt" -destination "$dest" -only-testing:ParkioTests 2>&1 | grep -E "Test Case .*(passed|failed|skipped)|error:|Executed|TEST EXECUTE|^SHOT|^AUDIT|^MISSING" | tee out1.txt || true
-          xcrun simctl uninstall booted HHCQ35BDZY || true
-          xcrun simctl install booted "$(find "$dd" -path '*Debug-iphonesimulator/Parkio.app' -type d | head -1)"
-          xcrun simctl privacy booted grant location HHCQ35BDZY
-          xcodebuild test-without-building -xctestrun "$xt" -destination "$dest" -only-testing:ParkioUITests/MapSearchUITests -only-testing:ParkioUITests/EpcotMapUITests -only-testing:ParkioUITests/MapScreenshotUITests -only-testing:ParkioUITests/RecentlyViewedVisibilityUITests -only-testing:ParkioUITests/ParkLinkColorUITests 2>&1 | grep -E "Test Case .*(passed|failed|skipped)|error:|Executed|TEST EXECUTE|^SHOT|^AUDIT|^MISSING" | tee out2.txt || true
-          grep -q "TEST EXECUTE SUCCEEDED" out1.txt && grep -q "TEST EXECUTE SUCCEEDED" out2.txt
-  uib:
-    name: uib
+          xcodebuild test-without-building -xctestrun "$xt" -destination "$dest" -only-testing:ParkioTests/OldStarsTests -only-testing:ParkioTests/OldStarsWireTests 2>&1 | grep -E "Test Case .*(passed|failed|skipped)|error:|Executed|TEST EXECUTE|^AUDIT" | tee out1.txt || true
+          grep -q "TEST EXECUTE SUCCEEDED" out1.txt
+  diag:
+    name: diag
     runs-on: macos-26
     timeout-minutes: 110
     steps:
@@ -49,123 +45,10 @@ jobs:
           xcrun simctl boot "$udid" || true
           xcrun simctl bootstatus "$udid" -b
           dd="$RUNNER_TEMP/dd"
-          xcodebuild build-for-testing -quiet -project Parkio.xcodeproj -scheme Parkio -destination "$dest" -derivedDataPath "$dd" CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|warning: unre|BUILD" || true
-          xt="$(find "$dd" -name '*.xctestrun' | head -1)"; [ -n "$xt" ] || exit 1
-          xcrun simctl install booted "$(find "$dd" -path '*Debug-iphonesimulator/Parkio.app' -type d | head -1)"
-          xcrun simctl privacy booted grant location HHCQ35BDZY
+          git fetch -q --depth 1 origin 0e2f0accd8ebbbd573fe5f267c89cb6d3a670c5d && git worktree add -q "$RUNNER_TEMP/old" 0e2f0accd8ebbbd573fe5f267c89cb6d3a670c5d
+          xcodebuild build -quiet -project Parkio.xcodeproj -scheme Parkio -destination "$dest" -derivedDataPath "$dd" CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "swift:.*error:" || true
+          (cd "$RUNNER_TEMP/old" && xcodebuild build -quiet -project Parkio.xcodeproj -scheme Parkio -destination "$dest" -derivedDataPath "$RUNNER_TEMP/dd2" CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "swift:.*error:" || true)
+          new="$(find "$dd" -path '*Debug-iphonesimulator/Parkio.app' -type d | head -1)"; old="$(find "$RUNNER_TEMP/dd2" -path '*Debug-iphonesimulator/Parkio.app' -type d | head -1)"
+          echo "AUDIT new=$new old=$old"
           xcrun simctl location booted set 28.3747,-81.5494
-          echo "TEST EXECUTE SUCCEEDED" > out1.txt
-          xcrun simctl uninstall booted HHCQ35BDZY || true
-          xcrun simctl install booted "$(find "$dd" -path '*Debug-iphonesimulator/Parkio.app' -type d | head -1)"
-          xcrun simctl privacy booted grant location HHCQ35BDZY
-          xcodebuild test-without-building -xctestrun "$xt" -destination "$dest" -only-testing:ParkioUITests/PlanTripUITests -only-testing:ParkioUITests/ShowtimesMyDayUITests -only-testing:ParkioUITests/LogParkDayUITests -only-testing:ParkioUITests/DiningPriceKeyUITests 2>&1 | grep -E "Test Case .*(passed|failed|skipped)|error:|Executed|TEST EXECUTE|^SHOT|^AUDIT|^MISSING" | tee out2.txt || true
-          grep -q "TEST EXECUTE SUCCEEDED" out1.txt && grep -q "TEST EXECUTE SUCCEEDED" out2.txt
-  uic:
-    name: uic
-    runs-on: macos-26
-    timeout-minutes: 110
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: |
-          set -uo pipefail
-          sudo xcode-select -s /Applications/Xcode_26.6.app
-          udid="$(xcrun simctl list devices available | awk '/-- iOS 26.5 --/{r=1;next} /-- /{r=0} r && /iPhone 17 \(/{if(match($0,/\([A-Fa-f0-9-]+\)/)){print substr($0,RSTART+1,RLENGTH-2);exit}}')"
-          dest="platform=iOS Simulator,id=$udid"
-          xcrun simctl boot "$udid" || true
-          xcrun simctl bootstatus "$udid" -b
-          dd="$RUNNER_TEMP/dd"
-          xcodebuild build-for-testing -quiet -project Parkio.xcodeproj -scheme Parkio -destination "$dest" -derivedDataPath "$dd" CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|warning: unre|BUILD" || true
-          xt="$(find "$dd" -name '*.xctestrun' | head -1)"; [ -n "$xt" ] || exit 1
-          xcrun simctl install booted "$(find "$dd" -path '*Debug-iphonesimulator/Parkio.app' -type d | head -1)"
-          xcrun simctl privacy booted grant location HHCQ35BDZY
-          xcrun simctl location booted set 28.3747,-81.5494
-          echo "TEST EXECUTE SUCCEEDED" > out1.txt
-          xcrun simctl uninstall booted HHCQ35BDZY || true
-          xcrun simctl install booted "$(find "$dd" -path '*Debug-iphonesimulator/Parkio.app' -type d | head -1)"
-          xcrun simctl privacy booted grant location HHCQ35BDZY
-          xcodebuild test-without-building -xctestrun "$xt" -destination "$dest" -only-testing:ParkioUITests/LargeTextUITests -only-testing:ParkioUITests/FestivalEntryUITests -only-testing:ParkioUITests/RatingsAndTogglesUITests -only-testing:ParkioUITests/CommunityRatingNavigationUITests -only-testing:ParkioUITests/BestFoodNearbyNavigationUITests -only-testing:ParkioUITests/BestFoodNearbyServiceFilterUITests -only-testing:ParkioUITests/DiningServiceFilterUITests -only-testing:ParkioUITests/DemoWalkthroughUITests 2>&1 | grep -E "Test Case .*(passed|failed|skipped)|error:|Executed|TEST EXECUTE|^SHOT|^AUDIT|^MISSING" | tee out2.txt || true
-          grep -q "TEST EXECUTE SUCCEEDED" out1.txt && grep -q "TEST EXECUTE SUCCEEDED" out2.txt
-  shop:
-    name: shop
-    runs-on: macos-26
-    timeout-minutes: 110
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: |
-          set -uo pipefail
-          sudo xcode-select -s /Applications/Xcode_26.6.app
-          udid="$(xcrun simctl list devices available | awk '/-- iOS 26.5 --/{r=1;next} /-- /{r=0} r && /iPhone 17 \(/{if(match($0,/\([A-Fa-f0-9-]+\)/)){print substr($0,RSTART+1,RLENGTH-2);exit}}')"
-          dest="platform=iOS Simulator,id=$udid"
-          xcrun simctl boot "$udid" || true
-          xcrun simctl bootstatus "$udid" -b
-          dd="$RUNNER_TEMP/dd"
-          xcodebuild build-for-testing -quiet -project Parkio.xcodeproj -scheme Parkio -destination "$dest" -derivedDataPath "$dd" CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|warning: unre|BUILD" || true
-          xt="$(find "$dd" -name '*.xctestrun' | head -1)"; [ -n "$xt" ] || exit 1
-          xcrun simctl install booted "$(find "$dd" -path '*Debug-iphonesimulator/Parkio.app' -type d | head -1)"
-          xcrun simctl privacy booted grant location HHCQ35BDZY
-          xcrun simctl location booted set 28.3747,-81.5494
-          echo "TEST EXECUTE SUCCEEDED" > out1.txt
-          xcrun simctl uninstall booted HHCQ35BDZY || true
-          xcrun simctl install booted "$(find "$dd" -path '*Debug-iphonesimulator/Parkio.app' -type d | head -1)"
-          xcrun simctl privacy booted grant location HHCQ35BDZY
-          xcodebuild test-without-building -xctestrun "$xt" -destination "$dest" -only-testing:ParkioUITests/ShoppingUITests -only-testing:ParkioUITests/OldStarsUITests 2>&1 | grep -E "Test Case .*(passed|failed|skipped)|error:|Executed|TEST EXECUTE|^SHOT|^AUDIT|^MISSING" | tee out2.txt || true
-          grep -q "TEST EXECUTE SUCCEEDED" out1.txt && grep -q "TEST EXECUTE SUCCEEDED" out2.txt
-  pics:
-    name: pics
-    runs-on: macos-26
-    timeout-minutes: 110
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: |
-          set -uo pipefail
-          sudo xcode-select -s /Applications/Xcode_26.6.app
-          udid="$(xcrun simctl list devices available | awk '/-- iOS 26.5 --/{r=1;next} /-- /{r=0} r && /iPhone 17 \(/{if(match($0,/\([A-Fa-f0-9-]+\)/)){print substr($0,RSTART+1,RLENGTH-2);exit}}')"
-          dest="platform=iOS Simulator,id=$udid"
-          xcrun simctl boot "$udid" || true
-          xcrun simctl bootstatus "$udid" -b
-          dd="$RUNNER_TEMP/dd"
-          xcodebuild build-for-testing -quiet -project Parkio.xcodeproj -scheme Parkio -destination "$dest" -derivedDataPath "$dd" CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|warning: unre|BUILD" || true
-          xt="$(find "$dd" -name '*.xctestrun' | head -1)"; [ -n "$xt" ] || exit 1
-          xcrun simctl install booted "$(find "$dd" -path '*Debug-iphonesimulator/Parkio.app' -type d | head -1)"
-          xcrun simctl privacy booted grant location HHCQ35BDZY
-          xcrun simctl location booted set 28.3747,-81.5494
-          echo "TEST EXECUTE SUCCEEDED" > out1.txt
-          xcrun simctl uninstall booted HHCQ35BDZY || true
-          xcrun simctl install booted "$(find "$dd" -path '*Debug-iphonesimulator/Parkio.app' -type d | head -1)"
-          xcrun simctl privacy booted grant location HHCQ35BDZY
-          xcodebuild test-without-building -xctestrun "$xt" -destination "$dest" -only-testing:ParkioUITests/ShoppingPicturesUITests 2>&1 | grep -E "Test Case .*(passed|failed|skipped)|error:|Executed|TEST EXECUTE|^SHOT|^AUDIT|^MISSING" | tee out2.txt || true
-          grep -q "TEST EXECUTE SUCCEEDED" out1.txt && grep -q "TEST EXECUTE SUCCEEDED" out2.txt
-  small:
-    name: small
-    runs-on: macos-26
-    timeout-minutes: 110
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: |
-          set -uo pipefail
-          sudo xcode-select -s /Applications/Xcode_26.6.app
-          rt="$(xcrun simctl list runtimes | grep 'iOS 26.5' | grep -oE 'com\.apple\.CoreSimulator\.SimRuntime\.iOS-26-5' | head -1)"
-          udid="$(xcrun simctl create small com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation "$rt")"; echo "AUDIT small $udid"
-          dest="platform=iOS Simulator,id=$udid"
-          xcrun simctl boot "$udid" || true
-          xcrun simctl bootstatus "$udid" -b
-          dd="$RUNNER_TEMP/dd"
-          xcodebuild build-for-testing -quiet -project Parkio.xcodeproj -scheme Parkio -destination "$dest" -derivedDataPath "$dd" CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|warning: unre|BUILD" || true
-          xt="$(find "$dd" -name '*.xctestrun' | head -1)"; [ -n "$xt" ] || exit 1
-          xcrun simctl install booted "$(find "$dd" -path '*Debug-iphonesimulator/Parkio.app' -type d | head -1)"
-          xcrun simctl privacy booted grant location HHCQ35BDZY
-          xcrun simctl location booted set 28.3747,-81.5494
-          echo "TEST EXECUTE SUCCEEDED" > out1.txt
-          xcrun simctl uninstall booted HHCQ35BDZY || true
-          xcrun simctl install booted "$(find "$dd" -path '*Debug-iphonesimulator/Parkio.app' -type d | head -1)"
-          xcrun simctl privacy booted grant location HHCQ35BDZY
-          xcodebuild test-without-building -xctestrun "$xt" -destination "$dest" -only-testing:ParkioUITests/ShoppingPicturesUITests 2>&1 | grep -E "Test Case .*(passed|failed|skipped)|error:|Executed|TEST EXECUTE|^SHOT|^AUDIT|^MISSING" | tee out2.txt || true
-          grep -q "TEST EXECUTE SUCCEEDED" out1.txt && grep -q "TEST EXECUTE SUCCEEDED" out2.txt
+          bash diag.sh "$new" "$old"
