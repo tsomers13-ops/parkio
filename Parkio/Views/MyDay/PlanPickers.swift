@@ -107,6 +107,45 @@ struct PlanChoicePicker: View {
 
 // MARK: - Add several
 
+/// The segmented control over the list. SwiftUI's own gives every segment the same width,
+/// which cut "Characters" short on a small iPhone once there were five.
+private struct KindPicker: UIViewRepresentable {
+    @Binding var selection: AttractionCategoryFilter
+
+    private static let kinds = PlanCatalog.categories
+
+    func makeUIView(context: Context) -> UISegmentedControl {
+        let control = UISegmentedControl(items: Self.kinds.map { $0 == .dining ? "Food" : $0.planTitle })
+        control.apportionsSegmentWidthsByContent = true
+        control.addTarget(context.coordinator, action: #selector(Coordinator.changed), for: .valueChanged)
+        return control
+    }
+
+    func updateUIView(_ control: UISegmentedControl, context: Context) {
+        context.coordinator.selection = $selection
+        let index = Self.kinds.firstIndex(of: selection) ?? UISegmentedControl.noSegment
+        if control.selectedSegmentIndex != index { control.selectedSegmentIndex = index }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UISegmentedControl, context: Context) -> CGSize? {
+        let size = uiView.intrinsicContentSize
+        return CGSize(width: proposal.replacingUnspecifiedDimensions(by: size).width, height: size.height)
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(selection: $selection) }
+
+    @MainActor
+    final class Coordinator: NSObject {
+        var selection: Binding<AttractionCategoryFilter>
+
+        init(selection: Binding<AttractionCategoryFilter>) { self.selection = selection }
+
+        @objc func changed(_ control: UISegmentedControl) {
+            selection.wrappedValue = KindPicker.kinds[control.selectedSegmentIndex]
+        }
+    }
+}
+
 struct PlanBrowseView: View {
     /// nil → today.
     let day: String?
@@ -122,14 +161,9 @@ struct PlanBrowseView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                Picker("Kind", selection: $category) {
-                    ForEach(PlanCatalog.categories) { category in
-                        Text(category == .dining ? "Food" : category.planTitle).tag(category)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, AppSpacing.screenEdge)
-                .padding(.vertical, AppSpacing.sm)
+                KindPicker(selection: $category)
+                    .padding(.horizontal, AppSpacing.screenEdge)
+                    .padding(.vertical, AppSpacing.sm)
 
                 PlanChoiceList(park: park, category: category, searchText: $searchText) { choice in
                     row(choice)
