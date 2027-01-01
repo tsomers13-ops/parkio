@@ -7,7 +7,7 @@ final class OldStarsUITests: XCTestCase {
     private var app: XCUIApplication!
     private let timeout: TimeInterval = 20
     /// Where this test's answer is kept, so the app can be opened again.
-    private let name = "old-stars-\(UUID().uuidString)"
+    private let answerFile = "old-stars-\(UUID().uuidString)"
 
     override func setUp() { continueAfterFailure = false }
 
@@ -15,7 +15,7 @@ final class OldStarsUITests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments = ["-parkio-uitests", "-parkio-suppress-location", "-parkio-stub-showtimes",
                                "-parkio-stub-ratings", "-hasSeenSmartExplanation", "YES",
-                               "-parkio-old-stars", name] + extra
+                               "-parkio-old-stars", answerFile] + extra
         app.launch()
     }
 
