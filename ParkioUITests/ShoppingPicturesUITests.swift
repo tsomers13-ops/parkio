@@ -100,6 +100,13 @@ final class ShoppingPicturesUITests: XCTestCase {
     func testPictures() {
         continueAfterFailure = true
         let big = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        for (mode, extra) in [("light", [String]()), ("dark", []), ("big", big), ("bigdark", big)] {
+            launch("epcot", ["-parkio-stub-ratings", "-parkio-old-stars", "pics-\(UUID().uuidString)",
+                             "-com.disneytracker.appearanceMode", mode.contains("dark") ? "dark" : "light"] + extra)
+            XCTAssertTrue(element("parkio.oldStars.title").waitForExistence(timeout: timeout)); shoot(mode + "_q1")
+            if mode.hasPrefix("big") { for i in 2...4 { app.swipeUp(); shoot(mode + "_q\(i)") } }
+            app.terminate()
+        }
         for (mode, park, extra) in [("light", "disneyland", [String]()), ("dark", "animal-kingdom", []), ("big", "disneyland", big)] {
             launch(park, ["-com.disneytracker.appearanceMode", mode.contains("dark") ? "dark" : "light"] + extra)
             app.tabBars.buttons["My Day"].tap(); sleep(2); shoot(mode + "_1empty")
