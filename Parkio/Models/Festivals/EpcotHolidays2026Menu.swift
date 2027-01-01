@@ -6,7 +6,7 @@
 // (wishes, tasted, favorites, notes, photos and their shared rating, all kept under these
 // item ids) still shows the name of the dish in Profile ▸ Past festivals, and so that
 // lists and ratings saved by older versions can still be moved onto these ids
-// (FestivalJournalMigration, FestivalSharedRatingsUpload, LeftoverPrivateRatingsUpload).
+// (FestivalJournalMigration, LeftoverPrivateRatingsUpload).
 // Do not change or reuse an id.
 //
 // Item names, booths, plant-based marks and which drinks have alcohol follow the official

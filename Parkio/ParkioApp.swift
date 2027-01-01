@@ -40,6 +40,7 @@ struct ParkioApp: App {
     @State private var diningRatingStore = DiningRatingStore()
     // Private festival food journal (Wished / Tasted / rating / notes / photos).
     @State private var festivalJournal = FestivalItemJournalStore()
+    @State private var oldStarsSharing = OldStarsSharing(defaults: UITestConfiguration.oldStarsSuite ?? .standard)
     // Today's live showtimes from Parkio's API (home section, festival screen).
     @State private var liveShowtimes = LiveShowtimesModel()
 
@@ -99,35 +100,9 @@ struct ParkioApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
-                // One-time uploads of ratings that were private (see
-                // FestivalSharedRatingsUpload and LeftoverPrivateRatingsUpload;
-                // each is a no-op once done or with nothing rated).
-                .task {
-                    // UI tests never publish anything.
-                    guard !UITestConfiguration.isRunningUITests else { return }
-                    try? await Task.sleep(for: .seconds(5))
-                    await FestivalSharedRatingsUpload.runIfNeeded(
-                        entries: festivalJournal.entries,
-                        submit: {
-                            try await CommunityRatingService.shared.submitFestival(
-                                $0, festivalID: EpcotHolidays2026.festivalID
-                            )
-                        }
-                    )
-                    // Every rating is public now: send, once, the ratings still
-                    // only on this phone (see LeftoverPrivateRatingsUpload).
-                    let service = CommunityRatingService.shared
-                    await LeftoverPrivateRatingsUpload.runIfNeeded(
-                        festivalRatings: festivalJournal.entries.compactMapValues { $0.rating },
-                        restaurantRatings: LeftoverPrivateRatingsUpload.restaurantRatings(from: diningRatingStore.ratings),
-                        myFestivalRatings: { try await service.myFestivalRatings(festivalID: EpcotHolidays2026.festivalID) },
-                        submitFestival: { try await service.submitFestival($0, festivalID: EpcotHolidays2026.festivalID) },
-                        myRestaurantRating: { try await service.myRating(venueKey: $0) },
-                        submitRestaurant: { venueKey, overall in
-                            _ = try await service.submit(DiningRatingSubmission(overall: overall), venueKey: venueKey)
-                        }
-                    )
-                }
+                // Stars saved while ratings were private are shared only if the guest
+                // says yes (see OldStarsSharing).
+                .asksAboutOldStars(oldStarsSharing, journal: festivalJournal, dining: diningRatingStore)
                 // Inject shared services so any view can access them via @Environment.
                 .environment(waitTimeViewModel)
                 .environment(ConnectivityMonitor.shared)

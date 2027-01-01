@@ -3,8 +3,8 @@ import XCTest
 @testable import Parkio
 
 /// One public rating per thing, picked from the star menu: what a choice sends,
-/// "No Rating", the private dining store kept in step, records with no rating,
-/// and the one-time upload of ratings that were still only on the phone.
+/// "No Rating", the private dining store kept in step, and records with no rating.
+/// Ratings that were private before are in OldStarsTests.
 @MainActor
 final class OnePublicRatingTests: XCTestCase {
 
@@ -198,80 +198,5 @@ final class OnePublicRatingTests: XCTestCase {
         )
         XCTAssertNil(roundTrip.rating)
         XCTAssertEqual(roundTrip.notes, "Note")
-    }
-
-    func testOnlyRatedRecordsWithAVenueKeyAreSentAsLeftovers() {
-        // No venueKey: can't take a public rating.
-        XCTAssertNil(CommunityRatingService.venueKey(forStableID: "not|a|venue"))
-        XCTAssertTrue(LeftoverPrivateRatingsUpload.restaurantRatings(
-            from: ["not|a|venue": DiningRating(attractionID: "not|a|venue", rating: 4)]
-        ).isEmpty)
-        // A favourite with no rating has nothing to send.
-        XCTAssertTrue(LeftoverPrivateRatingsUpload.restaurantRatings(
-            from: ["x": DiningRating(attractionID: "x", rating: nil, isFavorite: true)]
-        ).isEmpty)
-    }
-
-    // MARK: - Leftover upload
-
-    private func defaults() -> UserDefaults { UserDefaults(suiteName: UUID().uuidString)! }
-
-    private actor Log {
-        var festival: [[FestivalRatingSubmission]] = []
-        var restaurants: [(String, Double)] = []
-        var sleeps: [Duration] = []
-        func addFestival(_ batch: [FestivalRatingSubmission]) { festival.append(batch) }
-        func addRestaurant(_ key: String, _ value: Double) { restaurants.append((key, value)) }
-        func addSleep(_ d: Duration) { sleeps.append(d) }
-    }
-
-    private func emptyWrite() -> FestivalRatingWriteResult {
-        FestivalRatingWriteResult(outcome: .created, ratings: [:], aggregates: [:])
-    }
-
-    func testLeftoversSkipWhatIsAlreadyPublicAndSpaceRestaurantWrites() async {
-        let log = Log()
-        let defaults = defaults()
-        let write = emptyWrite()
-        let done = await LeftoverPrivateRatingsUpload.runIfNeeded(
-            festivalRatings: ["a/1": 4, "a/2": 3.5],
-            restaurantRatings: ["r-1": 4, "r-2": 5, "r-3": 2],
-            knownItemIDs: ["a/1", "a/2"],
-            defaults: defaults,
-            sleep: { await log.addSleep($0) },
-            myFestivalRatings: { ["a/1": PersonalDiningRating(overall: 5, taste: nil, value: nil, quality: nil)] },
-            submitFestival: { batch in await log.addFestival(batch); return write },
-            myRestaurantRating: { key in
-                key == "r-2" ? PersonalDiningRating(overall: 3, taste: nil, value: nil, quality: nil) : nil
-            },
-            submitRestaurant: { key, value in await log.addRestaurant(key, value) }
-        )
-
-        XCTAssertTrue(done)
-        XCTAssertTrue(defaults.bool(forKey: LeftoverPrivateRatingsUpload.uploadedFlagKey))
-        let festival = await log.festival
-        XCTAssertEqual(festival.flatMap { $0 }.map(\.itemID), ["a/2"], "a/1 is already public and isn't overwritten")
-        let restaurants = await log.restaurants
-        XCTAssertEqual(restaurants.map { $0.0 }, ["r-1", "r-3"], "r-2 is already public")
-        let sleeps = await log.sleeps
-        XCTAssertEqual(sleeps, [LeftoverPrivateRatingsUpload.pauseBetweenRestaurantWrites])
-    }
-
-    func testLeftoversStopAndKeepTheFlagUnsetWhenOffline() async {
-        let defaults = defaults()
-        let write = emptyWrite()
-        let done = await LeftoverPrivateRatingsUpload.runIfNeeded(
-            festivalRatings: [:],
-            restaurantRatings: ["r-1": 4],
-            knownItemIDs: [],
-            defaults: defaults,
-            sleep: { _ in },
-            myFestivalRatings: { [:] },
-            submitFestival: { _ in write },
-            myRestaurantRating: { _ in nil },
-            submitRestaurant: { _, _ in throw CommunityRatingError.networkUnavailable }
-        )
-        XCTAssertFalse(done)
-        XCTAssertFalse(defaults.bool(forKey: LeftoverPrivateRatingsUpload.uploadedFlagKey))
     }
 }
