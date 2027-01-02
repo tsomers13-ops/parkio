@@ -1366,6 +1366,8 @@ private struct MyDayItemRow: View {
     /// The alarm button under an item whose time is still to come: none yet, when it
     /// rings, or that the iPhone doesn't have it.
     private var alarmState: (text: String, icon: String, spoken: String)? {
+        // `now` can be up to a minute old. An alarm that has just rung is gone, not off.
+        let now = max(now, MyDayClock.now)
         guard let alarms = store.alarms, !item.isChecked, let time = item.scheduledTime, time > now else { return nil }
         guard let alarm = item.alarm, alarm.date > now else {
             return ("Alarm", "bell", "Set an alarm for \(item.displayTitle)")
