@@ -27,12 +27,24 @@ struct AlarmPicker: View {
             AdaptiveStack {
                 Text("Alarm").accessibilityHidden(true)
                 AdaptiveSpacer()
-                Picker("Alarm", selection: $minutesBefore) {
-                    Text("None").tag(Int?.none)
-                    ForEach(Self.choices, id: \.self) { Text(Self.label($0)).tag(Int?.some($0)) }
+                // A plain menu picker cuts its words off when they wrap at the largest sizes.
+                Menu {
+                    Picker("Alarm", selection: $minutesBefore) {
+                        Text("None").tag(Int?.none)
+                        ForEach(Self.choices, id: \.self) { Text(Self.label($0)).tag(Int?.some($0)) }
+                    }
+                } label: {
+                    HStack(spacing: AppSpacing.xs) {
+                        Text(minutesBefore.map(Self.label) ?? "None")
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Image(systemName: "chevron.up.chevron.down").font(.footnote)
+                    }
+                    .foregroundStyle(Color.accentColor)
+                    .minimumTapArea()
                 }
-                .pickerStyle(.menu)
-                .labelsHidden()
+                .accessibilityLabel("Alarm")
+                .accessibilityValue(minutesBefore.map(Self.label) ?? "None")
                 .accessibilityIdentifier("parkio.myday.alarm")
             }
             if minutesBefore != nil { note }

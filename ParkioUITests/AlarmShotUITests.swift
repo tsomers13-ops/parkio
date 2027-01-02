@@ -67,7 +67,7 @@ final class AlarmShotUITests: XCTestCase {
         add("Lunch")
         app.navigationBars.buttons["Add"].firstMatch.tap(); sleep(1)
         let row = app.staticTexts["Lunch"].firstMatch
-        row.swipeLeft(); tap(app.buttons["Set Time"].firstMatch, "settime"); sleep(1)
+        _ = row.waitForExistence(timeout: 10); row.press(forDuration: 1.5); tap(app.buttons["Set Time"].firstMatch, "settime"); sleep(1)
         let due = Date().addingTimeInterval(100)
         let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX")
         for (i, p) in ["h", "mm", "a"].enumerated() { f.dateFormat = p

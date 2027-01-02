@@ -1302,12 +1302,9 @@ private struct MyDayItemRow: View {
                 .foregroundStyle(AppColor.textSecondary)
                 .accessibilityIdentifier("parkio.myday.logOpens")
         }
-        // Side by side, or stacked when large text or a wait time leaves no room.
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: AppSpacing.lg) { actions }
-            VStack(alignment: .leading, spacing: AppSpacing.sm) { actions }
-        }
-        .padding(.top, 3)
+        // Side by side; what large text or a wait time leaves no room for goes on the next line.
+        FlowRow(spacing: AppSpacing.lg, lineSpacing: AppSpacing.sm) { actions }
+            .padding(.top, 3)
     }
 
     @ViewBuilder
