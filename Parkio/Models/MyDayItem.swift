@@ -191,6 +191,10 @@ struct MyDayItem: Identifiable, Codable, Equatable {
     /// The park's time zone for an item planned ahead: its time is a clock time there.
     /// nil → the phone's own time zone, as on the Today list.
     var timeZoneID: String? = nil
+
+    /// Ring this many minutes before `scheduledTime` (0 → at the time). nil → no alarm.
+    /// See MyDayAlarms. Optional, so lists saved before it existed still load.
+    var alarmMinutesBefore: Int? = nil
 }
 
 // MARK: - MyDayItem + section
@@ -242,12 +246,16 @@ extension MyDayItem {
 
     /// Formatted time string for display, e.g. "9:30 AM".
     var formattedTime: String? {
-        guard let time = scheduledTime else { return nil }
+        scheduledTime.map { Self.clock($0, in: timeZone) }
+    }
+
+    /// A time the way this phone writes it, on the clock of `zone`.
+    static func clock(_ date: Date, in zone: TimeZone) -> String {
         let fmt       = DateFormatter()
-        fmt.timeZone  = timeZone
+        fmt.timeZone  = zone
         fmt.dateStyle = .none
         fmt.timeStyle = .short
-        return fmt.string(from: time)
+        return fmt.string(from: date)
     }
 }
 
@@ -296,11 +304,20 @@ final class MyDayStore {
 
     // MARK: Init
 
+    /// The iPhone's alarms for these items. nil in previews and most tests: nothing rings.
+    let alarms: MyDayAlarms?
+
     /// `saveURL` is only passed by tests, so they never touch the real list.
-    init(saveURL: URL = MyDayStore.defaultSaveURL) {
+    init(saveURL: URL = MyDayStore.defaultSaveURL, alarms: MyDayAlarms? = nil) {
         self.saveURL = saveURL
+        self.alarms = alarms
         load()
+        syncAlarms()
     }
+
+    /// Runs after every change. Also when the app comes to the front, because alarms can be
+    /// allowed or turned off in Settings meanwhile.
+    func syncAlarms() { alarms?.sync(allItems) }
 
     /// Documents/MyDayItems.json. A UI-test run that stubs showtimes uses a throwaway
     /// file instead, so tests start empty and never touch a real list (DEBUG only).
@@ -337,7 +354,7 @@ final class MyDayStore {
     func add(_ item: MyDayItem, on day: String? = nil) {
         var item = item
         if let key = plannedKey(day) {
-            let zone = parkZone(for: item, on: key)
+            let zone = parkZone(item.parkId, on: key)
             item.planDay = key
             item.timeZoneID = zone.identifier
             item.scheduledTime = item.scheduledTime.flatMap {
@@ -446,8 +463,15 @@ final class MyDayStore {
         save()
     }
 
-    private func parkZone(for item: MyDayItem, on key: String) -> TimeZone {
-        (item.parkId.flatMap(Park.fromBackendId) ?? day(key)?.park)?.timeZone ?? .current
+    private func parkZone(_ parkId: String?, on key: String) -> TimeZone {
+        (parkId.flatMap(Park.fromBackendId) ?? day(key)?.park)?.timeZone ?? .current
+    }
+
+    /// What `add` makes of a time picked on this phone's clock, and the clock it is read on.
+    func plannedTime(_ time: Date, parkId: String?, on day: String?) -> (date: Date?, zone: TimeZone) {
+        guard let key = plannedKey(day) else { return (time, .current) }
+        let zone = parkZone(parkId, on: key)
+        return (PlanDates.sameClockTime(as: time, from: .current, on: key, in: zone), zone)
     }
 
     // MARK: Showtimes today
@@ -560,18 +584,18 @@ final class MyDayStore {
         save()
     }
 
-    /// Update the scheduled time for an item (pass nil to remove the time).
-    /// `time` is a time on this phone's clock; an item on a planned day gets the same
-    /// clock time at its park on its own date.
-    func setScheduledTime(_ time: Date?, for item: MyDayItem) {
+    /// A time picked on this phone's clock, as the item gets it: the same clock time at its
+    /// park on its own date, or today for an item without a date.
+    func scheduledTime(_ time: Date, for item: MyDayItem) -> Date? {
+        PlanDates.sameClockTime(as: time, from: .current, on: item.planDay ?? Self.todayKey, in: item.timeZone)
+    }
+
+    /// Update the time of an item, and its alarm. No time means no alarm either.
+    /// `time` is a time on this phone's clock (see `scheduledTime(_:for:)`).
+    func setScheduledTime(_ time: Date?, alarmMinutesBefore: Int?, for item: MyDayItem) {
         guard let idx = allItems.firstIndex(where: { $0.id == item.id }) else { return }
-        if let time, let key = allItems[idx].planDay {
-            allItems[idx].scheduledTime = PlanDates.sameClockTime(
-                as: time, from: .current, on: key, in: allItems[idx].timeZone
-            )
-        } else {
-            allItems[idx].scheduledTime = time
-        }
+        allItems[idx].scheduledTime = time.flatMap { scheduledTime($0, for: allItems[idx]) }
+        allItems[idx].alarmMinutesBefore = time == nil ? nil : alarmMinutesBefore
         save()
     }
 
@@ -605,6 +629,7 @@ final class MyDayStore {
         if let data = try? JSONEncoder().encode(days) {
             try? data.write(to: daysURL, options: .atomic)
         }
+        syncAlarms()
     }
 
     private func load() {

@@ -32,7 +32,7 @@ struct ParkioApp: App {
     // ── My Day store ──────────────────────────────────────────────────────────
     // Owns the ordered checklist of park-day items (rides, food, shows, etc.).
     // JSON-persisted to Documents; injected so any view can read or mutate it.
-    @State private var myDayStore = MyDayStore()
+    @State private var myDayStore = MyDayStore(alarms: .forThisPhone())
 
     // ── Dining rating store ───────────────────────────────────────────────────
     // Owns all user dining ratings (1–5 stars, favourite, notes).
@@ -142,6 +142,7 @@ struct ParkioApp: App {
                         waitTimeViewModel.onBackground()
                     case .active:
                         waitTimeViewModel.onForeground()
+                        myDayStore.syncAlarms()
                     default:
                         break
                     }

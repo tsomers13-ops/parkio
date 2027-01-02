@@ -47,6 +47,17 @@ enum UITestConfiguration {
         return args[i + 1]
     }
 
+    /// My Day's alarms go to a stand-in in a UI test. `-parkio-real-alarms` uses the
+    /// simulator's own, to hear and see one by hand.
+    static var usesRealAlarms: Bool {
+        isRunningUITests && ProcessInfo.processInfo.arguments.contains("-parkio-real-alarms")
+    }
+
+    /// The stand-in answers the permission question with no.
+    static var refusesAlarms: Bool {
+        isRunningUITests && ProcessInfo.processInfo.arguments.contains("-parkio-refuse-alarms")
+    }
+
     /// Answer every ratings request from an in-memory stub instead of parkio.info.
     static var stubsRatings: Bool {
         isRunningUITests

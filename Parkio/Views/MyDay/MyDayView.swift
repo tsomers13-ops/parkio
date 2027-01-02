@@ -10,6 +10,7 @@
 //   • Stats row: x remaining, y done
 //   • "Show on Map" action for ride/show/character items with a map pin — switches to Map
 //   • Long-press row to set / change / remove the scheduled time
+//   • Alarm per timed item, from the time sheet, Add Item or the row (MyDayAlarms.swift)
 //   • Day strip: Today, or a day planned ahead (PlanDay.swift, PlannedDayViews.swift).
 //     A planned day has no live waits, Smart sort or check-off until the day comes;
 //     then its items are simply part of Today.
@@ -145,8 +146,8 @@ struct MyDayView: View {
                 }
                 // Long-press time picker sheet.
                 .sheet(item: $editingTimeItem) { item in
-                    TimePickerSheet(item: item) { newTime in
-                        store.setScheduledTime(newTime, for: item)
+                    TimePickerSheet(item: item) { newTime, alarm in
+                        store.setScheduledTime(newTime, alarmMinutesBefore: alarm, for: item)
                     }
                 }
         }
@@ -361,6 +362,7 @@ struct MyDayView: View {
                             matchedRide: matchedRide(for: item),
                             isTopPick:   item.id == topPickId,
                             isMissed:    item.isMissed(now: clock),
+                            now:         clock,
                             isPlannedAhead: plannedDay != nil,
                             opensOn:     allowsCheckOff ? nil : plannedDay?.shortLabel,
                             onToggle:    { withAnimation(AppMotion.quick) { handleToggle(item: item) }; AppHaptic.light() },
@@ -991,6 +993,8 @@ private struct MyDayItemRow: View {
     /// A past show or character item that was not marked done. Passed in (not read here)
     /// so the row redraws when the minute ticks over.
     var isMissed:    Bool          = false
+    /// My Day's clock, for the same reason.
+    var now:         Date          = MyDayClock.now
     /// On a day planned ahead: no live waits, because they would be today's.
     var isPlannedAhead: Bool       = false
     /// The day this item can be logged on ("Wed, Jan 6"), while that is still ahead.
@@ -1147,7 +1151,7 @@ private struct MyDayItemRow: View {
 
             if item.scheduledTime != nil {
                 Button(role: .destructive) {
-                    store.setScheduledTime(nil, for: item)
+                    store.setScheduledTime(nil, alarmMinutesBefore: nil, for: item)
                 } label: {
                     Label("Remove Time", systemImage: "clock.badge.xmark")
                 }
@@ -1348,6 +1352,32 @@ private struct MyDayItemRow: View {
             }
             .buttonStyle(.plain)
         }
+        if let alarm = alarmState {
+            Button(action: onSetTime) {
+                iconText(alarm.text, alarm.icon)
+                    .font(.caption.weight(.medium))
+                    .fixedSize(horizontal: !isLargeText, vertical: true)
+                    .foregroundStyle(Color.accentColor)
+                    .minimumTapArea()
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(alarm.spoken)
+            .accessibilityIdentifier("parkio.myday.rowAlarm")
+        }
+    }
+
+    /// The alarm button under an item whose time is still to come: none yet, when it
+    /// rings, or that the iPhone doesn't have it.
+    private var alarmState: (text: String, icon: String, spoken: String)? {
+        guard let alarms = store.alarms, !item.isChecked, let time = item.scheduledTime, time > now else { return nil }
+        guard let alarm = item.alarm, alarm.date > now else {
+            return ("Alarm", "bell", "Set an alarm for \(item.displayTitle)")
+        }
+        guard alarms.confirmed.contains(item.id) else {
+            return ("Alarm off", "bell.slash", "The alarm for \(item.displayTitle) is off")
+        }
+        let clock = MyDayItem.clock(alarm.date, in: item.timeZone)
+        return (clock, "bell.fill", "Alarm for \(item.displayTitle) at \(clock)")
     }
 
     @ViewBuilder
@@ -1391,18 +1421,20 @@ private struct MyDayItemRow: View {
 
 // MARK: - TimePickerSheet
 
-/// Simple sheet for setting or changing an item's scheduled time.
+/// Simple sheet for setting or changing an item's scheduled time and its alarm.
 private struct TimePickerSheet: View {
 
     let item:   MyDayItem
-    /// Called with the new time (or nil to clear).
-    let onSave: (Date?) -> Void
+    /// Called with the new time (or nil to clear) and the alarm's minutes before it.
+    let onSave: (Date?, Int?) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(MyDayStore.self) private var store
 
     @State private var selectedTime: Date
+    @State private var alarm: Int?
 
-    init(item: MyDayItem, onSave: @escaping (Date?) -> Void) {
+    init(item: MyDayItem, onSave: @escaping (Date?, Int?) -> Void) {
         self.item   = item
         self.onSave = onSave
         // The wheel works on this phone's clock; a time planned at a park in another
@@ -1414,41 +1446,49 @@ private struct TimePickerSheet: View {
         // Default to next round hour if no existing time; 9 AM on a day planned ahead.
         let fallback = item.planDay.flatMap { _ in PlanDates.date(MyDayStore.todayKey, hour: 9) }
         _selectedTime = State(initialValue: onThisClock ?? fallback ?? TimePickerSheet.defaultTime())
+        _alarm = State(initialValue: item.alarmMinutesBefore)
     }
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: AppSpacing.xl) {
-                // Item summary
-                HStack(spacing: AppSpacing.sm) {
-                    ZStack {
-                        Circle()
-                            .fill(item.type.color.opacity(0.14))
-                            .frame(width: 36, height: 36)
-                        Image(systemName: item.type.systemImage)
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(item.type.color)
+            ScrollView {
+                VStack(spacing: AppSpacing.xl) {
+                    // Item summary
+                    HStack(spacing: AppSpacing.sm) {
+                        ZStack {
+                            Circle()
+                                .fill(item.type.color.opacity(0.14))
+                                .frame(width: 36, height: 36)
+                            Image(systemName: item.type.systemImage)
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(item.type.color)
+                        }
+                        Text(item.displayTitle)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(AppColor.textPrimary)
+                        Spacer()
                     }
-                    Text(item.displayTitle)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(AppColor.textPrimary)
-                    Spacer()
+                    .padding(.horizontal)
+                    .padding(.top)
+
+                    Divider()
+
+                    // Time picker
+                    DatePicker(
+                        "Scheduled time",
+                        selection: $selectedTime,
+                        displayedComponents: .hourAndMinute
+                    )
+                    .datePickerStyle(.wheel)
+                    .labelsHidden()
+
+                    if let alarms = store.alarms {
+                        AlarmPicker(minutesBefore: $alarm, time: store.scheduledTime(selectedTime, for: item),
+                                    zone: item.timeZone, alarms: alarms)
+                            .padding(.horizontal)
+                            .padding(.bottom)
+                    }
                 }
-                .padding(.horizontal)
-                .padding(.top)
-
-                Divider()
-
-                // Time picker
-                DatePicker(
-                    "Scheduled time",
-                    selection: $selectedTime,
-                    displayedComponents: .hourAndMinute
-                )
-                .datePickerStyle(.wheel)
-                .labelsHidden()
-
-                Spacer()
             }
             .navigationTitle(item.scheduledTime == nil ? "Set Time" : "Change Time")
             .navigationBarTitleDisplayMode(.inline)
@@ -1458,7 +1498,7 @@ private struct TimePickerSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        onSave(selectedTime)
+                        onSave(selectedTime, alarm)
                         dismiss()
                     }
                     .fontWeight(.semibold)
@@ -1467,7 +1507,7 @@ private struct TimePickerSheet: View {
                 if item.scheduledTime != nil {
                     ToolbarItem(placement: .bottomBar) {
                         Button(role: .destructive) {
-                            onSave(nil)
+                            onSave(nil, nil)
                             dismiss()
                         } label: {
                             Label("Remove Time", systemImage: "clock.badge.xmark")
@@ -1477,7 +1517,7 @@ private struct TimePickerSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.fraction(0.72), .large])
         .presentationDragIndicator(.visible)
     }
 
@@ -1518,6 +1558,7 @@ struct AddMyDayItemSheet: View {
     @State private var hasScheduledTime:  Bool          = false
     /// On this phone's clock. The store turns it into the park's time for a planned day.
     @State private var scheduledTime:     Date
+    @State private var alarm:             Int?          = nil
     @State private var choice:            PlanChoice?   = nil
     @State private var showPicker:        Bool          = false
 
@@ -1625,6 +1666,12 @@ struct AddMyDayItemSheet: View {
                             displayedComponents: .hourAndMinute
                         )
                         .transition(.opacity.combined(with: .move(edge: .top)))
+
+                        if let alarms = store.alarms {
+                            let planned = store.plannedTime(
+                                scheduledTime, parkId: category == nil ? nil : park.backendId, on: day)
+                            AlarmPicker(minutesBefore: $alarm, time: planned.date, zone: planned.zone, alarms: alarms)
+                        }
                     }
                 } header: {
                     Text("Schedule")
@@ -1733,6 +1780,7 @@ struct AddMyDayItemSheet: View {
         }
         item.detail        = trimmedDetail.isEmpty ? nil : trimmedDetail
         item.scheduledTime = hasScheduledTime ? scheduledTime : nil
+        item.alarmMinutesBefore = hasScheduledTime ? alarm : nil
         onAdd(item, day)
         dismiss()
     }

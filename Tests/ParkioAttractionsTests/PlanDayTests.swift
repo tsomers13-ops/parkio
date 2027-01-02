@@ -193,12 +193,12 @@ final class PlanDayTests: XCTestCase {
         XCTAssertFalse(planned.isMissed())
 
         // Changing it on the phone's wheel works the same way.
-        store.setScheduledTime(try phoneClock(18, 0), for: planned)
+        store.setScheduledTime(try phoneClock(18, 0), alarmMinutesBefore: nil, for: planned)
         let evening = try XCTUnwrap(store.items(on: tripKey).first)
         XCTAssertEqual(evening.scheduledTime, PlanDates.date(tripKey, hour: 18, in: losAngeles))
         XCTAssertEqual(evening.section, .evening)
 
-        store.setScheduledTime(nil, for: evening)
+        store.setScheduledTime(nil, alarmMinutesBefore: nil, for: evening)
         XCTAssertEqual(store.items(on: tripKey).first?.section, .anytime)
     }
 

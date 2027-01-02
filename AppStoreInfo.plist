@@ -30,6 +30,8 @@
 	<true/>
 	<key>NSAccentColorName</key>
 	<string>AccentColor</string>
+	<key>NSAlarmKitUsageDescription</key>
+	<string>Parkio sets an alarm when you choose one for something on your My Day plan, such as lunch at 12:05 PM.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Parkio uses your location to show your position on the park map and estimate walking distance to nearby rides.</string>
 	<key>UIApplicationSceneManifest</key>
