@@ -134,7 +134,7 @@ extension MyDayAlarms {
             return MyDayAlarms(center: StubAlarmCenter(refuses: UITestConfiguration.refusesAlarms))
         }
         #endif
-        if #available(iOS 26.0, *) { return MyDayAlarms(center: SystemAlarmCenter()) }
+        if !ProcessInfo.processInfo.arguments.contains("-parkio-notification-alarms"), #available(iOS 26.0, *) { return MyDayAlarms(center: SystemAlarmCenter()) }
         return MyDayAlarms(center: NotificationAlarmCenter())
     }
 }
